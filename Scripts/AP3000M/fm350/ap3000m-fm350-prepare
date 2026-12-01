@@ -39,6 +39,27 @@ restore_radio() {
 		at 'AT+CFUN=1' >/dev/null 2>&1 || true
 	fi
 }
+sync_carrier_apn() {
+	local cur_apn cur_upper imsi target="" cimi
+	cur_apn=$(uci -q get fm350.main.apn || true)
+	case "$cur_apn" in
+		""|ctnet|CTNET|cmnet|CMNET|3gnet|3GNET|ims|IMS) ;;
+		*) return 0 ;;
+	esac
+	cimi=$(at 'AT+CIMI') || return 0
+	imsi=$(printf '%s\n' "$cimi" | grep -oE '^[0-9]{6,}$' | head -n 1)
+	case "$imsi" in
+		46000*|46002*|46004*|46007*|46008*|46015*|46020*) target="CMNET" ;;
+		46003*|46005*|46011*|46012*|46013*) target="CTNET" ;;
+		46001*|46006*|46009*|46010*) target="3GNET" ;;
+		*) return 0 ;;
+	esac
+	cur_upper=$(printf '%s' "$cur_apn" | tr '[:lower:]' '[:upper:]')
+	if [ "$cur_upper" != "$target" ]; then
+		uci set fm350.main.apn="$target" && uci commit fm350 || return 0
+		log "Corrected default APN from ${cur_apn:-empty} to $target for IMSI $imsi"
+	fi
+}
 
 main() {
 	enabled || return 0
@@ -72,6 +93,7 @@ main() {
 	case "$vendor:$product" in 0e8d:7126|0e8d:7127) ;; *) log 'Unreviewed modem; leaving it unchanged'; return 1 ;; esac
 	response=$(at 'AT+CPIN?') || return 1
 	printf '%s\n' "$response" | grep -q '^+CPIN: READY$' || { log 'SIM not ready; leaving normal dial retry enabled'; return 1; }
+	sync_carrier_apn
 	# The existing auto-dial implementation restores CFUN=4 after modem boot.
 	# Delegate that policy to it, including APN/auth setup, before our checks.
 	response=$(at 'AT+CFUN?') || return 1

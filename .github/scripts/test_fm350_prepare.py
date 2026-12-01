@@ -24,6 +24,7 @@ state.setdefault('commands', []).append(command)
 result = 'OK'
 transport_ok = command != cfg.get('bad_json')
 if command == 'AT+CPIN?': result = '+CPIN: ' + cfg.get('sim', 'READY') + '\nOK'
+elif command == 'AT+CIMI': result = (cfg['imsi'] + '\nOK') if cfg.get('imsi') else 'ERROR'
 elif command == 'AT+CFUN?': result = '+CFUN: ' + state.get('cfun', cfg.get('cfun', '1')) + '\nOK'
 elif command == 'dial': state['cfun'] = '1'
 elif command == 'AT+CEREG?':
@@ -71,12 +72,17 @@ class PrepareTests(unittest.TestCase):
         source = source.replace('[ -c "$port" ]', '[ -f "$TASK_TMP/tty-present" ]')
         mocks = r'''
 uci() {
+    case "$1" in
+        set) printf '%s\n' "$2" >> "$TASK_TMP/uci-sets"; return 0;;
+        commit) printf 'commit %s\n' "$2" >> "$TASK_TMP/uci-sets"; return 0;;
+    esac
     case "$3" in
         fm350.main.enabled) printf '%s' "${TASK_ENABLED:-1}";;
         fm350.main.auto_dial) printf '%s' "${TASK_AUTODIAL:-1}";;
         fm350.main.boot_recovery) printf '%s' "${TASK_RECOVERY:-1}";;
         fm350.main.at_port) printf '%s' "${TASK_PORT:-/dev/ttyUSB3}";;
         fm350.main.cid) printf '%s' "${TASK_CID:-2}";;
+        fm350.main.apn) printf '%s' "${TASK_APN:-}";;
         *) return 1;;
     esac
 }
@@ -204,6 +210,22 @@ jq() { "$TASK_JQ" "$@"; }
             result = self.run_helper(term=terminated, shell=[busybox, "ash", str(script)], real_flock=True)
             self.assertEqual(result.returncode, int(terminated == "1"), result.stderr)
             self.assertFalse(self.state()["off"])
+
+    def test_carrier_apn_sync_fixes_default_mismatch_and_preserves_custom_apn(self):
+        (self.root / "state.json").write_text(json.dumps({"active": True}))
+        result = self.run_helper({"imsi": "460115674800448"}, apn="CMNET")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sets = (self.root / "uci-sets").read_text()
+        self.assertIn("fm350.main.apn=CTNET", sets)
+        self.assertIn("commit fm350", sets)
+
+        (self.root / "done").unlink(missing_ok=True)
+        (self.root / "uci-sets").unlink(missing_ok=True)
+        (self.root / "state.json").write_text(json.dumps({"active": True}))
+        result = self.run_helper({"imsi": "460115674800448"}, apn="custom.vpdn.apn")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "uci-sets").exists())
+        self.assertNotIn("AT+CIMI", self.state()["commands"])
 
     def test_real_build_hook_installs_exact_helpers_and_ordered_executable_link(self):
         source = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")

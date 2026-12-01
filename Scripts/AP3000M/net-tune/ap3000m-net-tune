@@ -100,6 +100,23 @@ xhci_irq_status() {
 	printf '%s' "${out:-na}"
 }
 
+tune_wifi_rps() {
+	mask="$1"
+	tuned=""
+	for wdir in /sys/class/net/phy*-ap*; do
+		[ -d "$wdir" ] || continue
+		wdev="${wdir##*/}"
+		for f in "$wdir"/queues/rx-*/rps_cpus; do
+			[ -w "$f" ] && echo "$mask" >"$f" 2>/dev/null
+		done
+		for f in "$wdir"/queues/rx-*/rps_flow_cnt; do
+			[ -w "$f" ] && echo 4096 >"$f" 2>/dev/null
+		done
+		tuned="${tuned:+$tuned,}$wdev"
+	done
+	printf '%s' "$tuned"
+}
+
 apply_tuning() {
 	dev=$(dev_of "${1:-}")
 	[ -d "/sys/class/net/$dev" ] || { log "设备 $dev 不存在，跳过"; return 1; }
@@ -122,6 +139,8 @@ apply_tuning() {
 		echo "$mask" >"$f" 2>/dev/null
 	done
 
+	wifi_rps=$(tune_wifi_rps "$mask")
+
 	# RNDIS 单帧送交协议栈开销高；开启 20us GRO 聚合窗口合并 5G 突发流
 	[ -w "/sys/class/net/$dev/gro_flush_timeout" ] && echo 20000 >"/sys/class/net/$dev/gro_flush_timeout" 2>/dev/null
 	[ -w "/sys/class/net/$dev/napi_defer_hard_irqs" ] && echo 2 >"/sys/class/net/$dev/napi_defer_hard_irqs" 2>/dev/null
@@ -137,7 +156,7 @@ apply_tuning() {
 	for f in /sys/class/net/"$dev"/queues/rx-*/rps_cpus; do
 		[ -r "$f" ] && real="$real $(cat "$f" 2>/dev/null)"
 	done
-	log "已应用：dev=$dev cpus=$(cpu_count) mask=$mask usb3=[${usb_u0:-跳过}] xhci_irq=${irq_pin:-不变} rx队列=$nq 回读=[$real] gro=$(cat /sys/class/net/"$dev"/gro_flush_timeout 2>/dev/null) txqueuelen=$(cat /sys/class/net/"$dev"/tx_queue_len 2>/dev/null) mtu=${mtu:-默认}"
+	log "已应用：dev=$dev cpus=$(cpu_count) mask=$mask usb3=[${usb_u0:-跳过}] xhci_irq=${irq_pin:-不变} rx队列=$nq 回读=[$real] wifi_rps=[${wifi_rps:-无}] gro=$(cat /sys/class/net/"$dev"/gro_flush_timeout 2>/dev/null) txqueuelen=$(cat /sys/class/net/"$dev"/tx_queue_len 2>/dev/null) mtu=${mtu:-默认}"
 }
 
 probe_mtu() {
@@ -184,6 +203,9 @@ show_status() {
 		"$(cat /sys/class/net/"$dev"/gro_flush_timeout 2>/dev/null)" \
 		"$(cat /sys/class/net/"$dev"/napi_defer_hard_irqs 2>/dev/null)"
 	for f in /sys/class/net/"$dev"/queues/rx-*/rps_cpus /sys/class/net/"$dev"/queues/rx-*/rps_flow_cnt; do
+		[ -e "$f" ] && printf '%s=%s\n' "${f#/sys/class/net/}" "$(cat "$f" 2>/dev/null)"
+	done
+	for f in /sys/class/net/phy*-ap*/queues/rx-*/rps_cpus /sys/class/net/phy*-ap*/queues/rx-*/rps_flow_cnt; do
 		[ -e "$f" ] && printf '%s=%s\n' "${f#/sys/class/net/}" "$(cat "$f" 2>/dev/null)"
 	done
 	printf 'xhci_irq_affinity=%s\n' "$(xhci_irq_status)"

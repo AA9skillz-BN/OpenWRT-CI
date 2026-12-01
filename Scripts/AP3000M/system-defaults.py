@@ -49,30 +49,62 @@ def patch_config_generate(source):
     return text
 
 
+DNS_UPSTREAMS = (
+    "223.5.5.5",
+    "119.29.29.29",
+    "2400:3200::1",
+)
+
+
 def patch_dhcp_conf(source):
     # ImmortalWrt sets min_cache_ttl=3600, locking short-TTL CDN/DDNS records
     # for an hour; OpenWrt mainline omits min_cache_ttl. Normalize to 300s.
-    if re.search(r"^\toption min_cache_ttl\t300[ \t]*$", source, re.MULTILINE):
-        return source
-    immortal_matches = re.findall(r"^\toption min_cache_ttl\t3600[ \t]*$", source, re.MULTILINE)
-    if len(immortal_matches) == 1:
-        return re.sub(
-            r"^\toption min_cache_ttl\t3600[ \t]*$",
-            "\toption min_cache_ttl\t300",
-            source,
+    text = source
+    if not re.search(r"^\toption min_cache_ttl\t300[ \t]*$", text, re.MULTILINE):
+        immortal_matches = re.findall(r"^\toption min_cache_ttl\t3600[ \t]*$", text, re.MULTILINE)
+        if len(immortal_matches) == 1:
+            text = re.sub(
+                r"^\toption min_cache_ttl\t3600[ \t]*$",
+                "\toption min_cache_ttl\t300",
+                text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+        else:
+            cachesize_matches = re.findall(r"^\toption cachesize\t[0-9]+[ \t]*$", text, re.MULTILINE)
+            if len(cachesize_matches) == 1 and "min_cache_ttl" not in text:
+                text = re.sub(
+                    r"^(\toption cachesize\t[0-9]+)[ \t]*$",
+                    r"\1\n\toption min_cache_ttl\t300",
+                    text,
+                    count=1,
+                    flags=re.MULTILINE,
+                )
+            else:
+                raise ValueError("dhcp.conf cache anchors changed; review upstream")
+
+    # Ensure concurrent upstream querying and resilient IPv4/IPv6 public DNS
+    # alongside the ISP resolvfile (fresh install only; upgrades preserve user config).
+    additions = []
+    if not re.search(r"^\toption allservers\t1[ \t]*$", text, re.MULTILINE):
+        additions.append("\toption allservers\t1")
+    for server in DNS_UPSTREAMS:
+        if not re.search(
+            rf"^\tlist server\t'?{re.escape(server)}'?(?:[ \t]*)$",
+            text,
+            re.MULTILINE,
+        ):
+            additions.append(f"\tlist server\t'{server}'")
+    if additions:
+        block = "\n".join(additions)
+        text = re.sub(
+            r"^(\toption min_cache_ttl\t300)[ \t]*$",
+            rf"\1\n{block}",
+            text,
             count=1,
             flags=re.MULTILINE,
         )
-    cachesize_matches = re.findall(r"^\toption cachesize\t[0-9]+[ \t]*$", source, re.MULTILINE)
-    if len(cachesize_matches) == 1 and "min_cache_ttl" not in source:
-        return re.sub(
-            r"^(\toption cachesize\t[0-9]+)[ \t]*$",
-            r"\1\n\toption min_cache_ttl\t300",
-            source,
-            count=1,
-            flags=re.MULTILINE,
-        )
-    raise ValueError("dhcp.conf cache anchors changed; review upstream")
+    return text
 
 
 def configure(tree):

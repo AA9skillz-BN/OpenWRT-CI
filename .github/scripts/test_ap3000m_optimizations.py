@@ -85,6 +85,10 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             patched = sys_defaults.patch_dhcp_conf(source)
             self.assertEqual(patched, sys_defaults.patch_dhcp_conf(patched))
             self.assertIn("\toption min_cache_ttl\t300\n", patched)
+            self.assertIn("\toption allservers\t1\n", patched)
+            self.assertIn("\tlist server\t'223.5.5.5'\n", patched)
+            self.assertIn("\tlist server\t'119.29.29.29'\n", patched)
+            self.assertIn("\tlist server\t'2400:3200::1'\n", patched)
             self.assertNotIn("min_cache_ttl\t3600", patched)
 
     def test_drift_in_config_generate_or_dhcp_conf_fails_before_writing(self):
@@ -224,7 +228,7 @@ USB3_DEV="$TASK_TMP/usb/2-1"
 USB3_BUS="$TASK_TMP/usb/usb2"
 MTU_CACHE="$TASK_TMP/ap3000m-mtu"
 mkdir -p "$USB3_PORT" "$USB3_DEV/power" "$USB3_BUS/power" "$TASK_TMP/irq/73" "$TASK_TMP/irq/78"
-mkdir -p "$TASK_TMP/net/eth2/queues/rx-0" "$TASK_TMP/net/eth2/queues/tx-0"
+mkdir -p "$TASK_TMP/net/eth2/queues/rx-0" "$TASK_TMP/net/eth2/queues/tx-0" "$TASK_TMP/net/phy1-ap0/queues/rx-0"
 
 printf 'u1_u2\\n' > "$USB3_PORT/usb3_lpm_permit"
 printf 'auto\\n' > "$USB3_DEV/power/control"
@@ -236,6 +240,8 @@ printf '3\\n' > "$TASK_TMP/irq/78/smp_affinity"
 printf '0\\n' > "$TASK_TMP/net/eth2/queues/rx-0/rps_cpus"
 printf '0\\n' > "$TASK_TMP/net/eth2/queues/rx-0/rps_flow_cnt"
 printf '0\\n' > "$TASK_TMP/net/eth2/queues/tx-0/xps_cpus"
+printf '0\\n' > "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_cpus"
+printf '0\\n' > "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_flow_cnt"
 printf '0\\n' > "$TASK_TMP/net/eth2/gro_flush_timeout"
 printf '0\\n' > "$TASK_TMP/net/eth2/napi_defer_hard_irqs"
 printf '1000\\n' > "$TASK_TMP/net/eth2/tx_queue_len"
@@ -273,6 +279,8 @@ apply_tuning eth2
 [ "$(cat "$TASK_TMP/irq/78/smp_affinity")" = "2" ] || exit 93
 [ "$(cat "$TASK_TMP/net/eth2/queues/rx-0/rps_cpus")" = "3" ] || exit 94
 [ "$(cat "$TASK_TMP/net/eth2/queues/rx-0/rps_flow_cnt")" = "4096" ] || exit 95
+[ "$(cat "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_cpus")" = "3" ] || exit 94
+[ "$(cat "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_flow_cnt")" = "4096" ] || exit 95
 [ "$(cat "$TASK_TMP/net/eth2/gro_flush_timeout")" = "20000" ] || exit 96
 [ "$(cat "$TASK_TMP/net/eth2/napi_defer_hard_irqs")" = "2" ] || exit 97
 
