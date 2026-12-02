@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# 从一次已成功通过验证的 AP3000M / TR3000-512 绿灯构建（build-reports）一键刷新绿锁文件，
+# 避免 Profiles/sources.lock.json 与 Profiles/packages.lock.json 长期陈旧失效。
+name: Refresh-Locks
+
+on:
+  workflow_dispatch:
+    inputs:
+      RUN_ID:
+        description: '已成功构建的 AP3000M / TR3000-512 工作流 Run ID（纯数字）'
+        required: true
+        type: string
+      DRY_RUN:
+        description: '仅预览将更新的锁版本，不提交推送'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: refresh-locks
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify green run and download build-reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.RUN_ID }}
+        run: |
+          set -euo pipefail
+          case "$RUN_ID" in ''|*[!0-9]*) echo "RUN_ID must be numeric" >&2; exit 1 ;; esac
+          conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}" --jq '.conclusion')
+          if [ "$conclusion" != "success" ]; then
+            echo "Run ${RUN_ID} conclusion is '${conclusion}', refusing to refresh locks from non-green run" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/green-reports
+          gh run download "$RUN_ID" --repo "${{ github.repository }}" --pattern "*reports*" --dir /tmp/green-reports
+          report_dir=$(find /tmp/green-reports -name "source-lock.json" -printf '%h\n' | head -n 1)
+          if [ -z "$report_dir" ]; then
+            echo "Could not locate source-lock.json in downloaded artifacts for run ${RUN_ID}" >&2
+            exit 1
+          fi
+          echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
+
+      - name: Refresh lock files and verify contracts
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/refresh-locks.py --repo . --reports "$REPORT_DIR"
+          PYTHONPATH=.github/scripts python3 -m unittest \
+            test_refresh_locks test_device_build test_fm350_modes test_ap3000m_optimizations
+          git diff -- Profiles/
+
+      - name: Commit and push updated locks
+        if: ${{ !inputs.DRY_RUN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- Profiles/sources.lock.json Profiles/packages.lock.json; then
+            echo "No lock changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Profiles/sources.lock.json Profiles/packages.lock.json
+          git commit -m "chore(locks): refresh green locks from run ${{ inputs.RUN_ID }}"
+          git push origin HEAD:main

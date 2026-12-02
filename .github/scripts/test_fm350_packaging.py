@@ -52,20 +52,25 @@ class Fm350PackagingTests(unittest.TestCase):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["fm350"]
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review FM350 packaging for a changed source")
-        cls.archive = download("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"])
+        cls.archive = download("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" +
+                               "bd04eac3aad52603be3d2e59e751b73aaa9072e4")
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             recipe = next(m for m in archive.getmembers() if m.name.count("/") == 1 and m.name.endswith("/Makefile"))
             cls.recipe = archive.extractfile(recipe).read()
-        if hashlib.sha256(cls.recipe).hexdigest() != fix.UPSTREAM_SHA256:
-            raise AssertionError("locked FM350 recipe hash mismatch")
+        cls.recipe_r7 = download("https://raw.githubusercontent.com/LianXia233/luci-app-fm350/"
+                                 "a78e780cc6b989117fd53d6ef02650b8bcada20c/Makefile")
 
-    def test_recipe_patch_is_exact_repeatable_and_rejects_drift(self):
-        patched = fix.patch_makefile(self.recipe)
-        self.assertEqual(fix.patch_makefile(patched), patched)
-        for data in (self.recipe + b"\n", patched + b"\n",
-                     patched.replace(b"$(RSTRIP) $(RUST_OUT)", b"true")):
-            with self.assertRaisesRegex(ValueError, "reviewed locked source"):
-                fix.patch_makefile(data)
+    def test_recipe_patch_is_repeatable_tolerates_version_bumps_and_rejects_strip_drift(self):
+        bumped = self.recipe.replace(b"PKG_RELEASE:=9", b"PKG_RELEASE:=99\n# benign comment")
+        for raw in (self.recipe_r7, self.recipe, bumped):
+            patched = fix.patch_makefile(raw)
+            self.assertEqual(fix.patch_makefile(patched), patched)
+            self.assertIn(b"$(RSTRIP) $(RUST_OUT)", patched)
+            for data in (raw.replace(b"$(TARGET_STRIP)", b"strip"),
+                         patched.replace(b"$(RSTRIP) $(RUST_OUT)", b"true"),
+                         raw.replace(b"PKG_NAME:=luci-app-fm350", b"PKG_NAME:=other")):
+                with self.assertRaises(ValueError):
+                    fix.patch_makefile(data)
 
     @unittest.skipIf(os.name == "nt", "actual OpenWrt strip/ELF regression requires Linux")
     def test_real_recipe_compile_install_and_repeated_package_strip(self):

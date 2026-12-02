@@ -1,9 +1,7 @@
-"""Finish fm350d with the same stripping pass used by OpenWrt packaging."""
-import hashlib
+"""Finish fm350d with OpenWrt RSTRIP via structural strip-anchor verification."""
 from pathlib import Path
 import sys
 
-UPSTREAM_SHA256 = "9f7e44c09bbd1455469bfc568347931de958b33f4bfac67c768397bd4dce6405"
 BEFORE = '''\t@if [ -n "$(TARGET_STRIP)" ] && [ -x "$(TARGET_STRIP)" ]; then \\
 \t\t$(TARGET_STRIP) $(RUST_OUT) || true; \\
 \telse \\
@@ -13,20 +11,24 @@ BEFORE = '''\t@if [ -n "$(TARGET_STRIP)" ] && [ -x "$(TARGET_STRIP)" ]; then \\
 AFTER = '''\t# Keep RUST_OUT identical to the binary after the package's RSTRIP pass.
 \t$(RSTRIP) $(RUST_OUT)
 '''
-CARGO_BUILD = "$(CARGO) build --$(RUST_PROFILE) --target $(RUST_TARGET)"
-LOCKED_BUILD = CARGO_BUILD + " --locked"
+CARGO_BUILD = "\t\t$(CARGO) build --$(RUST_PROFILE) --target $(RUST_TARGET)\n"
+LOCKED_BUILD = CARGO_BUILD.rstrip("\n") + " --locked\n"
 
 
 def patch_makefile(data):
     text = data.decode("utf-8")
-    original = text.replace(AFTER, BEFORE).replace(LOCKED_BUILD, CARGO_BUILD)
-    if hashlib.sha256(original.encode("utf-8")).hexdigest() != UPSTREAM_SHA256:
-        raise ValueError("FM350 recipe differs from the reviewed locked source")
-    if original.count(BEFORE) != 1:
-        raise ValueError("FM350 strip anchor changed")
-    if original.count(CARGO_BUILD) != 1:
+    if "PKG_NAME:=luci-app-fm350" not in text or "RUST_OUT" not in text:
+        raise ValueError("FM350 recipe identity or RUST_OUT definition missing")
+    if text.count(CARGO_BUILD) + text.count(LOCKED_BUILD) != 1:
         raise ValueError("FM350 Cargo build anchor changed")
-    return original.replace(BEFORE, AFTER).replace(CARGO_BUILD, LOCKED_BUILD).encode("utf-8")
+    text = text.replace(CARGO_BUILD, LOCKED_BUILD, 1)
+    if AFTER in text:
+        if text.count(AFTER) != 1 or BEFORE in text:
+            raise ValueError("FM350 strip anchor duplicated or inconsistent")
+        return text.encode("utf-8")
+    if text.count(BEFORE) != 1:
+        raise ValueError("FM350 strip anchor changed; review latest Makefile")
+    return text.replace(BEFORE, AFTER, 1).encode("utf-8")
 
 
 if __name__ == "__main__":

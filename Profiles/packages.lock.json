@@ -83,7 +83,7 @@
   },
   "fancontrol": {
     "url": "https://github.com/LianXia233/luci-app-airpi3000m-fancontrol.git",
-    "commit": "f931c4681f7c401bd4702351fd4a3ba821105340",
+    "commit": "27e9c67f85fde1850db6e265d1b4273786eb075a",
     "directory": "luci-app-airpi3000m-fancontrol",
     "replaces": [
       "luci-app-airpi-fancontrol",

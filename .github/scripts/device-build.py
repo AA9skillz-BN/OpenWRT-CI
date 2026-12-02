@@ -153,7 +153,6 @@ def run_hook_check(cmd):
 
 
 def default_plugin_validator(repo, profile_name, key, probe_tree, mode):
-    suffix = "-latest" if mode == "latest" else ""
     if key == "openclash" and profile_name in ("AP3000M", "TR3000-512"):
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
@@ -168,12 +167,12 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, mode):
             run_hook_check([sys.executable, str(repo / ".github/scripts/ap3000m-turboacc.py"),
                             str(probe_tree / "package/luci-app-turboacc")])
         elif key == "fancontrol":
-            run_hook_check([sys.executable, str(repo / f"Scripts/AP3000M/fancontrol/fix-confirm{suffix}.py"),
+            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fancontrol/fix-confirm.py"),
                             str(probe_tree / "package/luci-app-airpi3000m-fancontrol")])
         elif key == "fm350":
-            run_hook_check([sys.executable, str(repo / f"Scripts/AP3000M/fm350/fix-pdp-dns{suffix}.py"),
+            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
                             str(probe_tree / "package/luci-app-fm350")])
-            run_hook_check([sys.executable, str(repo / f"Scripts/AP3000M/fm350/fix-packaging{suffix}.py"),
+            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),
                             str(probe_tree / "package/luci-app-fm350")])
     elif profile_name == "TR3000-512" and key == "turboacc":
         run_hook_check([sys.executable, str(repo / ".github/scripts/tr3000-defaults.py"),

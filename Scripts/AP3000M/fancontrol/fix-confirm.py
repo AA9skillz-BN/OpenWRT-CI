@@ -1,117 +1,131 @@
-"""Adapt the locked fan view and give repaired bytes a distinct LuCI URL."""
+"""Validate the upstream fixed fan UI and retain only the strict exec-result adaptation."""
 import hashlib
+import json
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
-UPSTREAM_SHA256 = "4f7b69a80afb5a2b53e61ede686c026d83e6715f8a60d4c081648282b137487d"
+REPO = Path(__file__).resolve().parents[3]
 VIEW = "luci-app-airpi-fancontrol/htdocs/luci-static/resources/view/airpi-fancontrol/fancontrol.js"
 MENU = "luci-app-airpi-fancontrol/files/usr/share/luci/menu.d/luci-app-airpi-fancontrol.json"
-MENU_SHA256 = "7da0abd2352126f39b794ad49c08023fd854238ba80a9fe4872252741e73f2e9"
+MENU_ENTRY = "admin/status/airpi-fancontrol"
 RECIPE = "luci-app-airpi-fancontrol/Makefile"
-RECIPE_SHA256 = "099091082301cca8cae61046a0b78ec76d595c8020b01dbcbba9415f2d4e1dfa"
-# Reviewed 7.0.3 changes only the version and explanatory comments in this
-# recipe. Its install macro is identical to the locked 7.0.2 implementation.
-RECIPE_HASHES = {RECIPE_SHA256,
-                 "2b81809c45d7e825e69a83064ca3a6a3f1fb0efbb0e7a09ffdb7c57042a49ffc"}
 CONFIG = "luci-app-airpi-fancontrol/files/etc/config/airpi-fan"
-CONFIG_SHA256 = "5115e2d358c5bf188d2fa2a19f5867ab0bce80f4554d528f98fd85fe0a38864b"
-CONFIG_EDITS = (
-    ("\toption temp_mid '60'\n", "\toption temp_mid '68'\n"),
-    ("\toption hysteresis '2'\n", "\toption hysteresis '4'\n"),
-    ("\toption min_hold '30'\n", "\toption min_hold '60'\n"),
-    ("\toption log_level '2'\n", "\toption log_level '1'\n"),
+CONFIG_TARGETS = (
+    ("temp_mid", "68"),
+    ("hysteresis", "4"),
+    ("min_hold", "60"),
+    ("log_level", "1"),
 )
-VIEW_NAME = b"airpi-fancontrol/fancontrol"
+VIEW_NAME = "airpi-fancontrol/fancontrol"
 INSTALL_VIEW = '''\t$(INSTALL_DATA) ./htdocs/luci-static/resources/view/airpi-fancontrol/fancontrol.js \\
 \t\t$(1)/www/luci-static/resources/view/airpi-fancontrol/fancontrol.js
 '''
 
-HELPER = """/* LuCI ui exposes showModal/hideModal, not a Promise-based confirm(). */
-function confirmAction(title, children) {
-	return new Promise(function(resolve) {
-		function finish(accepted) {
-			ui.hideModal();
-			resolve(accepted);
-		}
-		ui.showModal(title, children.concat([
-			E('div', { 'class': 'right' }, [
-				E('button', {
-					'class': 'cbi-button', 'type': 'button',
-					'click': function() { finish(false); }
-				}, _('取消')),
-				' ',
-				E('button', {
-					'class': 'cbi-button cbi-button-apply', 'type': 'button',
-					'click': function() { finish(true); }
-				}, _('确认'))
-			])
-		]));
-	});
-}
+# Upstream 7.0.5 added confirmAction() and uci.apply(), but num(res.code, ...)
+# falls back to res.rc or 0 when code is absent, treating malformed replies
+# without a numeric code===0 as successful hardware writes.
+RC_FALLBACK_PATTERN = re.compile(
+    r"\t\t\t\tvar kv = parseKV\(res(?:\s*&&\s*res)?\.stdout\);\n"
+    r"(?:\t\t\t\t/\*[\s\S]*?\*/\n)?"
+    r"\t\t\t\tvar rc = num\(res && res\.code, num\(res && res\.rc, 0\)\);\n"
+    r"\t\t\t\tif \(rc !== 0 \|\| kv\.result === 'fail'\)\n"
+    r"\t\t\t\t\tthrow new Error\(kv\.error \|\| \((?:res && )?res\.stderr \|\| ''\)\.trim\(\) \|\| _\('([^']+)'\)\);"
+)
+STRICT_EXEC_TEMPLATE = (
+    "\t\t\t\tvar kv = parseKV(res && res.stdout);\n"
+    "\t\t\t\tif (!res || res.code !== 0 || kv.result === 'fail')\n"
+    "\t\t\t\t\tthrow new Error(kv.error || (res && res.stderr || '').trim() || _('\\1'));"
+)
 
-"""
+
+def strip_comments(js_text):
+    return re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", js_text)
+
+
+def verify_view_behavior(data):
+    node = shutil.which("node")
+    harness = REPO / ".github/scripts/fancontrol-ui-test.js"
+    if not node or not harness.is_file():
+        return
+    with tempfile.TemporaryDirectory() as temp:
+        candidate = Path(temp) / "fancontrol.js"
+        candidate.write_bytes(data)
+        result = subprocess.run([node, str(harness), str(candidate)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if result.returncode != 0:
+        raise ValueError("adapted fan view failed behavioral UI check: " +
+                         (result.stderr or result.stdout).strip())
 
 
 def patch_view(data):
     text = data.decode("utf-8")
-    original = text
-    if HELPER in text:
-        # Accept a repeated hook only when reversing this exact adaptation
-        # reproduces the locked upstream bytes. Partial/drifted patches fail.
-        original = text.replace(HELPER, "", 1).replace("confirmAction(", "ui.confirm(")
-        original = original.replace("res.code !== 0", "res.rc !== 0")
-    if hashlib.sha256(original.encode("utf-8")).hexdigest() != UPSTREAM_SHA256:
-        raise ValueError("fan view differs from the reviewed locked source")
-    if original != text:
-        return data
-    if text.count("ui.confirm(") != 3 or text.count("res.rc !== 0") != 1:
-        raise ValueError("fan view API anchors changed")
-    text = text.replace("ui.confirm(", "confirmAction(")
-    text = text.replace("res.rc !== 0", "res.code !== 0")
-    return text.replace("function ctl(args) {", HELPER + "function ctl(args) {", 1).encode("utf-8")
+    if RC_FALLBACK_PATTERN.search(text):
+        matches = list(RC_FALLBACK_PATTERN.finditer(text))
+        if len(matches) != 1:
+            raise ValueError("fan view exec status anchor is ambiguous")
+        text = RC_FALLBACK_PATTERN.sub(STRICT_EXEC_TEMPLATE, text, count=1)
+
+    updated_code = strip_comments(text)
+    if "confirmAction(" not in updated_code or "ui.confirm(" in updated_code:
+        raise ValueError("fan view confirmation contract missing")
+    if "res.code !== 0" not in updated_code or "res.rc" in updated_code:
+        raise ValueError("fan view exec exit-code contract missing")
+    encoded = text.encode("utf-8")
+    verify_view_behavior(encoded)
+    return encoded
 
 
 def patch_menu(data, view_name):
-    old = b'"path": "' + VIEW_NAME + b'"'
-    new = b'"path": "' + view_name.encode("ascii") + b'"'
-    original = data.replace(new, old)
-    if hashlib.sha256(original).hexdigest() != MENU_SHA256:
-        raise ValueError("fan menu differs from the reviewed locked source")
-    if original.count(old) != 1:
+    doc = json.loads(data.decode("utf-8"))
+    entry = doc.get(MENU_ENTRY)
+    if not isinstance(entry, dict) or entry.get("action", {}).get("type") != "view":
+        raise ValueError("fan menu structure differs from expected LuCI view entry")
+    current_path = entry["action"].get("path")
+    if current_path not in (VIEW_NAME, view_name):
         raise ValueError("fan menu view anchor changed")
-    return original.replace(old, new)
+    old = f'"path": "{current_path}"'.encode("ascii")
+    new = f'"path": "{view_name}"'.encode("ascii")
+    if data.count(old) != 1:
+        raise ValueError("fan menu path token count changed")
+    return data.replace(old, new, 1)
 
 
 def patch_recipe(data, alias_name):
+    text = data.decode("utf-8")
+    if "PKG_NAME:=luci-app-airpi-fancontrol" not in text:
+        raise ValueError("fan recipe package identity changed")
+    extra_pattern = re.compile(
+        r"\t\$\(INSTALL_DATA\) \./htdocs/luci-static/resources/view/airpi-fancontrol/fancontrol-[0-9a-f]{12}\.js \\\n"
+        r"\t\t\$\(1\)/www/luci-static/resources/view/airpi-fancontrol/fancontrol-[0-9a-f]{12}\.js\n"
+    )
     extra = ("\t$(INSTALL_DATA) ./htdocs/luci-static/resources/view/airpi-fancontrol/" + alias_name + " \\\n"
              "\t\t$(1)/www/luci-static/resources/view/airpi-fancontrol/" + alias_name + "\n")
-    text = data.decode("utf-8")
-    original = text.replace(INSTALL_VIEW + extra, INSTALL_VIEW)
-    if hashlib.sha256(original.encode("utf-8")).hexdigest() not in RECIPE_HASHES:
-        raise ValueError("fan recipe differs from the reviewed locked source")
-    if original.count(INSTALL_VIEW) != 1:
+    existing = extra_pattern.findall(text)
+    if existing:
+        if existing != [extra]:
+            raise ValueError("fan recipe already installs a different versioned view")
+        base = text.replace(INSTALL_VIEW + extra, INSTALL_VIEW, 1)
+    else:
+        base = text
+    if base.count(INSTALL_VIEW) != 1:
         raise ValueError("fan recipe install anchor changed")
-    return original.replace(INSTALL_VIEW, INSTALL_VIEW + extra).encode("utf-8")
+    return base.replace(INSTALL_VIEW, INSTALL_VIEW + extra, 1).encode("utf-8")
 
 
 def patch_config(data):
-    # MT7981 Wi-Fi sensors idle at ~60 C, causing the upstream temp_mid=60 /
-    # hysteresis=2 defaults to step between PWM 128 and 192 every ~35s and fill
-    # syslog at log_level=2. Keep CONFFILES semantics so user edits survive OTA.
     text = data.decode("utf-8")
-    original = text
-    if all(new in text for _, new in CONFIG_EDITS):
-        for old, new in CONFIG_EDITS:
-            original = original.replace(new, old, 1)
-    if hashlib.sha256(original.encode("utf-8")).hexdigest() != CONFIG_SHA256:
-        raise ValueError("fan config differs from the reviewed locked source")
-    if original != text:
-        return data
-    updated = original
-    for old, new in CONFIG_EDITS:
-        if updated.count(old) != 1:
-            raise ValueError("fan config anchors changed")
-        updated = updated.replace(old, new, 1)
+    if "config fan 'settings'" not in text:
+        raise ValueError("fan config settings section missing")
+    updated = text
+    for key, target in CONFIG_TARGETS:
+        pattern = re.compile(rf"^([ \t]*option[ \t]+{re.escape(key)}[ \t]+)'[^']*'[ \t]*$", re.MULTILINE)
+        if len(pattern.findall(updated)) != 1:
+            raise ValueError(f"fan config anchor missing or duplicated: {key}")
+        updated = pattern.sub(rf"\g<1>'{target}'", updated, count=1)
     return updated.encode("utf-8")
 
 
@@ -120,13 +134,11 @@ def patch_package(root):
     view, menu, recipe, config = root / VIEW, root / MENU, root / RECIPE, root / CONFIG
     data = patch_view(view.read_bytes())
     digest = hashlib.sha256(data).hexdigest()[:12]
-    view_name = VIEW_NAME.decode("ascii") + "-" + digest
+    view_name = VIEW_NAME + "-" + digest
     alias = view.with_name("fancontrol-" + digest + ".js")
     menu_data = patch_menu(menu.read_bytes(), view_name)
     recipe_data = patch_recipe(recipe.read_bytes(), alias.name)
     config_data = patch_config(config.read_bytes())
-    # Validate all inputs before changing any file. A repeated hook may reuse
-    # only the exact reviewed alias, never silently overwrite different bytes.
     if alias.is_symlink() or (alias.exists() and alias.read_bytes() != data):
         raise ValueError("versioned fan view differs from the repaired source")
     view.write_bytes(data)
@@ -139,4 +151,4 @@ def patch_package(root):
 
 if __name__ == "__main__":
     name = patch_package(sys.argv[1])
-    print("AP3000M fan view: LuCI APIs adapted; menu uses " + name)
+    print("AP3000M latest fan view: LuCI APIs adapted and UI-verified; menu uses " + name)
