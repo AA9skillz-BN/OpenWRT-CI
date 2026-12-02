@@ -1,21 +1,25 @@
 """AP-specific migration, old-file cleanup and real locked LuCI installation."""
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 import urllib.request
-
-import test_turboacc as package_tests
 
 REPO = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("ap_turboacc", Path(__file__).with_name("ap3000m-turboacc.py"))
 adapt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(adapt)
+UCODE = os.environ.get("UCODE_TEST_BIN") or shutil.which("ucode")
+BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
+LEGACY = {"sw_flow": "1", "hw_flow": "1", "sfe_flow": "0", "hw_wed": "1", "bbr_cca": "1", "fullcone_nat": "1", "fullcone6": "0"}
 
 
 class ApTurboAccTests(unittest.TestCase):
@@ -43,14 +47,84 @@ class ApTurboAccTests(unittest.TestCase):
                 raise AssertionError(result.stderr.decode())
             cls.fw4 = file.read_text(encoding="utf8")
 
-    setUp = package_tests.TurboAccTests.setUp
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.top = Path(self.temp.name)
+        self.package = self.top / "package/luci-app-turboacc"
+        with tarfile.open(fileobj=io.BytesIO(self.archive)) as archive:
+            for member in archive.getmembers():
+                relative = Path(*Path(member.name).parts[1:])
+                if not member.isfile():
+                    continue
+                self.assertNotIn("..", relative.parts)
+                file = self.package / relative
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(archive.extractfile(member).read())
+                file.chmod(member.mode)
+
+    def run_core(self, settings, actions="defaults(); apply();", original=False, modules=True, stale_hw="1", sonic=False):
+        if not UCODE:
+            self.skipTest("real ucode runtime installed by Linux CI")
+        core = (self.package / adapt.CORE).read_text(encoding="utf8")
+        if not original:
+            adapt.configure(self.package)
+            core = (self.package / adapt.CORE).read_text(encoding="utf8")
+        files = {"/proc/sys/kernel/osrelease": "6.18.55", "/usr/share/ucode/fw4.uc": self.fw4,
+                 "/usr/sbin/nft": "executable provided by required nftables-json package",
+                 "/proc/device-tree/compatible": "airpi,ap3000m\u0000mediatek,mt7981\u0000",
+                 "/proc/sys/net/ipv4/tcp_available_congestion_control": "cubic reno",
+                 "/proc/sys/net/ipv4/tcp_congestion_control": "cubic",
+                 "/sys/module/mt7915e/parameters/wed_enable": "Y", "/var/run/fw4.state": "1"}
+        if modules:
+            files["/lib/modules/6.18.55/nft_fullcone.ko"] = "module"
+        store = {"turboacc": {"config": settings},
+                 "firewall": {"@defaults[0]": {"flow_offloading": "1", "flow_offloading_hw": stale_hw},
+                              "wan": {".type": "zone", "name": "wan", "masq": "1", "network": ["wan"], "custom": "keep"}},
+                 "ucitrack": {"old": {".type": "turboacc", "init": "turboacc"},
+                              "custom": {".type": "turboacc", "init": "turboacc", "exec": "/keep"},
+                              "network": {".type": "network", "init": "network"}}}
+        harness = '''
+let store = STORE, files = FILES, commands = [], writes = [], commits = [];
+const fs = {
+ readfile: function(p) { return files[p]; },
+ access: function(p) { return files[p] != null ? true : null; },
+ stat: function(p) { return null; },
+ writefile: function(p,v) { files[p] = '' + v; push(writes,p); return length(''+v); },
+ popen: function(p) { return null; }
+};
+const cursor = {
+ get: function(c,s,k) { if (store[c] == null || store[c][s] == null) return null; return k == null ? store[c][s] : store[c][s][k]; },
+ set: function(c,s,k,v) { store[c] ??= {}; store[c][s] ??= {}; store[c][s][k]=v; return true; },
+ delete: function(c,s,k) { if (k == null) delete store[c][s]; else delete store[c][s][k]; return true; },
+ foreach: function(c,t,f) { for (let s in store[c]) if (store[c][s]['.type']==t) f({ ...store[c][s], '.name':s }); },
+ commit: function(c) { push(commits,c); return true; },
+ load: function(c) { return true; },
+ add: function(c,t) { store[c] ??= {}; store[c].new={}; return 'new'; },
+ rename: function(c,s,n) { store[c][n]=store[c][s]; delete store[c][s]; }
+};
+const uci = { cursor: function() { return cursor; } };
+function simulate_system(p) {
+ push(commands,p);
+ if (p == 'modprobe tcp_bbr 2>/dev/null') files['/proc/sys/net/ipv4/tcp_available_congestion_control']='cubic reno bbr';
+ if (index(p, 'turboacc_probe') >= 0) return SONIC && index(p, 'masquerade fullcone') >= 0 ? 0 : 1;
+ return 0;
+}
+'''.replace("STORE", json.dumps(store)).replace("FILES", json.dumps(files)).replace("SONIC", "true" if sonic else "false")
+        core = core.replace("import * as fs from 'fs';", "").replace("import * as uci from 'uci';", "")
+        core = core.replace("export { detect, apply, stop, defaults, status };", "").replace("system(", "simulate_system(")
+        script = self.top / "runtime.uc"
+        script.write_text(harness + core + "\n" + actions + "\nprintf('%J', {store,files,commands,writes,commits});\n", encoding="utf8", newline="\n")
+        result = subprocess.run([UCODE, str(script)], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
 
     def runtime(self, settings, actions="defaults(); apply();", firewall=None, wed="Y"):
         adapt.configure(self.package)
         setup = "files['/proc/device-tree/compatible'] = 'airpi,ap3000m\\u0000mediatek,mt7981\\u0000';\n"
         setup += "files['/sys/module/mt7915e/parameters/wed_enable'] = " + json.dumps(wed) + ";\n"
         setup += "store.firewall['@defaults[0]'] = " + json.dumps(firewall or {"flow_offloading": "1", "flow_offloading_hw": "1", "fullcone": "1", "fullcone6": "0"}) + ";\n"
-        return package_tests.TurboAccTests.run_core(self, settings, setup + actions, original=True)
+        return self.run_core(settings, setup + actions, original=True)
 
     def template(self):
         adapt.configure(self.package)
@@ -120,14 +194,14 @@ class ApTurboAccTests(unittest.TestCase):
         self.assertFalse(any("modprobe tcp_bbr" in cmd for cmd in actual["commands"]))
 
     def test_real_ucode_legacy_off_switches_survive_migration(self):
-        settings = dict.fromkeys(package_tests.LEGACY, "0")
+        settings = dict.fromkeys(LEGACY, "0")
         actual = self.runtime(settings)
         cfg = actual["store"]["turboacc"]["config"]
         self.assertEqual((cfg["fastpath"], cfg["fastpath_fo_hw"], cfg["fullcone"], cfg["tcpcca"]), ("disabled", "0", "0", "cubic"))
         self.assertEqual(actual["files"]["/sys/module/mt7915e/parameters/wed_enable"], "N")
-        self.assertFalse(set(package_tests.LEGACY) - {"fullcone6"} & set(cfg))
+        self.assertFalse(set(LEGACY) - {"fullcone6"} & set(cfg))
 
-    @unittest.skipUnless(package_tests.BASH, "shell required")
+    @unittest.skipUnless(BASH, "shell required")
     def test_cleanup_removes_only_retired_paths_and_legacy_bbr_override(self):
         root = self.top / "rootfs"
         retired = ["/etc/uci-defaults/luci-turboacc", "/etc/uci-defaults/99-ap3000m-flowoffload",
@@ -150,7 +224,7 @@ class ApTurboAccTests(unittest.TestCase):
         script = self.top / "cleanup.sh"
         script.write_text(source, encoding="utf8", newline="\n")
         for _ in range(2):
-            result = subprocess.run([package_tests.BASH, str(script)], text=True, capture_output=True)
+            result = subprocess.run([BASH, str(script)], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
         for path in retired:
             self.assertFalse((root / path.lstrip("/")).exists())
