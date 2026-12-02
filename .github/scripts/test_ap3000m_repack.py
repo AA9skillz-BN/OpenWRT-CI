@@ -56,6 +56,32 @@ class Ap3000mRepackTests(unittest.TestCase):
             self.assertEqual(meta["sha256"], digest)
             self.assertTrue(meta["repack"])
 
+    def test_patch_single_device_imagebuilder_patches_idempotently_and_rejects_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            image_mk = tree / "include/image.mk"
+            image_mk.parent.mkdir(parents=True)
+            image_mk.write_text(
+                "define Device/Check\n"
+                "  ifndef IB\n"
+                + mod.IMAGE_MK_OLD
+                + "  endif\n"
+                "endef\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(mod.patch_single_device_imagebuilder(tree))
+            self.assertIn(mod.IMAGE_MK_NEW, image_mk.read_text(encoding="utf-8"))
+            self.assertNotIn(mod.IMAGE_MK_OLD, image_mk.read_text(encoding="utf-8"))
+            self.assertFalse(mod.patch_single_device_imagebuilder(tree))
+
+            image_mk.write_text("define Device/Check\nendef\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod.patch_single_device_imagebuilder(tree)
+
+    def test_private_sh_invokes_patch_ib(self):
+        private_sh = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")
+        self.assertIn('ap3000m-repack.py" patch-ib --tree .', private_sh)
+
 
 if __name__ == "__main__":
     unittest.main()

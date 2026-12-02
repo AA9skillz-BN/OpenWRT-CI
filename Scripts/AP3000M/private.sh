@@ -24,6 +24,9 @@ python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m-turboacc.py" package/luci-app
 # Fresh-install system timezone/NTP/cronloglevel and Dnsmasq min_cache_ttl=300.
 python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/system-defaults.py" --tree .
 
+# Restrict CONFIG_IB=y kernel compilation to the selected AP3000M profile only.
+python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m-repack.py" patch-ib --tree .
+
 # Relocate unaligned eMMC backup GPT header to the end of /dev/mmcblk0 once.
 _ap3000m_gpt="$GITHUB_WORKSPACE/Scripts/AP3000M/98-ap3000m-gpt-fix"
 if [ -f "$_ap3000m_gpt" ]; then

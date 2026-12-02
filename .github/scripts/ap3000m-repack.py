@@ -29,6 +29,30 @@ RC_SYMLINKS = (
 # Pseudo-packages listed in manifests that ImageBuilder resolves internally.
 MANIFEST_SKIP = {"kernel", "libc", "libgcc1", "libpthread", "librt"}
 
+IMAGE_MK_OLD = "    _COMPILE_TARGET := $$(if $(CONFIG_IB)$$(_PROFILE_SET),compile,compile-disabled)\n"
+IMAGE_MK_NEW = "    _COMPILE_TARGET := $$(if $$(_PROFILE_SET),compile,compile-disabled)\n"
+
+
+def patch_single_device_imagebuilder(tree):
+    """Restrict ImageBuilder kernel compilation to selected profiles only.
+
+    Upstream include/image.mk compiles kernels for every device in the subtarget
+    whenever CONFIG_IB=y, which fails in single-device builds when unrelated
+    devices (e.g. keenetic_kn-1012) require unbuilt per-device bootloaders.
+    """
+    image_mk = Path(tree) / "include/image.mk"
+    if not image_mk.is_file():
+        raise FileNotFoundError(f"Missing OpenWrt image.mk: {image_mk}")
+    text = image_mk.read_text(encoding="utf-8")
+    if IMAGE_MK_NEW in text and IMAGE_MK_OLD not in text:
+        return False
+    count = text.count(IMAGE_MK_OLD)
+    if count != 1:
+        raise ValueError(f"Expected 1 _COMPILE_TARGET CONFIG_IB anchor in {image_mk}, found {count}")
+    with image_mk.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text.replace(IMAGE_MK_OLD, IMAGE_MK_NEW, 1))
+    return True
+
 
 def packages_from_manifest(manifest_path):
     packages = []
@@ -129,6 +153,9 @@ def main():
     p_meta.add_argument("--image", type=Path, required=True)
     p_meta.add_argument("--tag", required=True)
 
+    p_ib = sub.add_parser("patch-ib")
+    p_ib.add_argument("--tree", type=Path, default=Path.cwd())
+
     args = parser.parse_args()
     if args.cmd == "stage":
         staged = stage_overlay(args.repo, args.overlay, args.tag)
@@ -138,6 +165,10 @@ def main():
     elif args.cmd == "metadata":
         digest = write_ota_metadata(args.upload_dir, args.image, args.tag)
         print(f"Generated OTA metadata for {args.image.name} (sha256={digest[:16]}...)")
+    elif args.cmd == "patch-ib":
+        changed = patch_single_device_imagebuilder(args.tree)
+        state = "patched" if changed else "already patched"
+        print(f"include/image.mk single-device ImageBuilder compile guard: {state}.")
 
 
 if __name__ == "__main__":
