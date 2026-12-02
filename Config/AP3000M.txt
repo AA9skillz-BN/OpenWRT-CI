@@ -126,3 +126,7 @@ CONFIG_PACKAGE_sgdisk=y
 # Official firewall4 uses nft-fullcone; the old SONIC symbol is absent.
 CONFIG_PACKAGE_fullconenat-sonic=n
 CONFIG_PACKAGE_kmod-nft-fullcone=y
+
+# 产出独立 ImageBuilder 归档，支持仅改脚本/配置/LuCI 时 3~5 分钟快速重打包固件
+CONFIG_IB=y
+CONFIG_IB_STANDALONE=y

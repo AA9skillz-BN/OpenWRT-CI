@@ -468,6 +468,17 @@ jobs:
           ./build-reports/release-notes.md
         if-no-files-found: error
         retention-days: 7
+    - name: Upload ImageBuilder Artifact
+      if: ${{ !inputs.WRT_TEST }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: imagebuilder-${{inputs.WRT_PROFILE}}-${{github.run_id}}-${{github.run_attempt}}
+        path: |
+          ./wrt/bin/targets/*/*/*imagebuilder*.tar.*
+          ./wrt/bin/targets/*/*/*.manifest
+        if-no-files-found: ignore
+        retention-days: 14
     permissions:
       contents: read
       actions: read

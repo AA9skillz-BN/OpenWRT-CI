@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# AP3000M 极速重打包工作流（ImageBuilder，3~5 分钟出包）
+# 适用场景：仅修改了 Scripts/AP3000M/* 脚本、默认配置或 LuCI OTA 视图，无需重跑 75 分钟源码编译。
+# 前置条件：先有一条包含 imagebuilder-AP3000M-* Artifact 的成功 AP3000M 完整编译 Run ID。
+name: AP3000M-Fast-Repack
+
+on:
+  workflow_dispatch:
+    inputs:
+      BASE_RUN_ID:
+        description: '基线 AP3000M 完整编译的成功 Run ID（需包含 ImageBuilder Artifact）'
+        required: true
+        type: string
+      EXTRA_PACKAGES:
+        description: '可选：追加或移除包（空格分隔，如 "-luci-app-upnp htop"）'
+        required: false
+        default: ''
+        type: string
+      PUBLISH:
+        description: '是否直接发布为 GitHub Release（默认 false 仅上传 Artifact 供快速验证）'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ap3000m-repack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repack:
+    name: Fast repack AP3000M via ImageBuilder
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install ImageBuilder host prerequisites
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -yqq update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential file gawk gettext git libncurses-dev libssl-dev \
+            python3 rsync swig unzip wget zstd xz-utils
+
+      - name: Verify base run and download ImageBuilder artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
+        run: |
+          set -euo pipefail
+          case "$BASE_RUN_ID" in ''|*[!0-9]*) echo "BASE_RUN_ID must be numeric" >&2; exit 1 ;; esac
+          conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/${BASE_RUN_ID}" --jq '.conclusion')
+          if [ "$conclusion" != "success" ]; then
+            echo "Base run ${BASE_RUN_ID} conclusion is '${conclusion}'; refusing to repack from non-green build" >&2
+            exit 1
+          fi
+          sudo mkdir -p /mnt/repack_ib /mnt/repack_overlay /mnt/repack_upload
+          sudo chown -R "$USER:$USER" /mnt/repack_ib /mnt/repack_overlay /mnt/repack_upload
+          gh run download "$BASE_RUN_ID" --repo "${{ github.repository }}" \
+            --pattern "imagebuilder-AP3000M-*" --dir /mnt/repack_ib
+          ib_tar=$(find /mnt/repack_ib -name "*imagebuilder*.tar.*" | head -n 1)
+          manifest=$(find /mnt/repack_ib -name "*.manifest" | head -n 1)
+          if [ -z "$ib_tar" ] || [ -z "$manifest" ]; then
+            echo "ImageBuilder archive or manifest not found in run ${BASE_RUN_ID}. Run a full AP3000M build first." >&2
+            exit 1
+          fi
+          mkdir -p /mnt/repack_ib/extracted
+          tar -xf "$ib_tar" -C /mnt/repack_ib/extracted --strip-components=1
+          REPACK_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")
+          REPACK_TAG="AP3000M-repack-${REPACK_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            REPACK_TAG="preview-${REPACK_TAG}"
+          fi
+          {
+            echo "IB_DIR=/mnt/repack_ib/extracted"
+            echo "MANIFEST_FILE=$manifest"
+            echo "REPACK_TAG=$REPACK_TAG"
+          } >> "$GITHUB_ENV"
+
+      - name: Stage latest AP3000M runtime overlay and repack firmware
+        env:
+          EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/ap3000m-repack.py stage \
+            --repo . \
+            --overlay /mnt/repack_overlay \
+            --tag "$REPACK_TAG" \
+            --manifest "$MANIFEST_FILE" \
+            --packages-out /mnt/repack_ib/packages.txt
+
+          PACKAGES=$(cat /mnt/repack_ib/packages.txt)
+          make -C "$IB_DIR" image \
+            PROFILE="airpi_ap3000m" \
+            PACKAGES="${PACKAGES} ${EXTRA_PACKAGES}" \
+            FILES="/mnt/repack_overlay"
+
+          img=$(find "$IB_DIR/bin/targets" -type f -name "*airpi_ap3000m*sysupgrade*" | head -n 1)
+          if [ -z "$img" ]; then
+            echo "Repacked AP3000M sysupgrade image not found" >&2
+            exit 1
+          fi
+          cp -f "$img" "/mnt/repack_upload/$(basename "$img")"
+          python3 .github/scripts/ap3000m-repack.py metadata \
+            --upload-dir /mnt/repack_upload \
+            --image "/mnt/repack_upload/$(basename "$img")" \
+            --tag "$REPACK_TAG"
+          ls -lh /mnt/repack_upload/
+
+      - name: Upload Repacked Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-AP3000M-repack-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /mnt/repack_upload/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish Repacked Release (Optional)
+        if: ${{ inputs.PUBLISH }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
+        run: |
+          set -euo pipefail
+          cat > /mnt/repack_upload/release-notes.md <<EOF
+          AirPi AP3000M 快速重打包固件（基于基线编译 Run \`${BASE_RUN_ID}\` 的 ImageBuilder，叠加当前 \`main\` 最新 \`Scripts/AP3000M/*\` 运行时脚本与配置）。
+
+          <!-- firmware-model: ap3000m -->
+          EOF
+          gh release create "$REPACK_TAG" \
+            /mnt/repack_upload/*sysupgrade* \
+            /mnt/repack_upload/sha256sums \
+            /mnt/repack_upload/AP3000M-ota-update.json \
+            --title "$REPACK_TAG" \
+            --notes-file /mnt/repack_upload/release-notes.md
