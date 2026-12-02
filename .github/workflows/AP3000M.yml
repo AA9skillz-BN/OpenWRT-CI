@@ -35,12 +35,12 @@ on:
       SOURCE_MODE:
         description: '日常追新选 latest；上游翻车需要严格复现绿锁时选 locked（可由 Refresh-Locks 刷新绿锁）。'
         type: choice
-        options: [latest, locked]
+        options: [locked, latest]
         default: latest
       PLUGIN_MODE:
         description: '日常选 auto（追新并在单插件不兼容时自动回退绿锁）；严格复现选 locked；严格排查上游选 latest。'
         type: choice
-        options: [auto, locked, latest]
+        options: [auto, latest, locked]
         default: auto
       BUILD_ONLY:
         description: '编译并校验固件，只上传 Artifact，不发布 Release。'
