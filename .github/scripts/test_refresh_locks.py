@@ -99,6 +99,40 @@ class RefreshLocksTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid 40-char commit SHA"):
                 mod.refresh(root, reports)
 
+    def test_refreshes_openclash_core_lock_and_rejects_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profiles, reports = self._fixture(root)
+            (profiles / "openclash-core.lock.json").write_text(json.dumps({
+                "repository": "MetaCubeX/mihomo",
+                "tag": "v1.19.34",
+                "asset": "mihomo-linux-arm64-v1.19.34.gz",
+                "size": 100,
+                "sha256": "0" * 64,
+            }, indent=2) + "\n", encoding="utf-8")
+            (reports / "openclash-core.json").write_text(json.dumps({
+                "repository": "MetaCubeX/mihomo",
+                "tag": "v1.19.35",
+                "asset": "mihomo-linux-arm64-v1.19.35.gz",
+                "archive_size": 200,
+                "archive_sha256": "f" * 64,
+            }), encoding="utf-8")
+            changes = mod.refresh(root, reports)
+            self.assertEqual(changes, ["openclash-core v1.19.34 -> v1.19.35"])
+            updated = json.loads((profiles / "openclash-core.lock.json").read_text(encoding="utf-8"))
+            self.assertEqual((updated["tag"], updated["size"], updated["sha256"]), ("v1.19.35", 200, "f" * 64))
+            self.assertEqual(mod.refresh(root, reports), [])
+
+            (reports / "openclash-core.json").write_text(json.dumps({
+                "repository": "other/repo",
+                "tag": "v1.19.35",
+                "asset": "mihomo-linux-arm64-v1.19.35.gz",
+                "archive_size": 200,
+                "archive_sha256": "f" * 64,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "repository mismatch"):
+                mod.refresh(root, reports)
+
 
 if __name__ == "__main__":
     unittest.main()

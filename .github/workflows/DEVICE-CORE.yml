@@ -256,6 +256,19 @@ jobs:
       id: clone-code
       run: |
         python3 "$GITHUB_WORKSPACE/.github/scripts/device-sources.py" source
+        if [ -f ./wrt/scripts/projectsmirrors.json ]; then
+          python3 -c '
+        import json, pathlib
+        p = pathlib.Path("./wrt/scripts/projectsmirrors.json")
+        data = json.loads(p.read_text(encoding="utf-8"))
+        for k, v in list(data.items()):
+            if isinstance(v, list):
+                filtered = [u for u in v if not any(b in str(u) for b in (".cn/", "tencent", "aliyun"))]
+                if filtered:
+                    data[k] = filtered
+        p.write_text(json.dumps(data, indent="\t") + "\n", encoding="utf-8")
+        '
+        fi
     - name: Check Scripts
       run: |
         find ./ -maxdepth 3 -type f -iregex ".*\(txt\|sh\)$" -exec dos2unix {} \; -exec chmod +x {} \;

@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -60,15 +60,15 @@ jobs:
           git diff -- Profiles/
 
       - name: Commit and push updated locks
-        if: ${{ !inputs.DRY_RUN }}
+        if: ${{ !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- Profiles/sources.lock.json Profiles/packages.lock.json; then
+          if git diff --quiet -- Profiles/sources.lock.json Profiles/packages.lock.json Profiles/openclash-core.lock.json; then
             echo "No lock changes to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Profiles/sources.lock.json Profiles/packages.lock.json
+          git add Profiles/sources.lock.json Profiles/packages.lock.json Profiles/openclash-core.lock.json
           git commit -m "chore(locks): refresh green locks from run ${{ inputs.RUN_ID }}"
           git push origin HEAD:main

@@ -50,11 +50,16 @@ class Ap3000mRepackTests(unittest.TestCase):
             up = Path(tmp)
             img = up / "ap3000m-sysupgrade.bin"
             img.write_bytes(b"firmware-bytes")
-            digest = mod.write_ota_metadata(up, img, "AP3000M-repack-1")
-            self.assertIn(f"{digest}  ap3000m-sysupgrade.bin", (up / "sha256sums").read_text(encoding="utf-8"))
-            meta = json.loads((up / "AP3000M-ota-update.json").read_text(encoding="utf-8"))
-            self.assertEqual(meta["sha256"], digest)
-            self.assertTrue(meta["repack"])
+            digest = mod.write_ota_metadata(up, img, "AP3000M-repack-1", repo=REPO)
+            sums = (up / "sha256sums").read_text(encoding="utf-8")
+            self.assertIn(f"{digest}  ap3000m-sysupgrade.bin", sums)
+            self.assertIn("  ap3000m-ota\n", sums)
+            self.assertIn("  ap3000m-ota-update.json\n", sums)
+            meta = json.loads((up / "ap3000m-ota-update.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["model"], "ap3000m")
+            self.assertEqual(meta["tag"], "AP3000M-repack-1")
+            self.assertEqual(meta["asset"], "ap3000m-ota")
+            self.assertEqual((up / "ap3000m-ota").read_bytes(), (REPO / "Scripts/AP3000M/ota/ap3000m-ota").read_bytes())
 
     def test_patch_single_device_imagebuilder_patches_idempotently_and_rejects_drift(self):
         with tempfile.TemporaryDirectory() as tmp:

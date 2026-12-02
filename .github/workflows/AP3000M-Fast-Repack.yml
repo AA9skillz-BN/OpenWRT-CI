@@ -46,8 +46,9 @@ jobs:
         run: |
           sudo apt-get -yqq update
           sudo apt-get install -y --no-install-recommends \
-            build-essential file gawk gettext git libncurses-dev libssl-dev \
-            python3 rsync swig unzip wget zstd xz-utils
+            build-essential device-tree-compiler file gawk gettext git \
+            libncurses-dev libssl-dev python3 rsync squashfs-tools swig \
+            u-boot-tools unzip wget zstd xz-utils
 
       - name: Verify base run and download ImageBuilder artifact
         env:
@@ -108,7 +109,12 @@ jobs:
             exit 1
           fi
           cp -f "$img" "/mnt/repack_upload/$(basename "$img")"
+          python3 .github/scripts/ap3000m-repack.py verify \
+            --repo . \
+            --image "/mnt/repack_upload/$(basename "$img")" \
+            --tag "$REPACK_TAG"
           python3 .github/scripts/ap3000m-repack.py metadata \
+            --repo . \
             --upload-dir /mnt/repack_upload \
             --image "/mnt/repack_upload/$(basename "$img")" \
             --tag "$REPACK_TAG"
@@ -134,9 +140,15 @@ jobs:
 
           <!-- firmware-model: ap3000m -->
           EOF
+          prerelease_flag=()
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            prerelease_flag+=(--prerelease)
+          fi
           gh release create "$REPACK_TAG" \
             /mnt/repack_upload/*sysupgrade* \
             /mnt/repack_upload/sha256sums \
-            /mnt/repack_upload/AP3000M-ota-update.json \
+            /mnt/repack_upload/ap3000m-ota \
+            /mnt/repack_upload/ap3000m-ota-update.json \
             --title "$REPACK_TAG" \
-            --notes-file /mnt/repack_upload/release-notes.md
+            --notes-file /mnt/repack_upload/release-notes.md \
+            "${prerelease_flag[@]}"

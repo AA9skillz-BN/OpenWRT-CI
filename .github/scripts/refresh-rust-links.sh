@@ -19,5 +19,5 @@ done
 "$RUST_BIN/cargo" --version
 
 export CCACHE_DIR="$PWD/.ccache"
-ccache --max-size=1G
+ccache --max-size="${CCACHE_MAXSIZE:-1.5G}"
 ccache --zero-stats

@@ -116,25 +116,61 @@ def stage_overlay(repo, overlay, tag):
     return staged
 
 
-def write_ota_metadata(upload_dir, image_path, tag):
+def write_ota_metadata(upload_dir, image_path, tag, repo=None):
     data = image_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
-    (upload_dir / "sha256sums").write_text(
-        f"{sha256}  {image_path.name}\n", encoding="utf-8", newline="\n"
-    )
-    meta = {
-        "schema": 1,
-        "model": "AP3000M",
-        "tag": tag,
-        "image": image_path.name,
-        "size": len(data),
-        "sha256": sha256,
-        "repack": True,
-    }
-    (upload_dir / "AP3000M-ota-update.json").write_text(
-        json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    files = [image_path]
+    if repo is not None:
+        ota_dir = Path(repo) / "Scripts/AP3000M/ota"
+        abi = (ota_dir / "runtime-abi").read_text(encoding="utf-8").strip()
+        script_bytes = (ota_dir / "ap3000m-ota").read_bytes()
+        ota_dst = upload_dir / "ap3000m-ota"
+        ota_dst.write_bytes(script_bytes)
+        ota_meta = {
+            "schema": 1,
+            "model": "ap3000m",
+            "runtime_abi": abi,
+            "tag": tag,
+            "asset": "ap3000m-ota",
+            "size": len(script_bytes),
+            "sha256": hashlib.sha256(script_bytes).hexdigest(),
+            "requires": ["curl", "jq", "sha256sum", "sysupgrade", "flock"],
+        }
+        ota_meta_dst = upload_dir / "ap3000m-ota-update.json"
+        with ota_meta_dst.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(ota_meta, indent=2) + "\n")
+        files.extend([ota_dst, ota_meta_dst])
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in sorted(files, key=lambda p: p.name)]
+    with (upload_dir / "sha256sums").open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
     return sha256
+
+
+def verify_repacked_image(repo, image_path, tag):
+    """Run device_image payload verification on repacked sysupgrade image (DTB + overlay + tag + forbidden)."""
+    import sys
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import device_image
+
+    profile = json.loads((Path(repo) / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+    # ImageBuilder does not have the full OpenWrt build tree; verify all repo-sourced
+    # overlay files byte-for-byte, plus existence/executable/ELF checks for remaining files.
+    repack_profile = dict(profile)
+    repack_profile["required_files"] = [
+        {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
+        for item in profile["required_files"]
+    ]
+    prev_tag = os.environ.get("WRT_RELEASE_TAG")
+    os.environ["WRT_RELEASE_TAG"] = tag
+    try:
+        return device_image.verify_payload(Path(image_path), repack_profile, Path(repo), Path(repo))
+    finally:
+        if prev_tag is None:
+            os.environ.pop("WRT_RELEASE_TAG", None)
+        else:
+            os.environ["WRT_RELEASE_TAG"] = prev_tag
 
 
 def main():
@@ -149,9 +185,15 @@ def main():
     p_stage.add_argument("--packages-out", type=Path, required=True)
 
     p_meta = sub.add_parser("metadata")
+    p_meta.add_argument("--repo", type=Path, default=Path.cwd())
     p_meta.add_argument("--upload-dir", type=Path, required=True)
     p_meta.add_argument("--image", type=Path, required=True)
     p_meta.add_argument("--tag", required=True)
+
+    p_verify = sub.add_parser("verify")
+    p_verify.add_argument("--repo", type=Path, default=Path.cwd())
+    p_verify.add_argument("--image", type=Path, required=True)
+    p_verify.add_argument("--tag", required=True)
 
     p_ib = sub.add_parser("patch-ib")
     p_ib.add_argument("--tree", type=Path, default=Path.cwd())
@@ -163,8 +205,11 @@ def main():
         args.packages_out.write_text(" ".join(pkgs) + "\n", encoding="utf-8", newline="\n")
         print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} packages from manifest.")
     elif args.cmd == "metadata":
-        digest = write_ota_metadata(args.upload_dir, args.image, args.tag)
-        print(f"Generated OTA metadata for {args.image.name} (sha256={digest[:16]}...)")
+        digest = write_ota_metadata(args.upload_dir, args.image, args.tag, repo=args.repo)
+        print(f"Generated OTA metadata and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
+    elif args.cmd == "verify":
+        evidence = verify_repacked_image(args.repo, args.image, args.tag)
+        print(f"Verified repacked image DTB {evidence['dtb_compatible']} and {len(evidence['required_files'])} files.")
     elif args.cmd == "patch-ib":
         changed = patch_single_device_imagebuilder(args.tree)
         state = "patched" if changed else "already patched"

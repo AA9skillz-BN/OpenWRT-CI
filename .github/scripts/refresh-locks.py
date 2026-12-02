@@ -6,12 +6,40 @@ from pathlib import Path
 import re
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _require_sha(value, label):
     if not isinstance(value, str) or not HEX40.match(value):
         raise ValueError(f"Invalid 40-char commit SHA for {label}: {value!r}")
     return value
+
+
+def refresh_openclash_core_lock(current, report):
+    updated = json.loads(json.dumps(current))
+    changes = []
+    if not isinstance(report, dict):
+        return updated, changes
+    repo = report.get("repository")
+    if repo != current.get("repository"):
+        raise ValueError(f"OpenClash core repository mismatch: {repo} != {current.get('repository')}")
+    sha256 = report.get("archive_sha256") or report.get("sha256")
+    if not isinstance(sha256, str) or not HEX64.match(sha256):
+        raise ValueError(f"Invalid 64-char SHA-256 for openclash-core: {sha256!r}")
+    size = report.get("archive_size") or report.get("size")
+    if not isinstance(size, int) or size <= 0:
+        raise ValueError(f"Invalid positive size for openclash-core: {size!r}")
+    tag = report.get("tag")
+    asset = report.get("asset")
+    if not isinstance(tag, str) or not tag or not isinstance(asset, str) or not asset:
+        raise ValueError("Missing tag or asset in openclash-core report")
+    if (updated.get("tag"), updated.get("asset"), updated.get("size"), updated.get("sha256")) != (tag, asset, size, sha256):
+        changes.append(f"openclash-core {updated.get('tag', '')} -> {tag}")
+        updated["tag"] = tag
+        updated["asset"] = asset
+        updated["size"] = size
+        updated["sha256"] = sha256
+    return updated, changes
 
 
 def refresh_sources_lock(current, report):
@@ -78,7 +106,18 @@ def refresh(repo, reports):
         current = json.loads(packages_path.read_text(encoding="utf-8"))
         updated, changes = refresh_packages_lock(current, json.loads(packages_report.read_text(encoding="utf-8")))
         if changes:
-            packages_path.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8", newline="\n")
+            with packages_path.open("w", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(updated, indent=2) + "\n")
+            all_changes.extend(changes)
+
+    openclash_report = reports / "openclash-core.json"
+    openclash_path = repo / "Profiles/openclash-core.lock.json"
+    if openclash_report.is_file() and openclash_path.is_file():
+        current = json.loads(openclash_path.read_text(encoding="utf-8"))
+        updated, changes = refresh_openclash_core_lock(current, json.loads(openclash_report.read_text(encoding="utf-8")))
+        if changes:
+            with openclash_path.open("w", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(updated, indent=2) + "\n")
             all_changes.extend(changes)
 
     return all_changes
