@@ -58,13 +58,20 @@ class DeviceContractTests(unittest.TestCase):
         with patch.object(build.subprocess, "run", side_effect=self.fwtool), patch.object(build, "verify_payload"):
             return build.verify_image(self.tree, self.data, self.reports, REPO)
 
-    def test_feature_fragments_preserve_existing_general_choices(self):
+    def test_feature_fragments_exist_and_share_baseline(self):
+        merged = {}
         for name in ("AP3000M", "TR3000-512"):
             data = build.profile(REPO, name)
+            self.assertTrue(data["config_fragments"])
             fragments = {}
             for item in data["config_fragments"]:
-                fragments.update(build.read_config(REPO / item))
-            self.assertEqual(fragments, build.read_config(REPO / "Config/GENERAL.txt"))
+                path = REPO / item
+                self.assertTrue(path.is_file(), f"Missing config fragment: {item}")
+                fragments.update(build.read_config(path))
+            self.assertEqual(fragments.get("CONFIG_CCACHE"), "y")
+            self.assertEqual(fragments.get("CONFIG_FEED_video"), "n")
+            merged[name] = fragments
+        self.assertEqual(merged["AP3000M"], merged["TR3000-512"])
 
     def test_device_overrides_base_config(self):
         build.merge_config(REPO, self.tree, "AP3000M", self.data)

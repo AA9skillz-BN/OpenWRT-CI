@@ -1,8 +1,6 @@
 # TR3000 / AP3000M 构建流程
 
-这两个入口调用独立的 `DEVICE-CORE.yml`。其他入口继续使用 `WRT-CORE.yml`
-的原有通用流程；通用核心只保留凭据清理与稳定 action 版本等必要调整。
-README 不作为构建配置来源。
+这两个入口统一调用独立的 `DEVICE-CORE.yml`。README 不作为构建配置来源。
 
 正式发布构建先由独立、无 checkout 的任务生成统一日期和标签，并将标签固定到本次
 CI 提交，再开始长时间编译；编译任务使用 `contents: read` 和 `actions: read`。这样即使编译期间

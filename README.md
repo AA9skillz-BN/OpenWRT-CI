@@ -169,13 +169,11 @@ ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI
 | `Scripts/<机型>/private.sh`、`Files/<机型>/` | 机型源码适配和固件文件投放 |
 | `.github/scripts/` | 版本锁、构建校验、发布清理及回归测试 |
 
-公共 `Settings.sh`、`Handles.sh` 和工具链准备脚本仍由两款共用；修改公共逻辑后应验证受影响机型。
-[WRT-CORE.yml](.github/workflows/WRT-CORE.yml)、[Packages.sh](Scripts/Packages.sh) 和 [PRIVATE.sh](Scripts/PRIVATE.sh) 保留供通用入口使用，两款独立入口不经过这条分发链。[脚本目录说明](Scripts/README.md)列出了两条路径。
+公共 `Settings.sh`、`Handles.sh` 和工具链准备脚本仍由两款共用；修改公共逻辑后应验证受影响机型。[脚本目录说明](Scripts/README.md)列出了目录职责。
 
-**同步 CI 模板**与**更新固件源码**是两件事：
+本仓库已移除不再使用的上游通用多机型入口，源码与插件更新统一通过自身机制维护：
 
-- 同步模板时审查合并差异，保留本仓库的 `DEVICE-CORE.yml`、机型定制和版本锁。`DEVICE-CORE.yml` 不会自动继承 `WRT-CORE.yml` 的更新。
-- 源码 / feeds 与第三方插件各有独立版本模式，默认分别为 `latest` / `auto`，并记录每次使用的确切提交。核对 `source-lock.json`、`plugin-resolution.json` 和实际插件快照；需要固定输入时显式选 `locked`。latest 不自动修改仓库版本锁，更新锁需另行审查。
+- 源码 / feeds 与第三方插件各有独立版本模式，默认分别为 `latest` / `auto`，并记录每次使用的确切提交。核对 `source-lock.json`、`plugin-resolution.json` 和实际插件快照；需要固定输入时显式选 `locked`。latest 不自动修改仓库版本锁，更新锁需另行审查或使用 `Refresh-Locks.yml`。
 - 更新后先检查 Build logic checks 和受影响机型的 TEST，再用预览 run ID 做 BUILD_ONLY，验收后可晋升同一 Artifact。遇到上游不兼容应适配修复，不能靠删除功能或跳过校验放行。
 
 两款默认的自动清理和缓存维护如下：
@@ -196,8 +194,6 @@ ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI
 
 恢复缓存不等于证明编译复用；整体耗时还受下载、ccache 与 runner 影响，不能将全部时差归给工具链缓存。
 
-`Cache-Clean`、`AIROHA-ALL`、`MTK-ALL`、`OWRT-ALL`、`QCA-ALL`、`QCB-ALL` 当前在 GitHub 中手动禁用；文件保留，启用前需重新审查。
-这些通用构建入口已移除 Auto-Clean 完成后的自动触发，AIROHA 也只保留手动入口。
 `Cache-Clean` 的手动动作会清空仓库缓存，不用于日常轮换。工作流启停状态以 Actions 设置为准。
 缓存不含完整 `build_dir`，构建时间受上游、命中情况和 runner 影响，不给出固定耗时保证。
 
