@@ -105,8 +105,18 @@ if [ -d "$_ap3000m_ota_dir" ]; then
 	printf '%s\n' "$_ap3000m_tag" >"$_ap3000m_bf/etc/ap3000m-build.tag"
 	chmod 0644 "$_ap3000m_bf/etc/ap3000m-build.tag"
 
-	# 升级状态与最近 3 份配置备份要跨越 sysupgrade 保留（build.tag 必须用新镜像里的）
-	for _keep_entry in '/etc/ap3000m-pending' '/etc/ap3000m-result' '/etc/ap3000m-backups'; do
+	# 升级状态、最近 3 份配置备份与可选 Open-Box 路径跨越 sysupgrade 保留（build.tag 必须用新镜像里的；不存在的路径会被 sysupgrade 自动跳过）
+	for _keep_entry in \
+		'/etc/ap3000m-pending' \
+		'/etc/ap3000m-result' \
+		'/etc/ap3000m-backups' \
+		'/opt/open-box' \
+		'/etc/init.d/openbox' \
+		'/etc/init.d/openbox-panel' \
+		'/etc/rc.d/S98openbox-panel' \
+		'/etc/rc.d/S99openbox' \
+		'/usr/share/luci/menu.d/luci-app-openbox.json' \
+		'/www/luci-static/resources/view/openbox'; do
 		if ! grep -qxF "$_keep_entry" "$_ap3000m_bf/etc/sysupgrade.conf" 2>/dev/null; then
 			printf '%s\n' "$_keep_entry" >>"$_ap3000m_bf/etc/sysupgrade.conf"
 		fi

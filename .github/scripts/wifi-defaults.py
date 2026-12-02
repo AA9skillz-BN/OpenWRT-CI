@@ -11,6 +11,7 @@ FIELDS = ("ssid", "encryption", "key")
 WIDTH_OLD = "\t\telse if (width > 80)\n\t\t\twidth = 80;"
 COUNTRY_OLD = "set ${s}.country='${country || ''}'"
 COUNTRY_AP3000M = "set ${s}.country='${country || 'CN'}'"
+UAPSD_AP3000M = '${band_name == "5g" ? "set " + si + ".uapsd=\'0\'" : ""}'
 
 
 TR3000_IFACE = """			set_section(iface, 'wifi-iface', {
@@ -74,11 +75,14 @@ def patch_generator(source, ssid, password, ap3000m_radio_defaults=False):
         if ap3000m_radio_defaults else
         "set ${si}.encryption='${band_name == \"6g\" ? \"sae\" : \"psk2+ccmp\"}'"
     )
-    replacement = "\n".join([
+    lines = [
         "set ${si}.ssid=" + ssid_value,
         encryption_expr,
         "set ${si}.key=" + uci_literal(password),
-    ])
+    ]
+    if ap3000m_radio_defaults and UAPSD_AP3000M not in text:
+        lines.append(UAPSD_AP3000M)
+    replacement = "\n".join(lines)
     return text.replace(block, replacement, 1)
 
 

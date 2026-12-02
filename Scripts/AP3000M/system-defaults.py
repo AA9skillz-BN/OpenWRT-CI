@@ -16,6 +16,13 @@ TZ_NEW = (
     "\t\tset system.@system[-1].zonename='Asia/Shanghai'\n"
     "\t\tset system.@system[-1].cronloglevel='9'\n"
 )
+LOG_SIZE_OLD = "\t\tset system.@system[-1].log_size='128'\n"
+LOG_SIZE_NEW = "\t\tset system.@system[-1].log_size='256'\n"
+NET_GLOBALS_OLD = "\t\tset network.globals='globals'\n"
+NET_GLOBALS_NEW = (
+    "\t\tset network.globals='globals'\n"
+    "\t\tset network.globals.packet_steering='1'\n"
+)
 
 NTP_SERVERS = (
     "ntp.aliyun.com",
@@ -41,6 +48,16 @@ def patch_config_generate(source):
         if text.count(TZ_OLD) != 1:
             raise ValueError("config_generate timezone anchors changed; review upstream")
         text = text.replace(TZ_OLD, TZ_NEW, 1)
+
+    if LOG_SIZE_NEW not in text:
+        if text.count(LOG_SIZE_OLD) != 1:
+            raise ValueError("config_generate log_size anchor changed; review upstream")
+        text = text.replace(LOG_SIZE_OLD, LOG_SIZE_NEW, 1)
+
+    if NET_GLOBALS_NEW not in text:
+        if text.count(NET_GLOBALS_OLD) != 1:
+            raise ValueError("config_generate network.globals anchor changed; review upstream")
+        text = text.replace(NET_GLOBALS_OLD, NET_GLOBALS_NEW, 1)
 
     matches = NTP_PATTERN.findall(text)
     if len(matches) != 1:
@@ -83,9 +100,23 @@ def patch_dhcp_conf(source):
             else:
                 raise ValueError("dhcp.conf cache anchors changed; review upstream")
 
-    # Ensure concurrent upstream querying and resilient IPv4/IPv6 public DNS
-    # alongside the ISP resolvfile (fresh install only; upgrades preserve user config).
+    # Normalize cachesize to 8000 (OpenWrt mainline defaults to 1000) and raise
+    # dnsforwardmax to 1000 alongside concurrent upstream querying and public DNS
+    # (fresh install only; upgrades preserve user config).
+    cachesize_matches = re.findall(r"^\toption cachesize\t[0-9]+[ \t]*$", text, re.MULTILINE)
+    if len(cachesize_matches) != 1:
+        raise ValueError("dhcp.conf cachesize anchor changed; review upstream")
+    text = re.sub(
+        r"^\toption cachesize\t[0-9]+[ \t]*$",
+        "\toption cachesize\t8000",
+        text,
+        count=1,
+        flags=re.MULTILINE,
+    )
+
     additions = []
+    if not re.search(r"^\toption dnsforwardmax\t1000[ \t]*$", text, re.MULTILINE):
+        additions.append("\toption dnsforwardmax\t1000")
     if not re.search(r"^\toption allservers\t1[ \t]*$", text, re.MULTILINE):
         additions.append("\toption allservers\t1")
     for server in DNS_UPSTREAMS:

@@ -20,6 +20,14 @@ SPEC.loader.exec_module(sys_defaults)
 
 
 IMMORTAL_CONFIG_GENERATE = """#!/bin/sh
+generate_static_network() {
+\tuci -q batch <<-EOF
+\t\tdelete network.globals
+\t\tset network.globals='globals'
+\t\tset network.globals.dhcp_default_duid='auto'
+\tEOF
+}
+
 generate_static_system() {
 \tuci -q batch <<-EOF
 \t\tdelete system.@system[0]
@@ -75,6 +83,9 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             self.assertIn("set system.@system[-1].timezone='CST-8'", patched)
             self.assertIn("set system.@system[-1].zonename='Asia/Shanghai'", patched)
             self.assertIn("set system.@system[-1].cronloglevel='9'", patched)
+            self.assertIn("set system.@system[-1].log_size='256'", patched)
+            self.assertNotIn("set system.@system[-1].log_size='128'", patched)
+            self.assertIn("set network.globals.packet_steering='1'", patched)
             self.assertIn("add_list system.ntp.server='ntp.aliyun.com'", patched)
             self.assertIn("add_list system.ntp.server='ntp.tencent.com'", patched)
             self.assertNotIn("time1.google.com", patched)
@@ -85,6 +96,8 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             patched = sys_defaults.patch_dhcp_conf(source)
             self.assertEqual(patched, sys_defaults.patch_dhcp_conf(patched))
             self.assertIn("\toption min_cache_ttl\t300\n", patched)
+            self.assertIn("\toption cachesize\t8000\n", patched)
+            self.assertIn("\toption dnsforwardmax\t1000\n", patched)
             self.assertIn("\toption allservers\t1\n", patched)
             self.assertIn("\tlist server\t'223.5.5.5'\n", patched)
             self.assertIn("\tlist server\t'119.29.29.29'\n", patched)

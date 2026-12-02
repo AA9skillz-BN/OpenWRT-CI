@@ -316,11 +316,13 @@ const uci = { cursor: () => ({
         self.assertEqual(generated["wireless.radio0.country"], "CN")
         self.assertEqual(generated["wireless.radio0.htmode"], "HE20")
         self.assertEqual(generated["wireless.default_radio0.encryption"], "psk2+ccmp")
+        self.assertNotIn("wireless.default_radio0.uapsd", generated)
         self.assertNotIn("wireless.radio0.mu_beamformer", generated)
         self.assertEqual(generated["wireless.radio1.country"], "CN")
         self.assertEqual(generated["wireless.radio1.htmode"], "HE80")
         self.assertNotIn("wireless.radio1.mu_beamformer", generated)
         self.assertEqual(generated["wireless.default_radio1.encryption"], "sae-mixed")
+        self.assertEqual(generated["wireless.default_radio1.uapsd"], "0")
         self.assertFalse(any("bss_transition" in key for key in generated))
         saved = {
             "radio0": {".type": "wifi-device", "path": "platform/soc/18000000.wifi"},
