@@ -65,6 +65,9 @@ class ReleaseRecoveryTests(unittest.TestCase):
                "conclusion": "success", "html_url": "https://example.test/run"}
         with patch.object(release, "api", return_value=[run]):
             release.verify_logic(REPOSITORY, SHA, "main")
+        # Fallback to unfiltered first page when GitHub's head_sha index lags behind recent runs.
+        with patch.object(release, "api", side_effect=[[], {"workflow_runs": [run]}]):
+            release.verify_logic(REPOSITORY, SHA, "main")
         for rows in ([], [dict(run, head_sha="b" * 40)], [dict(run, event="pull_request")],
                      [run, dict(run, id=2, status="in_progress")], [dict(run, conclusion="failure")]):
             with patch.object(release, "api", return_value=rows), self.assertRaises(ValueError):

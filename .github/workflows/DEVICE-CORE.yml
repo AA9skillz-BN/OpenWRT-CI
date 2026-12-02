@@ -101,16 +101,24 @@ jobs:
         set -euo pipefail
         branch="${GITHUB_REF#refs/heads/}"
         for attempt in $(seq 1 20); do
+          query_logic() {
+            jq -r --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg sha "$GITHUB_SHA" '
+              [.workflow_runs[]
+               | select(.head_repository.full_name == $repo and .head_branch == $branch
+                        and .head_sha == $sha and (.event == "push" or .event == "workflow_dispatch"))]
+              | sort_by(.id) | last
+              | if . == null then "missing"
+                elif .status == "completed" then (.conclusion // "unknown")
+                else .status end
+            '
+          }
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/BUILD-CHECKS.yml/runs?head_sha=$GITHUB_SHA&per_page=100")
-          status=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg sha "$GITHUB_SHA" '
-            [.workflow_runs[]
-             | select(.head_repository.full_name == $repo and .head_branch == $branch
-                      and .head_sha == $sha and (.event == "push" or .event == "workflow_dispatch"))]
-            | sort_by(.id) | last
-            | if . == null then "missing"
-              elif .status == "completed" then (.conclusion // "unknown")
-              else .status end
-          ' <<< "$runs")
+          status=$(query_logic <<< "$runs")
+          if [ "$status" = "missing" ]; then
+            # GitHub's head_sha search index can lag behind recent runs; check unfiltered first page.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/BUILD-CHECKS.yml/runs?per_page=100")
+            status=$(query_logic <<< "$runs")
+          fi
           case "$status" in
             success)
               echo "Build logic checks already passed for $GITHUB_SHA"

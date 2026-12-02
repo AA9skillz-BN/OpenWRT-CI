@@ -39,11 +39,19 @@ def select(repo, run_id, artifact_id):
 
 
 def verify_logic(repo, commit, branch):
-    runs = api(repo, f"actions/workflows/BUILD-CHECKS.yml/runs?head_sha={sha(commit)}&per_page=100",
+    commit = sha(commit)
+    def match_runs(runs):
+        return [run for run in runs if run["head_repository"]["full_name"] == repo
+                and run["head_branch"] == branch and run["head_sha"] == commit
+                and run["event"] in ("push", "workflow_dispatch")]
+    runs = api(repo, f"actions/workflows/BUILD-CHECKS.yml/runs?head_sha={commit}&per_page=100",
                "workflow_runs")
-    matches = [run for run in runs if run["head_repository"]["full_name"] == repo
-               and run["head_branch"] == branch and run["head_sha"] == commit
-               and run["event"] in ("push", "workflow_dispatch")]
+    matches = match_runs(runs)
+    if not matches:
+        # GitHub's head_sha search index can lag behind recent runs; check unfiltered first page.
+        recent_page = api(repo, "actions/workflows/BUILD-CHECKS.yml/runs?per_page=100")
+        unfiltered = recent_page.get("workflow_runs", []) if isinstance(recent_page, dict) else recent_page
+        matches = match_runs(unfiltered)
     require(matches, f"Build logic checks have no run for {commit} on {branch}")
     recent = max(matches, key=lambda run: run["id"])
     status = recent["conclusion"] if recent["status"] == "completed" else recent["status"]
