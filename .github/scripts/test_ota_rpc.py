@@ -59,8 +59,6 @@ code = 0; output = '{"latest":"AP3000M-ok"}';
 assert(api.check.call().latest == 'AP3000M-ok');
 print('rpc behavior verified\\n');
 '''
-        if device == "TR3000-512":
-            harness = harness.replace("luci.ap3000m_ota", "luci.tr3000_ota").replace("AP3000M", "TR3000-512-VIKINGYFY-owrt")
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "rpc.uc"
             script.write_text(harness, encoding="utf-8", newline="\n")

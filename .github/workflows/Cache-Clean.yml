@@ -4,21 +4,17 @@
 name: Cache-Clean
 
 on:
-  # 2026-10-26：自动触发已停用（用户要求）。需要时在此页手动 Run workflow。
-  #手动清理
+  # 自动触发已停用，仅在需要紧急清空全部缓存时手动 Run workflow。
   workflow_dispatch:
 
-permissions: write-all
-
-env:
-  GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+permissions:
+  actions: write
 
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout Projects
-        uses: actions/checkout@main
-
       - name: Cache Clean
-        run: gh cache delete --all
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh cache delete --all --repo "$GITHUB_REPOSITORY"

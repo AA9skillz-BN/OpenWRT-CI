@@ -39,11 +39,10 @@ class OtaMirrorTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def run_download(self, model, *, mode="mirrors", broken=False, corrupt=False, shell=None):
-        device = {"AP3000M": "ap3000m", "TR3000-512": "tr3000"}[model]
-        config = {"AP3000M": "ap3000m_ota", "TR3000-512": "tr3000_ota"}[model]
+        device = {"AP3000M": "ap3000m"}[model]
+        config = {"AP3000M": "ap3000m_ota"}[model]
         source = (REPO / f"Scripts/{model}/ota/{device}-ota").read_text(encoding="utf-8")
         source = source.rsplit('\nmain "$@"', 1)[0]
-        source = source.replace('. /lib/functions/tr3000-system.sh || exit 1', '')
         # Redirect only filesystem boundaries; execute the actual upstream helpers.
         source = source.replace('/lib/functions.sh', '"$TASK_TMP/functions.sh"')
         if broken:
@@ -62,13 +61,8 @@ class OtaMirrorTests(unittest.TestCase):
         (self.root / "uci.sh").write_text(uci, encoding="utf-8", newline="\n")
         tag = model + "-immortalwrt-master-test"
         name = "ap3000m-sysupgrade.bin"
-        if model == "TR3000-512":
-            tag = "TR3000-512-VIKINGYFY-owrt-test"
-            name = "immortalwrt-cudy_tr3000-v1-squashfs-sysupgrade.bin"
         api = [{"tag_name": tag, "draft": False, "prerelease": False, "assets": [
             {"name": name, "size": 4, "digest": "sha256:" + hashlib.sha256(b"good").hexdigest()}]}]
-        if model == "TR3000-512":
-            api[0]["assets"].append({"name": "tr3000-ota-image.json"})
         (self.root / "api.json").write_text(json.dumps(api), encoding="utf-8")
         fixture = '''
 unset IPKG_INSTROOT CONFIG_LIST_STATE NO_CALLBACK
