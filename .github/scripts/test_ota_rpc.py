@@ -16,10 +16,6 @@ class OtaRpcTests(unittest.TestCase):
     def test_ap_rpc_contract(self):
         self.exercise_device("AP3000M", "ap3000m")
 
-
-    def test_tr3000_rpc_contract(self):
-        self.exercise_device("TR3000-512", "tr3000")
-
     def exercise_device(self, device, cli):
         source = (REPO / f"Scripts/{device}/luci-app-{cli}-ota/root/usr/share/rpcd/ucode/{cli}-ota.uc").read_text(encoding="utf-8")
         source = re.sub(r"^import .*?;$", "", source, flags=re.M)

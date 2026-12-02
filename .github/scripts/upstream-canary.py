@@ -26,17 +26,15 @@ def load_module(name, path):
 build = load_module("canary_device_build", REPO / ".github/scripts/device-build.py")
 wifi_mod = load_module("canary_wifi_defaults", REPO / ".github/scripts/wifi-defaults.py")
 ap_sys_mod = load_module("canary_ap_sys", REPO / "Scripts/AP3000M/system-defaults.py")
-tr_layout = load_module("canary_tr_layout", REPO / "Scripts/TR3000-512/patch-layout.py")
 openclash_mod = load_module("canary_openclash", REPO / ".github/scripts/ap3000m-openclash-core.py")
 
 SOURCE_TARGETS = (
     ("AP3000M 主源码", "immortalwrt/immortalwrt", "master", "AP3000M"),
-    ("TR3000-512 主源码", "VIKINGYFY/immortalwrt", "owrt", "TR3000-512"),
 )
 
 ADAPTED_PLUGINS = (
-    ("openclash", ("AP3000M", "TR3000-512")),
-    ("turboacc", ("AP3000M", "TR3000-512")),
+    ("openclash", ("AP3000M",)),
+    ("turboacc", ("AP3000M",)),
     ("fancontrol", ("AP3000M",)),
     ("fm350", ("AP3000M",)),
 )
@@ -96,15 +94,6 @@ def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=N
         dhcp = fetch_bytes(raw_base + "package/network/services/dnsmasq/files/dhcp.conf").decode("utf-8")
         ap_sys_mod.patch_config_generate(cg)
         ap_sys_mod.patch_dhcp_conf(dhcp)
-    else:
-        with tempfile.TemporaryDirectory() as temporary:
-            tree = Path(temporary)
-            for name in ("target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1.dts",
-                         "target/linux/mediatek/image/filogic.mk"):
-                path = tree / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(fetch_bytes(raw_base + name))
-            tr_layout.patch_layout(tree)
     return locked_sha, head_sha
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-DEVICES = {"AP3000M": "ap3000m-ota", "TR3000-512": "tr3000-ota"}
+DEVICES = {"AP3000M": "ap3000m-ota"}
 MARKER = r"^# @ota ([a-z_]+)\n"
 
 

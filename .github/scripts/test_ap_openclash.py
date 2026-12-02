@@ -202,7 +202,7 @@ qstrip=$(subst ",,$(1))
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                 downloaded = dict(pool.map(get, requests))
             cached_fetch = functools.lru_cache(maxsize=8)(core.fetch)
-            cases = [(rev, device) for rev in dict.fromkeys([locked, REVIEWED_LATEST]) for device in ("AP3000M", "TR3000-512")]
+            cases = [(rev, "AP3000M") for rev in dict.fromkeys([locked, REVIEWED_LATEST])]
             for revision, device in cases:
                 with self.subTest(plugin=revision, device=device):
                     tree = top / (revision + "-" + device)

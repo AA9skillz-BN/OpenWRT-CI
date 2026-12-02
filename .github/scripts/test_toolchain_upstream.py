@@ -95,9 +95,9 @@ class UpstreamCacheTests(unittest.TestCase):
         return cache.capture("make", "--no-print-directory", "-s", "-f", "Makefile", "-f", str(wrapper),
                              "V=s", goal, cwd=tree)
 
-    def test_both_locked_sources_reuse_original_stamps_without_build_dir(self):
+    def test_locked_source_reuses_original_stamps_without_build_dir(self):
         locks = json.loads((REPO / "Profiles/sources.lock.json").read_text())
-        for name in ("AP3000M", "TR3000-512"):
+        for name in ("AP3000M",):
             with self.subTest(source=name), tempfile.TemporaryDirectory() as directory, \
                  patch.object(cache, "host_environment", return_value={"machine": "test-host"}):
                 tree = Path(directory).resolve()

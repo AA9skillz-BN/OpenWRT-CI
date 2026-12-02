@@ -43,7 +43,7 @@ def write(path, text):
 
 
 def profile(repo, name):
-    if name not in ("TR3000-512", "AP3000M"):
+    if name != "AP3000M":
         raise ValueError(f"unsupported device profile: {name}")
     return json.loads((repo / "Profiles" / f"{name}.json").read_text(encoding="utf-8"))
 
@@ -153,7 +153,7 @@ def run_hook_check(cmd):
 
 
 def default_plugin_validator(repo, profile_name, key, probe_tree, mode):
-    if key == "openclash" and profile_name in ("AP3000M", "TR3000-512"):
+    if key == "openclash" and profile_name == "AP3000M":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
             raise PluginIncompatible("OpenClash Makefile or default config missing")
@@ -174,9 +174,6 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, mode):
                             str(probe_tree / "package/luci-app-fm350")])
             run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),
                             str(probe_tree / "package/luci-app-fm350")])
-    elif profile_name == "TR3000-512" and key == "turboacc":
-        run_hook_check([sys.executable, str(repo / ".github/scripts/tr3000-defaults.py"),
-                        str(probe_tree / "package/luci-app-turboacc")])
 
 
 def append_compatibility_note(reports, note):
@@ -361,7 +358,7 @@ def verify_image(tree, data, reports, repo=None):
 
 
 def package_ota_update(repo, upload, tag, name="AP3000M"):
-    model = {"AP3000M": "ap3000m", "TR3000-512": "tr3000"}[name]
+    model = {"AP3000M": "ap3000m"}[name]
     source = repo / "Scripts" / name / "ota"
     abi = (source / "runtime-abi").read_text().strip()
     if not re.fullmatch(r"[0-9]+", abi):
@@ -372,24 +369,7 @@ def package_ota_update(repo, upload, tag, name="AP3000M"):
                 "tag": tag, "asset": f"{model}-ota", "size": len(script),
                 "sha256": hashlib.sha256(script).hexdigest(),
                 "requires": ["curl", "jq", "sha256sum", "sysupgrade", "flock"]}
-    if name == "TR3000-512":
-        metadata["model"] = "tr3000-512"
-        metadata["requires"] += ["od"]
-        metadata["guard_sha256"] = hashlib.sha256((source / "tr3000-system.sh").read_bytes()).hexdigest()
     write(upload / f"{model}-ota-update.json", json.dumps(metadata, indent=2) + "\n")
-
-
-def package_tr3000_contract(upload, image, tag, data, reports):
-    verified = json.loads((reports / "verified-payload.json").read_text())
-    if (data["supported_device"] != "cudy,tr3000-v1" or
-            verified.get("ubi_reg") != [0x5c0000, 0x1da40000] or
-            "cudy,tr3000-v1" not in verified.get("dtb_compatible", [])):
-        raise ValueError("TR3000 OTA requires verified actual 512MB DTB layout")
-    metadata = {"schema": 1, "model": "tr3000-512", "board": "cudy,tr3000-v1",
-                "layout": "ubi-005c0000-1da40000", "ubi_reg": verified["ubi_reg"],
-                "format": "sysupgrade-tar", "tag": tag, "asset": image.name,
-                "size": image.stat().st_size, "sha256": hashlib.sha256(image.read_bytes()).hexdigest()}
-    write(upload / "tr3000-ota-image.json", json.dumps(metadata, indent=2) + "\n")
 
 
 def package(tree, repo, name, data, reports):
@@ -403,11 +383,9 @@ def package(tree, repo, name, data, reports):
     outname = f"{image.stem}-{os.environ['WRT_INFO']}-{branch}-{os.environ['WRT_DATE']}.bin"
     shutil.copy2(image, upload / outname)
     shutil.copy2(manifest, upload / manifest.name)
-    if name in ("AP3000M", "TR3000-512"):
+    if name == "AP3000M":
         # verify_image has already checked these exact files in the squashfs.
         package_ota_update(repo, upload, tag, name)
-    if name == "TR3000-512":
-        package_tr3000_contract(upload, upload / outname, tag, data, reports)
     for file in reports.iterdir():
         if file.is_file() and file.name in ("source-commit.txt", "feeds.buildinfo", "packages.lock.json", "plugin-resolution.json",
                                              "build-inputs.json", "image-metadata.json", "compatibility.txt", "ci-commit.txt",

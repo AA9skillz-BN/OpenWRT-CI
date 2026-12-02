@@ -19,11 +19,8 @@ case "${WRT_PROFILE:-}" in
 	AP3000M)
 		python3 "$GITHUB_WORKSPACE/.github/scripts/wifi-defaults.py" --tree . --ap3000m-radio-defaults || exit 1
 		;;
-	TR3000-512)
-		python3 "$GITHUB_WORKSPACE/.github/scripts/wifi-defaults.py" --tree . || exit 1
-		;;
 	*)
-		# Preserve the independent generic workflows' historical source handling.
+		# Fallback for any future generic or unadapted profiles.
 		[ ! -f "$WIFI_UC" ] || sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$WIFI_UC"
 		;;
 esac

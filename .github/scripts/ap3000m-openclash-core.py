@@ -108,11 +108,11 @@ def append_compatibility_note(reports_dir, note):
 
 
 def install(repo, tree, mode, device="AP3000M", reports=None):
-    if device not in ("AP3000M", "TR3000-512"):
+    if device != "AP3000M":
         raise ValueError("Unsupported OpenClash core device")
     if mode not in ("locked", "latest", "auto"):
         raise ValueError("OpenClash core plugin mode must be locked, latest or auto")
-    metadata_name = "ap3000m-core.json" if device == "AP3000M" else "tr3000-core.json"
+    metadata_name = "ap3000m-core.json"
     package = tree / "package/luci-app-openclash"
     if not (package / "Makefile").is_file() or not (package / "root/etc/config/openclash").is_file():
         raise ValueError("OpenClash package must be installed before adding its core")
@@ -200,7 +200,7 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path(os.environ.get("GITHUB_WORKSPACE", ".")))
     parser.add_argument("--tree", type=Path, default=Path.cwd())
     parser.add_argument("--mode", choices=("locked", "latest", "auto"), default=os.environ.get("WRT_PLUGIN_MODE", "locked"))
-    parser.add_argument("--device", choices=("AP3000M", "TR3000-512"), default="AP3000M")
+    parser.add_argument("--device", choices=("AP3000M",), default="AP3000M")
     parser.add_argument("--reports", type=Path, default=None)
     args = parser.parse_args()
     install(args.repo.resolve(), args.tree.resolve(), args.mode, args.device, args.reports)

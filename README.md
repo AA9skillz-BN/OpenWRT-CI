@@ -1,26 +1,20 @@
 # OpenWRT-CI
 
-基于 [VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI) 维护的自用 ImmortalWrt 固件编译仓库，通过 GitHub Actions 分别构建 TR3000 512MB 和 AP3000M。
+自用 ImmortalWrt 固件编译仓库，通过 GitHub Actions 构建 **AirPi AP3000M**（原 Cudy TR3000 512MB 已退役，完整代码归档于标签 `archive/tr3000-512-final`，已有 Release 保持冻结不自动删除）。
 
 [下载固件](https://github.com/AA9skillz-BN/OpenWRT-CI/releases) · [运行构建](https://github.com/AA9skillz-BN/OpenWRT-CI/actions) · [构建与维护说明](docs/BUILD-PIPELINE.md) · [在线升级设计](docs/OTA-DESIGN.md) · [工具链缓存](docs/TOOLCHAIN-CACHE.md)
 
-本页描述当前 `main` 的构建能力。已有 Release 不会随代码更新而改变；请按机型选择发布标签，
-不要把仓库首页的全局 `Latest` 当作两款设备共同的最新版。BUILD_ONLY 生成的测试固件在对应
+本页描述当前 `main` 的构建能力。已有 Release 不会随代码更新而改变；BUILD_ONLY 生成的测试固件在对应
 Actions 运行的 Artifact 中，验收后才另行发布。
 
 ## 机型与默认设置
 
 | 机型 | 构建入口 | 默认源码 / 分支 | 默认后台 | Wi-Fi / 密码 | 详细说明 |
 | --- | --- | --- | --- | --- | --- |
-| Cudy TR3000 v1 **512MB 闪存硬改版** | [TR3000](.github/workflows/TR3000.yml) | [VIKINGYFY/immortalwrt](https://github.com/VIKINGYFY/immortalwrt) / `owrt` | `192.168.6.1` | `TR3000` / `12345678` | [TR3000-512](docs/TR3000-512.md) |
 | AirPi AP3000M | [AP3000M](.github/workflows/AP3000M.yml) | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) / `master` | `192.168.10.1` | `AP3000M` / `12345678` | [AP3000M](docs/AP3000M.md) |
 
-新建无线配置时，两款机型的 2.4 GHz 均使用 WPA2-PSK / CCMP。TR3000 的 5 GHz 同样使用 WPA2-PSK / CCMP，AP3000M 的 5 GHz 使用 WPA2/WPA3 混合模式。
+新建无线配置时，2.4 GHz 使用 WPA2-PSK / CCMP，5 GHz 使用 WPA2/WPA3 混合模式，默认使用 Aurora 主题。
 保留配置升级时，后台地址和 Wi-Fi 等以恢复的用户配置为准。
-旧固件曾因无线生成器格式变化而未写入密码；修复需重新构建后刷入，已有 Release 附件不会随 main 更新。
-两款默认均使用 Aurora 主题。
-
-**TR3000 仅适用于已核对分区的 512MB 硬改机：UBI 起点 `0x5c0000`、长度 `0x1da40000`。** 原厂闪存或其他 U-Boot 布局不能直接使用；设备标识相同也不能证明分区兼容，`sysupgrade -T` 不能代替人工核对布局。
 
 
 ## 如何构建

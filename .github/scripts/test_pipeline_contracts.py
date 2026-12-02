@@ -67,7 +67,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("inputs.WRT_PUBLISH", publisher["if"])
 
     def test_every_device_uses_isolated_core(self):
-        for name in ("TR3000", "AP3000M"):
+        for name in ("AP3000M",):
             data = yaml.safe_load((REPO / f".github/workflows/{name}.yml").read_text(encoding="utf-8"))
             self.assertTrue(all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()))
 
@@ -87,16 +87,12 @@ class PipelineTests(unittest.TestCase):
 
     def test_every_source_and_feed_is_locked_to_a_full_commit(self):
         data = json.loads((REPO / "Profiles/sources.lock.json").read_text())
-        self.assertEqual(set(data), {"TR3000-512", "AP3000M"})
+        self.assertEqual(set(data), {"AP3000M"})
         for item in data.values():
             sources.sha(item["commit"])
             self.assertTrue(item["feeds"])
             for feed in item["feeds"].values():
                 sources.sha(feed["commit"])
-
-    def test_tr3000_defaults_do_not_reconfigure_restored_user_settings(self):
-        for file in ("99-tr3000-local-settings", "99-tr3000-flow-offload"):
-            self.assertFalse((REPO / "Files/TR3000-512/etc/uci-defaults" / file).exists())
 
     def test_wrong_final_ubi_partition_is_rejected(self):
         data = {"supported_device": "cudy,tr3000-v1", "ubi_reg": [0x5c0000, 0x1da40000]}
@@ -117,11 +113,6 @@ class PipelineTests(unittest.TestCase):
                     "reg": "5c0000 1da40000"}[args[-1]]
         with patch.object(device_image, "output", side_effect=fdt):
             self.assertIn("cudy,tr3000-v1", device_image.check_dtb(Path("fixture.dtb"), data))
-
-    def test_bbr_is_owned_by_the_new_turboacc_only(self):
-        self.assertFalse((REPO / "Files/TR3000-512/etc/init.d/tr3000-bbr").exists())
-        profile = json.loads((REPO / "Profiles/TR3000-512.json").read_bytes())
-        self.assertIn("/etc/init.d/tr3000-bbr", profile["forbidden_files"])
 
 
     def test_missing_script_in_final_rootfs_is_rejected(self):

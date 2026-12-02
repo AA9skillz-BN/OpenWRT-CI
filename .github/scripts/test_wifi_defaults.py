@@ -27,7 +27,7 @@ UCODE = os.environ.get("UCODE_TEST_BIN") or shutil.which("ucode")
 def upstreams():
     locks = json.loads((REPO / "Profiles/sources.lock.json").read_text(encoding="utf-8"))
     sources = {}
-    for name in ("AP3000M", "TR3000-512"):
+    for name in ("AP3000M",):
         item = locks[name]
         slug = item["url"].removeprefix("https://github.com/").removesuffix(".git")
         url = f"https://raw.githubusercontent.com/{slug}/{item['commit']}/{wifi.GENERATOR.as_posix()}"
@@ -66,18 +66,7 @@ def assignments(output):
 
 
 class WifiPatchTests(unittest.TestCase):
-    def test_tr_uci_generator_only_patches_reviewed_interface_block(self):
-        source = tr_router_generator()
-        changed = wifi.patch_generator(source, "TR3000", "12345678")
-        self.assertEqual(changed, wifi.patch_generator(changed, "TR3000", "12345678"))
-        self.assertEqual(changed.replace(wifi.TR3000_IFACE_DEFAULTS.format(
-            ssid='"TR3000"', key='"12345678"'), wifi.TR3000_IFACE), source)
-        for broken in (source.replace("key: defaults?.key", "password: defaults?.key"),
-                       source + wifi.TR3000_IFACE):
-            with self.assertRaisesRegex(ValueError, "review upstream"):
-                wifi.patch_generator(broken, "TR3000", "12345678")
-
-    def test_both_locked_sources_patch_repeatably_without_changing_radio_detection(self):
+    def test_locked_source_patches_repeatably_without_changing_radio_detection(self):
         for name, source in upstreams().items():
             with self.subTest(source=name):
                 updated = wifi.patch_generator(source, "Test WiFi", "12345678")
@@ -125,18 +114,18 @@ class WifiPatchTests(unittest.TestCase):
                 wifi.patch_generator(broken, "AP3000M", "12345678", ap3000m_radio_defaults=True)
 
     def test_every_device_image_checks_the_installed_generator_bytes(self):
-        for name in ("AP3000M", "TR3000-512"):
+        for name in ("AP3000M",):
             data = json.loads((REPO / f"Profiles/{name}.json").read_text(encoding="utf-8"))
             items = [item for item in data["required_files"] if item["path"] == "/lib/wifi/mac80211.uc"]
             self.assertEqual(items, [{"path": "/lib/wifi/mac80211.uc", "build_source": wifi.GENERATOR.as_posix()}])
 
     @unittest.skipUnless(BASH, "Bash required")
     def test_settings_entry_point_uses_each_workflows_credentials_and_propagates_failure(self):
-        for workflow in ("AP3000M", "TR3000"):
+        for workflow in ("AP3000M",):
             data = yaml.safe_load((REPO / f".github/workflows/{workflow}.yml").read_text(encoding="utf-8"))
             options = next(iter(data["jobs"].values()))["with"]
             profile = options["WRT_PROFILE"]
-            source = upstreams()["TR3000-512" if profile == "TR3000-512" else "AP3000M"]
+            source = upstreams()["AP3000M"]
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
                 tree = Path(directory)
                 generator = tree / wifi.GENERATOR
@@ -256,7 +245,7 @@ const uci = { cursor: () => ({
             self.assertEqual(generated[f"wireless.default_radio{index}.key"], "")
 
     def test_new_24_and_5ghz_networks_use_the_requested_credentials(self):
-        for name in ("AP3000M", "TR3000-512"):
+        for name in ("AP3000M",):
             source = upstreams()["TR3000-512" if name == "TR3000-512" else "AP3000M"]
             with self.subTest(profile=name):
                 generated = assignments(self.execute(wifi.patch_generator(source, name, "12345678")))

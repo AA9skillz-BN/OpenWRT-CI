@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# 从一次已成功通过验证的 AP3000M / TR3000-512 绿灯构建（build-reports）一键刷新绿锁文件，
+# 从一次已成功通过验证的 AP3000M 绿灯构建（build-reports）一键刷新绿锁文件，
 # 避免 Profiles/sources.lock.json 与 Profiles/packages.lock.json 长期陈旧失效。
 name: Refresh-Locks
 
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       RUN_ID:
-        description: '已成功构建的 AP3000M / TR3000-512 工作流 Run ID（纯数字）'
+        description: '已成功构建的 AP3000M 工作流 Run ID（纯数字）'
         required: true
         type: string
       DRY_RUN:

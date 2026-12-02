@@ -17,8 +17,8 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 SHA = "a" * 40
 REPOSITORY = "owner/repo"
-PROFILE = "TR3000-512"
-TAG = "TR3000-512-vikingyfy-owrt-26.11.26-12.30.45-123-1"
+PROFILE = "AP3000M"
+TAG = "AP3000M-immortalwrt-master-26.11.26-12.30.45-123-1"
 
 
 class ReleaseRecoveryTests(unittest.TestCase):
@@ -96,7 +96,7 @@ class ReleaseRecoveryTests(unittest.TestCase):
             upload = root / "upload"
             upload.mkdir()
             notes = root / "notes"
-            notes.write_text("<!-- firmware-model: tr3000-512 -->")
+            notes.write_text("<!-- firmware-model: ap3000m -->")
             files = {"ci-commit.txt": SHA.encode(), f"Config-{TAG}.txt": b"CONFIG=y", "image.bin": b"image"}
             for name, data in files.items():
                 (upload / name).write_bytes(data)

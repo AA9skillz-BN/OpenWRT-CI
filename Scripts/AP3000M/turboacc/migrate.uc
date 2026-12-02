@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// TR3000 migration from chenmozhijin TurboACC; never rewrite network or zones.
+// AP3000M migration from chenmozhijin TurboACC; never rewrite network or zones.
 function migrate_settings(cursor) {
 	// Arthur owns the JSON exec trigger; retaining the old UCI init trigger
 	// would invoke apply twice. Leave unrelated or explicitly custom triggers.
@@ -20,7 +20,7 @@ function migrate_settings(cursor) {
 		old[key] = cursor.get(CONFIG, SECTION, key);
 
 	// Modern settings (including a deliberate disabled choice) take precedence.
-	let changed = false;
+	let changed = import_ap_defaults(cursor);
 	if (cursor.get(CONFIG, SECTION, 'fastpath') == null) {
 		let features = detect();
 		let values = {

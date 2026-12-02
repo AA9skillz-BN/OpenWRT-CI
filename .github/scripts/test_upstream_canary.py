@@ -10,20 +10,20 @@ SPEC.loader.exec_module(canary)
 
 
 class UpstreamCanaryFormatTests(unittest.TestCase):
-    def test_tr3000_canary_rejects_wrong_ubi_length_and_image_size(self):
-        layout = b"partition@5c0000 { reg = <0x5c0000 0x4000000>; };"
-        recipe = b"define Device/cudy_tr3000-v1\n  IMAGE_SIZE := 65536k\n  BLOCKSIZE := 128k\n  PAGESIZE := 2048\nendef\n"
-        for dts, image, error in (
-            (layout.replace(b"4000000", b"8000000"), recipe, "Unexpected upstream UBI layout"),
-            (layout, recipe.replace(b"65536k", b"131072k"), "Unexpected TR3000-v1 layout setting"),
-        ):
-            files = {"mac80211.uc": b"", "mt7981b-cudy-tr3000-v1.dts": dts, "filogic.mk": image}
-            with patch.object(canary.wifi_mod, "patch_generator"), patch.object(
-                    canary, "fetch_bytes", side_effect=lambda url: files[url.rsplit("/", 1)[1]]):
-                with self.assertRaisesRegex(ValueError, error):
-                    canary.check_source_anchors("TR3000", "VIKINGYFY/immortalwrt", "owrt",
-                                                "TR3000-512", {"TR3000-512": {"commit": "a"*40}},
-                                                head_sha="b"*40)
+    def test_ap3000m_canary_checks_source_anchors(self):
+        with patch.object(canary.wifi_mod, "patch_generator") as mock_wifi, \
+             patch.object(canary.ap_sys_mod, "patch_config_generate") as mock_cg, \
+             patch.object(canary.ap_sys_mod, "patch_dhcp_conf") as mock_dhcp, \
+             patch.object(canary, "fetch_bytes", return_value=b"fixture"):
+            locked, head = canary.check_source_anchors(
+                "AP3000M", "immortalwrt/immortalwrt", "master",
+                "AP3000M", {"AP3000M": {"commit": "a" * 40}}, head_sha="b" * 40,
+            )
+            self.assertEqual(locked, "a" * 40)
+            self.assertEqual(head, "b" * 40)
+            mock_wifi.assert_called_once()
+            mock_cg.assert_called_once()
+            mock_dhcp.assert_called_once()
 
     def test_markdown_summary_distinguishes_clean_and_drifted_items(self):
         clean = {

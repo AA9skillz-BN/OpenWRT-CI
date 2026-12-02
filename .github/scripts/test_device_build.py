@@ -59,19 +59,15 @@ class DeviceContractTests(unittest.TestCase):
             return build.verify_image(self.tree, self.data, self.reports, REPO)
 
     def test_feature_fragments_exist_and_share_baseline(self):
-        merged = {}
-        for name in ("AP3000M", "TR3000-512"):
-            data = build.profile(REPO, name)
-            self.assertTrue(data["config_fragments"])
-            fragments = {}
-            for item in data["config_fragments"]:
-                path = REPO / item
-                self.assertTrue(path.is_file(), f"Missing config fragment: {item}")
-                fragments.update(build.read_config(path))
-            self.assertEqual(fragments.get("CONFIG_CCACHE"), "y")
-            self.assertEqual(fragments.get("CONFIG_FEED_video"), "n")
-            merged[name] = fragments
-        self.assertEqual(merged["AP3000M"], merged["TR3000-512"])
+        data = build.profile(REPO, "AP3000M")
+        self.assertTrue(data["config_fragments"])
+        fragments = {}
+        for item in data["config_fragments"]:
+            path = REPO / item
+            self.assertTrue(path.is_file(), f"Missing config fragment: {item}")
+            fragments.update(build.read_config(path))
+        self.assertEqual(fragments.get("CONFIG_CCACHE"), "y")
+        self.assertEqual(fragments.get("CONFIG_FEED_video"), "n")
 
     def test_device_overrides_base_config(self):
         build.merge_config(REPO, self.tree, "AP3000M", self.data)
@@ -109,7 +105,7 @@ class DeviceContractTests(unittest.TestCase):
             build.merge_config(REPO, self.tree, "AP3000M", self.data)
 
     def test_every_device_critical_package_is_explicitly_configured(self):
-        for name in ("AP3000M", "TR3000-512"):
+        for name in ("AP3000M",):
             data = build.profile(REPO, name)
             build.merge_config(REPO, self.tree, name, data)
             # Settings.sh adds the workflow theme after fragment merging.

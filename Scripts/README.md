@@ -1,17 +1,17 @@
 # Scripts 目录与机型扩展
 
-本仓库已收敛为单机型独立维护模式（`AP3000M`、`TR3000-512`）。完整构建阶段、版本锁和发布规则以
+本仓库当前维护单机型 **AirPi AP3000M**（已退役的 Cudy TR3000 512MB 完整代码已归档在标签 `archive/tr3000-512-final`）。完整构建阶段、版本锁和发布规则以
 [构建流程](../docs/BUILD-PIPELINE.md)为准。
 
 后续机型优先评估复用当前在线升级能力，接入要求与实现入口见
-[在线升级设计](../docs/OTA-DESIGN.md)。当前实现覆盖 AP3000M 和 TR3000-512，其他机型需先适配升级路径。
+[在线升级设计](../docs/OTA-DESIGN.md)。当前实现覆盖 AP3000M，其他机型需先适配升级路径。
 
-## 两款机型的当前流程
+## 当前流程
 
 ```text
-TR3000.yml / AP3000M.yml
+AP3000M.yml
   → DEVICE-CORE.yml
-  → bash Scripts/<机型>/private.sh
+  → bash Scripts/AP3000M/private.sh
 ```
 
 每次只执行当前机型的脚本，使用独立 bash 进程。机型钩子负责源码补丁、文件投放、

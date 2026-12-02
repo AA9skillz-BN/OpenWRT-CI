@@ -10,7 +10,6 @@ import zipfile
 
 DEVICE_WORKFLOWS = {
     "AP3000M": ".github/workflows/AP3000M.yml",
-    "TR3000-512": ".github/workflows/TR3000.yml",
 }
 
 

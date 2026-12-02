@@ -118,7 +118,7 @@ case "$-" in *u*) ;; *) exit 92;; esac
                               capture_output=True, text=True, encoding="utf-8", timeout=30)
 
     def test_old_helper_reproduces_real_library_abort_before_any_download(self):
-        for model in ("AP3000M", "TR3000-512"):
+        for model in ("AP3000M",):
             with self.subTest(model=model):
                 result = self.run_download(model, broken=True)
                 self.assertNotEqual(result.returncode, 0)
@@ -126,7 +126,7 @@ case "$-" in *u*) ;; *) exit 92;; esac
                 self.assertFalse((self.root / "uci-calls").exists())
 
     def test_both_downloaders_try_configured_mirrors_and_retain_strict_caller(self):
-        for model in ("AP3000M", "TR3000-512"):
+        for model in ("AP3000M",):
             with self.subTest(model=model):
                 (self.root / "download-urls").unlink(missing_ok=True)
                 result = self.run_download(model)
@@ -138,7 +138,7 @@ case "$-" in *u*) ;; *) exit 92;; esac
                 self.assertIn("sha256 校验通过", result.stderr)
 
     def test_disabled_missing_or_empty_mirror_config_falls_back_to_direct(self):
-        for model in ("AP3000M", "TR3000-512"):
+        for model in ("AP3000M",):
             for mode in ("disabled", "missing", "empty"):
                 with self.subTest(model=model, mode=mode):
                     for pattern in ("*.bin*", "download-urls", "uci-calls"):
@@ -153,19 +153,19 @@ case "$-" in *u*) ;; *) exit 92;; esac
                         self.assertFalse((self.root / "uci-calls").exists())
 
     def test_mirror_bytes_still_require_the_release_digest(self):
-        for model in ("AP3000M", "TR3000-512"):
+        for model in ("AP3000M",):
             with self.subTest(model=model):
                 result = self.run_download(model, corrupt=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("sha256 校验失败", result.stderr)
-                tag = "TR3000-512-VIKINGYFY-owrt-test" if model == "TR3000-512" else model + "-immortalwrt-master-test"
+                tag = model + "-immortalwrt-master-test"
                 self.assertFalse((self.root / (tag + ".bin")).exists())
 
     @unittest.skipIf(os.name == "nt", "BusyBox ash executes on Linux")
     def test_real_busybox_ash_download_with_openwrt_config_helpers(self):
         busybox = shutil.which("busybox")
         self.assertIsNotNone(busybox, "busybox required to verify the router shell")
-        for model in ("AP3000M", "TR3000-512"):
+        for model in ("AP3000M",):
             with self.subTest(model=model):
                 result = self.run_download(model, shell=[busybox, "ash"])
                 self.assertEqual(result.returncode, 0, result.stderr)

@@ -205,7 +205,7 @@ class PluginWorkflowTests(unittest.TestCase):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         core = yaml.safe_load((REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8"))
         core_inputs = core["on"]["workflow_call"]["inputs"]
-        for workflow in ("AP3000M", "TR3000"):
+        for workflow in ("AP3000M",):
             data = yaml.safe_load((REPO / ".github/workflows" / f"{workflow}.yml").read_text(encoding="utf-8"))
             manual = data[True]["workflow_dispatch"]["inputs"]
             for name in ("SOURCE_MODE", "PLUGIN_MODE"):
@@ -214,7 +214,7 @@ class PluginWorkflowTests(unittest.TestCase):
                 self.assertEqual(default, core_inputs["WRT_" + name]["default"])
 
     def test_every_device_exposes_and_passes_all_modes_independently(self):
-        for name in ("TR3000", "AP3000M"):
+        for name in ("AP3000M",):
             workflow = yaml.safe_load((REPO / f".github/workflows/{name}.yml").read_text(encoding="utf-8"))
             inputs = workflow[True]["workflow_dispatch"]["inputs"]
             self.assertEqual(inputs["SOURCE_MODE"]["options"], ["locked", "latest"])
