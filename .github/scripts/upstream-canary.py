@@ -26,6 +26,7 @@ def load_module(name, path):
 build = load_module("canary_device_build", REPO / ".github/scripts/device-build.py")
 wifi_mod = load_module("canary_wifi_defaults", REPO / ".github/scripts/wifi-defaults.py")
 ap_sys_mod = load_module("canary_ap_sys", REPO / "Scripts/AP3000M/system-defaults.py")
+repack_mod = load_module("canary_ap_repack", REPO / ".github/scripts/ap3000m-repack.py")
 openclash_mod = load_module("canary_openclash", REPO / ".github/scripts/ap3000m-openclash-core.py")
 
 SOURCE_TARGETS = (
@@ -94,6 +95,13 @@ def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=N
         dhcp = fetch_bytes(raw_base + "package/network/services/dnsmasq/files/dhcp.conf").decode("utf-8")
         ap_sys_mod.patch_config_generate(cg)
         ap_sys_mod.patch_dhcp_conf(dhcp)
+        with tempfile.TemporaryDirectory() as temporary:
+            tree = Path(temporary)
+            for name in ("include/image.mk", "target/linux/mediatek/image/filogic.mk"):
+                path = tree / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(fetch_bytes(raw_base + name))
+            repack_mod.patch_single_device_imagebuilder(tree)
     return locked_sha, head_sha
 
 

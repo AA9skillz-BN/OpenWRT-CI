@@ -14,6 +14,7 @@ class UpstreamCanaryFormatTests(unittest.TestCase):
         with patch.object(canary.wifi_mod, "patch_generator") as mock_wifi, \
              patch.object(canary.ap_sys_mod, "patch_config_generate") as mock_cg, \
              patch.object(canary.ap_sys_mod, "patch_dhcp_conf") as mock_dhcp, \
+             patch.object(canary.repack_mod, "patch_single_device_imagebuilder") as mock_ib, \
              patch.object(canary, "fetch_bytes", return_value=b"fixture"):
             locked, head = canary.check_source_anchors(
                 "AP3000M", "immortalwrt/immortalwrt", "master",
@@ -24,6 +25,7 @@ class UpstreamCanaryFormatTests(unittest.TestCase):
             mock_wifi.assert_called_once()
             mock_cg.assert_called_once()
             mock_dhcp.assert_called_once()
+            mock_ib.assert_called_once()
 
     def test_markdown_summary_distinguishes_clean_and_drifted_items(self):
         clean = {

@@ -75,7 +75,7 @@ jobs:
           mkdir -p /mnt/repack_ib/extracted
           tar -xf "$ib_tar" -C /mnt/repack_ib/extracted --strip-components=1
           REPACK_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")
-          REPACK_TAG="AP3000M-repack-${REPACK_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          REPACK_TAG="AP3000M-immortalwrt-master-repack-${REPACK_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             REPACK_TAG="preview-${REPACK_TAG}"
           fi
@@ -95,6 +95,7 @@ jobs:
             --overlay /mnt/repack_overlay \
             --tag "$REPACK_TAG" \
             --manifest "$MANIFEST_FILE" \
+            --ib-dir "$IB_DIR" \
             --packages-out /mnt/repack_ib/packages.txt
 
           PACKAGES=$(cat /mnt/repack_ib/packages.txt)
