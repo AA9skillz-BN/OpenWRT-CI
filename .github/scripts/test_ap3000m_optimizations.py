@@ -106,7 +106,7 @@ class Ap3000mDefaultsTests(unittest.TestCase):
 
     def test_profile_and_config_include_all_ap3000m_gates_and_retire_old_hotplug(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
-        for pkg in ("sgdisk", "iputils-ping"):
+        for pkg in ("sgdisk", "iputils-ping", "kmod-usb-net-cdc-mbim"):
             self.assertIn(pkg, profile["required_packages"])
         for retired in (
             "/etc/hotplug.d/net/20-ap3000m-net-tune",
@@ -136,6 +136,7 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             self.assertEqual(required[path]["source"], src)
             if exe:
                 self.assertTrue(required[path].get("executable"))
+        self.assertTrue(required["/etc/uci-defaults/99-ap3000m-ota-cron"].get("executable"))
         self.assertEqual(required["/bin/config_generate"]["build_source"], "package/base-files/files/bin/config_generate")
         self.assertEqual(required["/etc/config/dhcp"]["build_source"], "package/network/services/dnsmasq/files/dhcp.conf")
         tune_conf = (REPO / "Scripts/AP3000M/net-tune/99-ap3000m-tune.conf").read_text(encoding="utf-8")
@@ -256,7 +257,17 @@ EOF
 readlink() {{ printf '/sys/devices/platform/soc/11200000.usb/usb2/2-0:1.0/usb2-port1\\n'; }}
 cpu_count() {{ printf '2'; }}
 log() {{ :; }}
-uci() {{ :; }}
+uci() {{
+  case "$*" in
+    "-q get network.fm350.mtu") cat "$TASK_TMP/uci_mtu" 2>/dev/null || true ;;
+    "-q set network.fm350.mtu="*)
+      printf '%s\n' "${{#2}}" >/dev/null
+      printf '%s\n' "${{3#*=}}" > "$TASK_TMP/uci_mtu"
+      printf 'set:%s\n' "$3" >> "$TASK_TMP/uci_calls"
+      ;;
+    "-q commit network") printf 'commit\n' >> "$TASK_TMP/uci_calls" ;;
+  esac
+}}
 ip() {{
   case "$*" in
     "-4 -o addr show dev eth2") printf '7: eth2    inet 10.10.10.2/24\\n' ;;
@@ -302,6 +313,18 @@ ping() {{
 }}
 probe_mtu eth2
 [ "$(cat "$MTU_CACHE")" = "1452" ] || exit 98
+[ "$(grep -c '^commit$' "$TASK_TMP/uci_calls")" -eq 1 ] || exit 99
+
+# Repeated probe with unchanged MTU skips redundant flash/UCI writes
+probe_mtu eth2
+[ "$(grep -c '^commit$' "$TASK_TMP/uci_calls")" -eq 1 ] || exit 100
+
+# Standalone Wi-Fi RPS/RFS tuning works even without eth2
+printf '0\n' > "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_cpus"
+printf '0\n' > "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_flow_cnt"
+apply_wifi_tuning
+[ "$(cat "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_cpus")" = "3" ] || exit 101
+[ "$(cat "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_flow_cnt")" = "4096" ] || exit 102
 """
         result = self.run_sh(harness)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -415,6 +438,42 @@ ACTION=ifup run_hotplug
         result = self.run_sh(harness)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def test_net_hotplug_handles_wifi_independently_and_coalesces_usb_flaps(self):
+        source = (REPO / "Scripts/AP3000M/net-tune/90-ap3000m-net-tune").read_text(encoding="utf-8")
+        adapted = (
+            source.replace("[ -x /usr/sbin/ap3000m-net-tune ]", "true")
+            .replace("/usr/sbin/ap3000m-net-tune", "net_tune_mock")
+            .replace("/sys/class/net/", '"$TASK_TMP/net/"')
+            .replace("/var/run", '"$TASK_TMP/run"')
+            .replace("</dev/null >/dev/null 2>&1 &", "")
+            .replace("exit 0", "return 0")
+        )
+        harness = f"""
+run_net_hotplug() {{
+{adapted}
+}}
+mkdir -p "$TASK_TMP/net/phy1-ap0" "$TASK_TMP/net/eth2/device" "$TASK_TMP/run"
+net_tune_mock() {{ printf '%s:%s\\n' "$1" "${{2:-}}" >> "$TASK_TMP/events"; return 0; }}
+readlink() {{ printf '/sys/bus/usb/drivers/cdc_mbim\\n'; }}
+ip() {{ printf '7: eth2    inet 10.10.10.2/24\\n'; }}
+sleep() {{
+  printf 'sleep:%s\\n' "$1" >> "$TASK_TMP/events"
+  printf 'superseded\\n' > "$TASK_TMP/run/ap3000m-net-tune.seq"
+}}
+
+# Wi-Fi AP add runs standalone wifi tuning without eth2
+ACTION=add DEVICE=phy1-ap0 run_net_hotplug
+grep -qx 'wifi:' "$TASK_TMP/events" || exit 90
+
+# USB cdc_mbim add applies once and exits loop when superseded by newer event
+rm -f "$TASK_TMP/events"
+ACTION=add DEVICE=eth2 run_net_hotplug
+grep -qx 'apply:eth2' "$TASK_TMP/events" || exit 91
+! grep -q '^probe:' "$TASK_TMP/events" || exit 92
+"""
+        result = self.run_sh(harness)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_first_boot_fm350_sets_legacy_unbound_policy_for_stock_17_firmware(self):
         source = (REPO / "Scripts/AP3000M/fm350-ap3000m").read_text(encoding="utf-8")
         adapted = (
@@ -446,11 +505,13 @@ uci() {{
     set*) printf '%s\\n' "$*" >> "$TASK_TMP/uci_sets" ;;
   esac
 }}
-run_first_boot || exit 90
+run_first_boot > "$TASK_TMP/out" || exit 90
 grep -qx 'set fm350.main.at_port=/dev/ttyUSB3' "$TASK_TMP/uci_sets" || exit 91
 grep -qx 'set fm350.main.unbound_policy=legacy' "$TASK_TMP/uci_sets" || exit 92
 grep -qx 'set fm350.main.apn=CMNET' "$TASK_TMP/uci_sets" || exit 93
 grep -qx 'set fm350.main.cid=2' "$TASK_TMP/uci_sets" || exit 94
+grep -q '460022\*\*\*\*' "$TASK_TMP/out" || exit 95
+! grep -q '460022891828267' "$TASK_TMP/out" || exit 96
 """
         result = self.run_sh(harness)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

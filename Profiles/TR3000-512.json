@@ -33,9 +33,7 @@
     "coreutils-od"
   ],
   "packages": [
-    "mini-diskmanager",
     "viking",
-    "partexp",
     "natmapt",
     "stuntman",
     "luci-natmapt",

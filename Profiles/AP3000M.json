@@ -9,6 +9,7 @@
     "luci-app-aurora-config",
     "kmod-usb-net-rndis",
     "kmod-usb-net-cdc-ncm",
+    "kmod-usb-net-cdc-mbim",
     "kmod-usb-net-cdc-ether",
     "kmod-nft-offload",
     "kmod-tcp-bbr",
@@ -52,9 +53,7 @@
     "kmod-nft-nat"
   ],
   "packages": [
-    "mini-diskmanager",
     "viking",
-    "partexp",
     "natmapt",
     "stuntman",
     "luci-natmapt",
@@ -253,7 +252,8 @@
     },
     {
       "path": "/etc/uci-defaults/99-ap3000m-ota-cron",
-      "source": "Scripts/AP3000M/ota/99-ap3000m-ota-cron"
+      "source": "Scripts/AP3000M/ota/99-ap3000m-ota-cron",
+      "executable": true
     },
     {
       "path": "/usr/share/rpcd/ucode/ap3000m-ota.uc",

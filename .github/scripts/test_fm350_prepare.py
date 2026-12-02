@@ -29,6 +29,8 @@ elif command == 'AT+CFUN?': result = '+CFUN: ' + state.get('cfun', cfg.get('cfun
 elif command == 'dial': state['cfun'] = '1'
 elif command == 'AT+CEREG?':
     result = '+CEREG: 0,' + cfg.get('registration', '1') + '\nOK'
+elif command == 'AT+C5GREG?':
+    result = '+C5GREG: 0,' + cfg.get('registration_5g', '0') + '\nOK'
 elif command == 'AT+CGACT?':
     result = ('+CGACT: 2,1\n' if state.get('active') else cfg.get('inactive', '')) + 'OK'
 elif command == 'AT+CGACT=1,2':
@@ -226,6 +228,20 @@ jq() { "$TASK_JQ" "$@"; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.root / "uci-sets").exists())
         self.assertNotIn("AT+CIMI", self.state()["commands"])
+
+    def test_5g_sa_c5greg_and_broadnet_apn_with_masked_imsi_log(self):
+        (self.root / "state.json").write_text("{}")
+        result = self.run_helper(
+            {"registration": "0", "registration_5g": "1", "imsi": "460151234567890", "succeed_on": 1},
+            apn="CMNET",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sets = (self.root / "uci-sets").read_text()
+        self.assertIn("fm350.main.apn=CBNET", sets)
+        log_text = (self.root / "log").read_text()
+        self.assertIn("460151****", log_text)
+        self.assertNotIn("460151234567890", log_text)
+        self.assertIn("AT+C5GREG?", self.state()["commands"])
 
     def test_real_build_hook_installs_exact_helpers_and_ordered_executable_link(self):
         source = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")

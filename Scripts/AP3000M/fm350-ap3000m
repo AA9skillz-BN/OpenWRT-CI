@@ -104,18 +104,20 @@ fi
 
 APN=""
 case "$IMSI" in
-	46000* | 46002* | 46004* | 46007* | 46008* | 46015* | 46020*) APN="CMNET" ;;
+	46000* | 46002* | 46004* | 46007* | 46008* | 46020*) APN="CMNET" ;;
 	46003* | 46005* | 46011* | 46012* | 46013*) APN="CTNET" ;;
 	46001* | 46006* | 46009* | 46010*) APN="3GNET" ;;
+	46015*) APN="CBNET" ;;
 esac
 
 CUR_APN=$(uci -q get fm350.main.apn)
 case "$CUR_APN" in
-	"" | ctnet | CTNET | cmnet | CMNET | 3gnet | 3GNET | ims | IMS)
+	"" | ctnet | CTNET | cmnet | CMNET | 3gnet | 3GNET | cbnet | CBNET | ims | IMS)
 		if [ -n "$APN" ] && [ "$CUR_APN" != "$APN" ]; then
 			uci set fm350.main.apn="$APN"
 			CHANGED=1
-			LOG "IMSI $IMSI → APN $APN"
+			IMSI_MASKED=$(printf '%.6s****' "$IMSI")
+			LOG "IMSI $IMSI_MASKED → APN $APN"
 		fi
 		;;
 	*) LOG "保留用户自定义 APN：$CUR_APN" ;;

@@ -14,6 +14,7 @@
 #
 # 用法：
 #   ap3000m-net-tune apply [dev]   应用即时参数（USB3 U0/IRQ/RPS/RFS/GRO/队列/已缓存 MTU）
+#   ap3000m-net-tune wifi          仅应用 Wi-Fi AP 接口的 RPS/RFS（不依赖 FM350 网卡）
 #   ap3000m-net-tune probe [dev]   实测双栈 MTU 并缓存到 /etc/ap3000m-mtu
 #   ap3000m-net-tune status [dev]  打印当前生效值
 
@@ -117,6 +118,13 @@ tune_wifi_rps() {
 	printf '%s' "$tuned"
 }
 
+apply_wifi_tuning() {
+	mask=$(rps_mask)
+	wifi_rps=$(tune_wifi_rps "$mask")
+	[ -n "$wifi_rps" ] && log "已应用 Wi-Fi RPS/RFS：cpus=$(cpu_count) mask=$mask devs=[$wifi_rps]"
+	return 0
+}
+
 apply_tuning() {
 	dev=$(dev_of "${1:-}")
 	[ -d "/sys/class/net/$dev" ] || { log "设备 $dev 不存在，跳过"; return 1; }
@@ -181,10 +189,16 @@ probe_mtu() {
 				payload6=$((mtu - 48))
 				ping -6 -M do -s "$payload6" -c 1 -W 2 -I "$dev" "$PING_HOST6" >/dev/null 2>&1 || continue
 			fi
-			printf '%s\n' "$mtu" >"$MTU_CACHE"
+			old_cache=$(cat "$MTU_CACHE" 2>/dev/null || true)
+			if [ "$old_cache" != "$mtu" ]; then
+				printf '%s\n' "$mtu" >"$MTU_CACHE"
+			fi
 			ip link set dev "$dev" mtu "$mtu" 2>/dev/null
-			uci -q set network.fm350.mtu="$mtu" 2>/dev/null
-			uci -q commit network 2>/dev/null
+			old_uci=$(uci -q get network.fm350.mtu 2>/dev/null || true)
+			if [ "$old_uci" != "$mtu" ]; then
+				uci -q set network.fm350.mtu="$mtu" 2>/dev/null
+				uci -q commit network 2>/dev/null
+			fi
 			log "MTU 实测结果：$mtu（v4_payload=$payload4 v6_checked=$has_v6，经 $ip4）"
 			return 0
 		fi
@@ -223,7 +237,8 @@ show_status() {
 
 case "${1:-apply}" in
 	apply)  shift; apply_tuning "${1:-}" ;;
+	wifi)   shift; apply_wifi_tuning ;;
 	probe)  shift; probe_mtu "${1:-}" ;;
 	status) shift; show_status "${1:-}" ;;
-	*) printf '用法: %s [apply|probe|status] [dev]\n' "$0" >&2; exit 2 ;;
+	*) printf '用法: %s [apply|wifi|probe|status] [dev]\n' "$0" >&2; exit 2 ;;
 esac

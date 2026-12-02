@@ -1,34 +1,19 @@
 {
-  "mini-diskmanager": {
-    "url": "https://github.com/4IceG/luci-app-mini-diskmanager.git",
-    "commit": "4b2b7332896063ef888f34da2187c3cc6f366037",
-    "directory": "luci-app-mini-diskmanager",
-    "replaces": [
-      "luci-app-mini-diskmanager"
-    ]
-  },
   "viking": {
     "url": "https://github.com/VIKINGYFY/packages.git",
-    "commit": "56aa6b2b771e49c9ca5b57c85fcae012ddff7317",
+    "commit": "a5ff6fd806ff3abfbaafe42ff9cae38b8d08b7bd",
     "directory": "packages",
     "replaces": [
       "axonhub",
       "gecoosac",
       "sing-box",
+      "luci-app-diskmanager",
       "luci-app-homeproxy",
       "luci-app-timewol",
       "luci-app-wolplus",
       "luci-app-wolultra",
       "luci-app-gecoosac",
       "luci-app-axonhub"
-    ]
-  },
-  "partexp": {
-    "url": "https://github.com/sirpdboy/luci-app-partexp.git",
-    "commit": "236187cfe4f1fab7f2dde5279ce378324c3e5f40",
-    "directory": "luci-app-partexp",
-    "replaces": [
-      "luci-app-partexp"
     ]
   },
   "natmapt": {
