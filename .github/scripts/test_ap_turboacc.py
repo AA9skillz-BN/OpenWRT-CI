@@ -42,7 +42,8 @@ class ApTurboAccTests(unittest.TestCase):
             file = tree / "root/usr/share/ucode/fw4.uc"
             file.parent.mkdir(parents=True)
             file.write_bytes(original)
-            result = subprocess.run(["git", "apply", "--include=root/usr/share/ucode/fw4.uc", "-"], cwd=tree, input=patch, capture_output=True)
+            # OpenWrt applies package patches via quilt/patch (default fuzz=2, i.e. 1 context line).
+            result = subprocess.run(["git", "apply", "-C1", "--include=root/usr/share/ucode/fw4.uc", "-"], cwd=tree, input=patch, capture_output=True)
             if result.returncode:
                 raise AssertionError(result.stderr.decode())
             cls.fw4 = file.read_text(encoding="utf8")

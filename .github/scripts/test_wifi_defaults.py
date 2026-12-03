@@ -168,9 +168,16 @@ function readfile(path) {
  if (index(path, '/sys/class/ieee80211/') == 0) return '02:11:22:33:44:55';
  die('Unexpected file read: ' + path);
 }
+function board_wlan() {
+ let data = readfile('/etc/board.json');
+ return data ? json(data)?.wlan : null;
+}
 const uci = { cursor: function() { return { get_all: function() { return SAVED; } }; } };
 """.replace("HARDWARE", json.dumps(json.dumps(hardware))).replace("SAVED", json.dumps(saved or {}))
-        source = source.replace('import { readfile } from "fs";', "").replace("import * as uci from 'uci';", "")
+        source = (source
+                  .replace('import { readfile } from "fs";', "")
+                  .replace("import * as uci from 'uci';", "")
+                  .replace("import { board_wlan } from 'wifi.utils';", ""))
         if source.startswith("#!"):
             source = source.split("\n", 1)[1]
         with tempfile.TemporaryDirectory() as directory:
