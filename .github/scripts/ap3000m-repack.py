@@ -170,7 +170,11 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
 def stage_overlay(repo, overlay, tag):
     profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
     if overlay.exists():
-        shutil.rmtree(overlay)
+        for child in overlay.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
     overlay.mkdir(parents=True, exist_ok=True)
 
     staged = []
