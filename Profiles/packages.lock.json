@@ -1,7 +1,7 @@
 {
   "viking": {
     "url": "https://github.com/VIKINGYFY/packages.git",
-    "commit": "a5ff6fd806ff3abfbaafe42ff9cae38b8d08b7bd",
+    "commit": "de89107a92c4e24abc64d7e7697b380688202d8b",
     "directory": "packages",
     "replaces": [
       "axonhub",
@@ -18,7 +18,7 @@
   },
   "natmapt": {
     "url": "https://github.com/muink/openwrt-natmapt.git",
-    "commit": "32ae7f63cb5690897d3e1ede1a94cce44c0521fb",
+    "commit": "20a3b03b6fc5ed1f0d40598d2658710030daed7e",
     "directory": "openwrt-natmapt",
     "replaces": [
       "natmapt"
@@ -34,7 +34,7 @@
   },
   "luci-natmapt": {
     "url": "https://github.com/muink/luci-app-natmapt.git",
-    "commit": "c8eb57066da1e9612ea2b4057be63f015c954140",
+    "commit": "1b023f9b968e4cf9e786a7a3061225ae1cf8e328",
     "directory": "luci-app-natmapt",
     "replaces": [
       "luci-app-natmapt"
@@ -42,7 +42,7 @@
   },
   "aurora": {
     "url": "https://github.com/eamonxg/luci-theme-aurora.git",
-    "commit": "84c27b66952e6fc4be60128067a6b88bfd34afb5",
+    "commit": "298dbcc74ddf820923a51285fb0826d429e5d7ca",
     "directory": "luci-theme-aurora",
     "replaces": [
       "luci-theme-aurora"
@@ -58,7 +58,7 @@
   },
   "openclash": {
     "url": "https://github.com/vernesong/OpenClash.git",
-    "commit": "74ff5be54933881289ac383d457115dcdd93b135",
+    "commit": "e553e82e01c697aefbe1555261a503f425e00ccd",
     "directory": "OpenClash",
     "replaces": [
       "luci-app-openclash"

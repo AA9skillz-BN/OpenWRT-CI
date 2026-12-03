@@ -2,23 +2,23 @@
   "AP3000M": {
     "url": "https://github.com/immortalwrt/immortalwrt.git",
     "branch": "master",
-    "commit": "13376a7112809b19d3413a1689a4244c45165003",
+    "commit": "73bc086a62f951d96e5d7404f04c4d73e141cad2",
     "feeds": {
       "packages": {
         "url": "https://github.com/immortalwrt/packages.git",
-        "commit": "aeccc22b5cb176d6c8b138ffd5931872e5ff88d1"
+        "commit": "7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c"
       },
       "luci": {
         "url": "https://github.com/immortalwrt/luci.git",
-        "commit": "aa264224846b057ebb42e8441d71f5344f5775b1"
+        "commit": "6839c87b4da0e8274ab6c0948e688c26447c1547"
       },
       "routing": {
         "url": "https://github.com/openwrt/routing.git",
-        "commit": "4b9891b9136259f93294a424507ed24c5e8c1cbd"
+        "commit": "ea8633da9c461a9bdc62a0323439d31180762e03"
       },
       "telephony": {
         "url": "https://github.com/openwrt/telephony.git",
-        "commit": "67281dfcb4f2beee48af0cbf689a71d96f3ce339"
+        "commit": "06feffc2c154993f555b43756ef7db6dd7e58225"
       }
     }
   }
