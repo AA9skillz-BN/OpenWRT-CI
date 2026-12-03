@@ -67,7 +67,10 @@ jobs:
           gh run download "$BASE_RUN_ID" --repo "${{ github.repository }}" \
             --pattern "imagebuilder-AP3000M-*" --dir /mnt/repack_ib
           ib_tar=$(find /mnt/repack_ib -name "*imagebuilder*.tar.*" | head -n 1)
-          manifest=$(find /mnt/repack_ib -name "*.manifest" | head -n 1)
+          manifest=$(find /mnt/repack_ib -name "*airpi_ap3000m*.manifest" | head -n 1)
+          if [ -z "$manifest" ]; then
+            manifest=$(find /mnt/repack_ib -name "*.manifest" | head -n 1)
+          fi
           if [ -z "$ib_tar" ] || [ -z "$manifest" ]; then
             echo "ImageBuilder archive or manifest not found in run ${BASE_RUN_ID}. Run a full AP3000M build first." >&2
             exit 1

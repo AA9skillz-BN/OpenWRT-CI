@@ -111,10 +111,9 @@ def patch_single_device_imagebuilder(tree):
 
 
 def default_packages_from_ib_info(info_text, profile_name="airpi_ap3000m"):
-    """Extract Default Packages and the profile's default Packages from `make info` output."""
+    """Extract Default Packages from `make info` output (never excluding device-specific hardware packages)."""
     defaults = []
     seen = set()
-    in_profile = False
     for raw in info_text.splitlines():
         line = raw.rstrip()
         if line.startswith("Default Packages:"):
@@ -122,18 +121,7 @@ def default_packages_from_ib_info(info_text, profile_name="airpi_ap3000m"):
                 if pkg and not pkg.startswith("-") and pkg not in seen:
                     seen.add(pkg)
                     defaults.append(pkg)
-            continue
-        if line == f"{profile_name}:":
-            in_profile = True
-            continue
-        if in_profile:
-            if line and not line[0].isspace():
-                in_profile = False
-            elif line.strip().startswith("Packages:"):
-                for pkg in line.split(":", 1)[1].split():
-                    if pkg and not pkg.startswith("-") and pkg not in seen:
-                        seen.add(pkg)
-                        defaults.append(pkg)
+            break
     return defaults
 
 

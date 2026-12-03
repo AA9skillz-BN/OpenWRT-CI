@@ -59,7 +59,7 @@ class Ap3000mRepackTests(unittest.TestCase):
                 "    Packages: kmod-other\n"
             )
             defaults = mod.default_packages_from_ib_info(ib_info, "airpi_ap3000m")
-            self.assertEqual(defaults, ["base-files", "dnsmasq", "odhcpd-ipv6only", "kmod-mt7915e", "automount"])
+            self.assertEqual(defaults, ["base-files", "dnsmasq", "odhcpd-ipv6only"])
             pkgs = mod.packages_from_manifest(manifest, ib_defaults=defaults)
             self.assertEqual(
                 pkgs,
@@ -68,8 +68,6 @@ class Ap3000mRepackTests(unittest.TestCase):
                     "-dnsmasq-dhcpv6",
                     "-base-files",
                     "-odhcpd-ipv6only",
-                    "-kmod-mt7915e",
-                    "-automount",
                     "dnsmasq-full",
                     "luci-app-fm350",
                     "luci-app-openclash",
