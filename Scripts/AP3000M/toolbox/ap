@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Shortcut launcher for the AP3000M interactive toolbox.
+exec /usr/sbin/ap3000m "$@"

@@ -225,6 +225,16 @@
       "source": "Scripts/AP3000M/net-tune/99-ap3000m-tune.conf"
     },
     {
+      "path": "/usr/sbin/ap3000m",
+      "source": "Scripts/AP3000M/toolbox/ap3000m",
+      "executable": true
+    },
+    {
+      "path": "/usr/sbin/ap",
+      "source": "Scripts/AP3000M/toolbox/ap",
+      "executable": true
+    },
+    {
       "path": "/etc/config/ap3000m_ota",
       "source": "Scripts/AP3000M/ota/ap3000m_ota.config"
     },

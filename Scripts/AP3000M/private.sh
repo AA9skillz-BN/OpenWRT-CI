@@ -189,6 +189,17 @@ else
 	exit 1
 fi
 
+# 11) AP3000M 快捷运维工具箱（交互式菜单 + Open-Box 配套优化/还原：ap / ap3000m）
+_ap3000m_toolbox="$GITHUB_WORKSPACE/Scripts/AP3000M/toolbox"
+if [ -f "$_ap3000m_toolbox/ap3000m" ] && [ -f "$_ap3000m_toolbox/ap" ]; then
+	install -D -m 0755 "$_ap3000m_toolbox/ap3000m" "$_ap3000m_bf/usr/sbin/ap3000m"
+	install -D -m 0755 "$_ap3000m_toolbox/ap" "$_ap3000m_bf/usr/sbin/ap"
+	_ap3000m_log "已投放快捷运维工具箱：/usr/sbin/ap3000m 与 /usr/sbin/ap"
+else
+	echo "Missing required AP3000M toolbox scripts" >&2
+	exit 1
+fi
+
 # Upstream refreshed fullcone in 21ae803c. Preserve its patches.
 # Future patch incompatibilities must fail the build instead of losing features.
 _ap3000m_log "扩展准备完成"

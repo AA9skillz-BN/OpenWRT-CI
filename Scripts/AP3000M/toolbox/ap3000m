@@ -1,0 +1,407 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# ap3000m —— AirPi AP3000M 快捷运维工具箱（快捷命令：ap / ap3000m）
+#
+# 功能：
+#   - 交互式数字菜单（直接输入 ap 或 ap3000m 调起）
+#   - 一键应用 / 还原 Open-Box 配套优化（FM350 纯 IPv4、LAN 去 RA、
+#     dnsmasq FakeIP 适配、TurboACC 纯软件卸载 + 平滑重载 Open-Box）
+#   - 细项独立开关、实时状态巡检、FM350 数据面调优与 OTA 检查
+#
+# 非交互用法：
+#   ap3000m [menu|apply|revert|status|help]
+
+set -u
+
+STATE_FILE="/etc/ap3000m-openbox-tune.state"
+BUILD_TAG_FILE="/etc/ap3000m-build.tag"
+
+# 可被单元测试覆盖的依赖入口
+UCI_BIN="${AP3000M_UCI_BIN:-uci}"
+IP_BIN="${AP3000M_IP_BIN:-ip}"
+NFT_BIN="${AP3000M_NFT_BIN:-nft}"
+UBUS_BIN="${AP3000M_UBUS_BIN:-ubus}"
+INIT_DIR="${AP3000M_INIT_DIR:-/etc/init.d}"
+NET_TUNE_BIN="${AP3000M_NET_TUNE_BIN:-/usr/sbin/ap3000m-net-tune}"
+OTA_BIN="${AP3000M_OTA_BIN:-/usr/sbin/ap3000m-ota}"
+SELF_BIN="${AP3000M_SELF_BIN:-/usr/sbin/ap3000m}"
+
+say() { printf '%s\n' "$*"; }
+step() { printf '==> %s\n' "$*"; }
+warn() { printf '警告: %s\n' "$*" >&2; }
+
+uci_get() {
+	"$UCI_BIN" -q get "$1" 2>/dev/null || true
+}
+
+run_init() {
+	svc="$1"
+	action="$2"
+	if [ -x "$INIT_DIR/$svc" ]; then
+		"$INIT_DIR/$svc" "$action" >/dev/null 2>&1 || return 1
+		return 0
+	fi
+	return 0
+}
+
+openbox_installed() {
+	[ -x "$INIT_DIR/openbox" ] || [ -d /opt/open-box ]
+}
+
+openbox_running() {
+	pidof sing-box >/dev/null 2>&1
+}
+
+save_ula_once() {
+	cur_ula=$(uci_get network.globals.ula_prefix)
+	[ -n "$cur_ula" ] || return 0
+	if [ -f "$STATE_FILE" ] && grep -q '^ULA_PREFIX=' "$STATE_FILE" 2>/dev/null; then
+		return 0
+	fi
+	mkdir -p "$(dirname "$STATE_FILE")" 2>/dev/null || true
+	printf 'ULA_PREFIX=%s\n' "$cur_ula" >"$STATE_FILE" 2>/dev/null || true
+}
+
+load_saved_ula() {
+	[ -f "$STATE_FILE" ] || return 0
+	sed -n 's/^ULA_PREFIX=//p' "$STATE_FILE" 2>/dev/null | head -n 1
+}
+
+set_fm350_ipv6() {
+	target="$1"
+	if [ -z "$(uci_get fm350.main)" ]; then
+		step "未检测到 fm350 配置，跳过 FM350 IPv6 调整"
+		return 0
+	fi
+	cur=$(uci_get fm350.main.ipv6)
+	if [ "$cur" = "$target" ]; then
+		step "FM350 IPv6 已是 ${target}，跳过重启 fm350d"
+		return 0
+	fi
+	"$UCI_BIN" set "fm350.main.ipv6=$target"
+	"$UCI_BIN" commit fm350
+	step "已设置 fm350.main.ipv6=${target}，正在重启 fm350d..."
+	run_init fm350d restart || warn "fm350d 重启返回非零，请稍后检查"
+}
+
+set_lan_ipv6_off() {
+	save_ula_once
+	"$UCI_BIN" set dhcp.lan.ra='disabled'
+	"$UCI_BIN" set dhcp.lan.dhcpv6='disabled'
+	"$UCI_BIN" set dhcp.lan.ndp='disabled'
+	"$UCI_BIN" set dhcp.lan.ra_slaac='0'
+	"$UCI_BIN" commit dhcp
+	run_init odhcpd restart || warn "odhcpd 重启失败"
+
+	"$UCI_BIN" set network.lan.ipv6='0'
+	"$UCI_BIN" -q delete network.lan.ip6assign || true
+	"$UCI_BIN" -q delete network.globals.ula_prefix || true
+	"$UCI_BIN" commit network
+	"$IP_BIN" -6 addr flush dev br-lan scope global 2>/dev/null || true
+	step "已关闭 LAN IPv6/RA 广播并清空 br-lan 残留全局前缀"
+}
+
+set_lan_ipv6_default() {
+	"$UCI_BIN" set dhcp.lan.ra='server'
+	"$UCI_BIN" set dhcp.lan.dhcpv6='disabled'
+	"$UCI_BIN" set dhcp.lan.ra_slaac='1'
+	"$UCI_BIN" -q delete dhcp.lan.ndp || true
+	"$UCI_BIN" commit dhcp
+	run_init odhcpd restart || warn "odhcpd 重启失败"
+
+	"$UCI_BIN" -q delete network.lan.ipv6 || true
+	"$UCI_BIN" set network.lan.ip6assign='60'
+	saved_ula=$(load_saved_ula)
+	if [ -n "$saved_ula" ] && [ -z "$(uci_get network.globals.ula_prefix)" ]; then
+		"$UCI_BIN" set "network.globals.ula_prefix=$saved_ula"
+	fi
+	"$UCI_BIN" commit network
+	step "已还原 LAN IPv6/RA 默认双栈配置（重启网络或开机后自动重新分配前缀）"
+}
+
+set_dnsmasq_fakeip() {
+	"$UCI_BIN" set dhcp.@dnsmasq[0].filter_aaaa='1'
+	"$UCI_BIN" set dhcp.@dnsmasq[0].min_cache_ttl='0'
+	"$UCI_BIN" set dhcp.@dnsmasq[0].cachesize='0'
+	"$UCI_BIN" -q delete dhcp.@dnsmasq[0].use_stale_cache || true
+	"$UCI_BIN" commit dhcp
+	run_init dnsmasq restart || warn "dnsmasq 重启失败"
+	step "已应用 dnsmasq FakeIP 模式（filter_aaaa=1, min_cache_ttl=0, cachesize=0）"
+}
+
+set_dnsmasq_default() {
+	"$UCI_BIN" set dhcp.@dnsmasq[0].filter_aaaa='0'
+	"$UCI_BIN" set dhcp.@dnsmasq[0].min_cache_ttl='300'
+	"$UCI_BIN" set dhcp.@dnsmasq[0].cachesize='8000'
+	"$UCI_BIN" set dhcp.@dnsmasq[0].use_stale_cache='3600'
+	"$UCI_BIN" commit dhcp
+	run_init dnsmasq restart || warn "dnsmasq 重启失败"
+	step "已还原 dnsmasq 默认缓存模式（filter_aaaa=0, min_cache_ttl=300, cachesize=8000）"
+}
+
+set_turboacc_hw() {
+	hw="$1"
+	if [ -z "$(uci_get turboacc.config)" ]; then
+		step "未检测到 turboacc 配置，直接更新 firewall 默认卸载开关"
+		"$UCI_BIN" set firewall.@defaults[0].flow_offloading='1'
+		"$UCI_BIN" set "firewall.@defaults[0].flow_offloading_hw=$hw"
+		"$UCI_BIN" commit firewall
+		run_init firewall reload || warn "firewall 重载失败"
+		return 0
+	fi
+	"$UCI_BIN" set turboacc.config.fastpath='flow_offloading'
+	"$UCI_BIN" set "turboacc.config.fastpath_fo_hw=$hw"
+	"$UCI_BIN" set "turboacc.config.fastpath_fo_hw_ipv6=$hw"
+	"$UCI_BIN" commit turboacc
+	run_init turboacc reload || warn "turboacc 重载失败"
+	if [ "$hw" = "0" ]; then
+		step "TurboACC 已切换为纯软件 Flow Offloading（保留 FullCone + BBR）"
+	else
+		step "TurboACC 已恢复硬件 Flow Offloading"
+	fi
+}
+
+reload_openbox_if_present() {
+	if [ -x "$INIT_DIR/openbox" ]; then
+		step "正在平滑重载 Open-Box 以恢复 fw4 TUN 规则..."
+		run_init openbox restart || warn "openbox 重启失败，请在面板检查"
+	fi
+}
+
+cmd_apply() {
+	say "=== 一键应用 Open-Box 配套网络优化 ==="
+	set_fm350_ipv6 0
+	set_lan_ipv6_off
+	set_dnsmasq_fakeip
+	set_turboacc_hw 0
+	reload_openbox_if_present
+	say "完成！提示：已连接的手机/电脑开关一次 Wi-Fi 即可清掉旧 IPv6 缓存。"
+}
+
+cmd_revert() {
+	say "=== 一键还原固件默认双栈与硬件卸载 ==="
+	set_fm350_ipv6 1
+	set_lan_ipv6_default
+	set_dnsmasq_default
+	set_turboacc_hw 1
+	reload_openbox_if_present
+	say "完成！已恢复固件默认网络配置。"
+}
+
+short_state_line() {
+	fm_v6=$(uci_get fm350.main.ipv6)
+	lan_ra=$(uci_get dhcp.lan.ra)
+	dns_aaaa=$(uci_get dhcp.@dnsmasq[0].filter_aaaa)
+	dns_cache=$(uci_get dhcp.@dnsmasq[0].cachesize)
+	hw_off=$(uci_get turboacc.config.fastpath_fo_hw)
+	if openbox_running; then
+		ob_s="运行中"
+	elif openbox_installed; then
+		ob_s="已安装(未运行)"
+	else
+		ob_s="未安装"
+	fi
+	[ "$fm_v6" = "0" ] && fm_s="关(纯v4)" || fm_s="开(${fm_v6:-默认})"
+	[ "$lan_ra" = "disabled" ] && ra_s="关" || ra_s="开(${lan_ra:-默认})"
+	[ "$dns_aaaa" = "1" ] && dns_s="FakeIP(AAAA滤/cache=${dns_cache:-默认})" || dns_s="默认(cache=${dns_cache:-默认})"
+	[ "$hw_off" = "0" ] && hw_s="纯软件" || hw_s="硬件(${hw_off:-默认})"
+	printf 'Open-Box[%s] | FM350 v6[%s] | LAN RA[%s]\n  DNS[%s] | TurboACC[%s]' \
+		"$ob_s" "$fm_s" "$ra_s" "$dns_s" "$hw_s"
+}
+
+cmd_status() {
+	tag=$(cat "$BUILD_TAG_FILE" 2>/dev/null || echo "未知")
+	say "================================================"
+	say "  AP3000M 网络与 FM350 实时状态"
+	say "================================================"
+	say "固件版本   : $tag"
+	say "系统负载   : $(uptime 2>/dev/null || true)"
+	say "关键开关   : $(short_state_line)"
+	say "br-lan 地址: $("$IP_BIN" -br addr show br-lan 2>/dev/null | sed 's/  */ /g')"
+	say "eth2 地址  : $("$IP_BIN" -br addr show eth2 2>/dev/null | sed 's/  */ /g')"
+	say "dnsmasq    : server=$(uci_get dhcp.@dnsmasq[0].server) noresolv=$(uci_get dhcp.@dnsmasq[0].noresolv) filter_aaaa=$(uci_get dhcp.@dnsmasq[0].filter_aaaa) min_ttl=$(uci_get dhcp.@dnsmasq[0].min_cache_ttl) cache=$(uci_get dhcp.@dnsmasq[0].cachesize)"
+	if "$NFT_BIN" list flowtable inet fw4 ft >/dev/null 2>&1; then
+		if "$NFT_BIN" list flowtable inet fw4 ft 2>/dev/null | grep -q 'flags offload'; then
+			ft_mode="硬件+软件 (flags offload)"
+		else
+			ft_mode="纯软件 Flowtable"
+		fi
+		say "Flowtable  : $ft_mode"
+	fi
+	if "$NFT_BIN" list chain inet fw4 forward 2>/dev/null | grep -q 'openbox-tun'; then
+		say "Open-Box规则: fw4 forward 已放行 openbox-tun"
+	elif openbox_running; then
+		say "Open-Box规则: 未在 fw4 forward 检测到 openbox-tun（建议执行重载）"
+	fi
+	if command -v jq >/dev/null 2>&1 && "$UBUS_BIN" list luci.fm350 >/dev/null 2>&1; then
+		raw=$("$UBUS_BIN" -t 5 call luci.fm350 signal 2>/dev/null | jq -r '.raw // empty' 2>/dev/null || true)
+		if [ -n "$raw" ]; then
+			sig=$(printf '%s' "$raw" | jq -r '
+				if .ok and .signal then
+					"\(.signal.operator_name // "-") \(.signal.rat // "-") \(.signal.band // "-") (\(.signal.bandwidth // "-")) PCI=\(.signal.pci // "-") RSRP=\(.signal.rsrp // "-")dBm RSRQ=\(.signal.rsrq // "-")dB SINR=\(.signal.sinr // "-")dB 评分=\(.signal.overall // "-")(\(.signal.overall_grade // "-"))"
+				else empty end
+			' 2>/dev/null || true)
+			[ -n "$sig" ] && say "FM350 射频 : $sig"
+		fi
+	fi
+	if [ -x "$NET_TUNE_BIN" ]; then
+		say "--- FM350 数据面摘要 ---"
+		"$NET_TUNE_BIN" status 2>/dev/null | grep -E '^(dev|mtu|tx_queue_len|xhci_irq|usb3_speed|cc)=' || true
+	fi
+}
+
+pause_prompt() {
+	printf '\n按回车键返回菜单...'
+	read -r _dummy || true
+}
+
+submenu_custom() {
+	while true; do
+		say ""
+		say "------------------------------------------------"
+		say "  细项独立开关（当前：$(short_state_line)）"
+		say "------------------------------------------------"
+		say "  1) 切换 FM350 IPv6（当前: $(uci_get fm350.main.ipv6)）"
+		say "  2) 切换 LAN IPv6 / RA 广播（当前 RA: $(uci_get dhcp.lan.ra)）"
+		say "  3) 切换 dnsmasq 模式（FakeIP 纯净模式 ↔ 默认缓存）"
+		say "  4) 切换 TurboACC（纯软件卸载 ↔ 硬件卸载）"
+		say "  5) 平滑重载 Open-Box（恢复 fw4 TUN 规则）"
+		say "  0) 返回主菜单"
+		printf "请选择 [0-5]: "
+		if ! read -r sub; then
+			return 0
+		fi
+		case "$sub" in
+			1)
+				if [ "$(uci_get fm350.main.ipv6)" = "0" ]; then
+					set_fm350_ipv6 1
+				else
+					set_fm350_ipv6 0
+				fi
+				;;
+			2)
+				if [ "$(uci_get dhcp.lan.ra)" = "disabled" ]; then
+					set_lan_ipv6_default
+				else
+					set_lan_ipv6_off
+				fi
+				;;
+			3)
+				if [ "$(uci_get dhcp.@dnsmasq[0].filter_aaaa)" = "1" ]; then
+					set_dnsmasq_default
+				else
+					set_dnsmasq_fakeip
+				fi
+				;;
+			4)
+				if [ "$(uci_get turboacc.config.fastpath_fo_hw)" = "0" ]; then
+					set_turboacc_hw 1
+				else
+					set_turboacc_hw 0
+				fi
+				reload_openbox_if_present
+				;;
+			5)
+				reload_openbox_if_present
+				;;
+			0) return 0 ;;
+			*) say "无效选项：$sub" ;;
+		esac
+	done
+}
+
+submenu_net_tune() {
+	if [ ! -x "$NET_TUNE_BIN" ]; then
+		warn "未找到 $NET_TUNE_BIN"
+		return 1
+	fi
+	say ""
+	"$NET_TUNE_BIN" status
+	say ""
+	say "  1) 重新应用 USB3 U0 / IRQ / RPS / GRO 调优"
+	say "  2) 重新实测 5G 链路最优 MTU (probe)"
+	say "  0) 返回主菜单"
+	printf "请选择 [0-2]: "
+	if ! read -r sub; then
+		return 0
+	fi
+	case "$sub" in
+		1) "$NET_TUNE_BIN" apply ;;
+		2) "$NET_TUNE_BIN" probe ;;
+		0) return 0 ;;
+		*) say "无效选项：$sub" ;;
+	esac
+}
+
+cmd_menu() {
+	while true; do
+		tag=$(cat "$BUILD_TAG_FILE" 2>/dev/null || echo "未知")
+		say ""
+		say "================================================"
+		say "  AP3000M 工具箱 (快捷命令: ap / ap3000m)"
+		say "  固件: $tag"
+		say "  状态: $(short_state_line)"
+		say "================================================"
+		say "  1) 一键应用 Open-Box 配套优化（纯 IPv4 + FakeIP + 纯软件卸载）"
+		say "  2) 一键还原固件默认双栈（恢复 IPv6 + 默认缓存 + 硬件卸载）"
+		say "  3) 查看网络与 FM350 实时状态"
+		say "  4) 细项独立开关（逐项切换 / 重载 Open-Box）"
+		say "  5) FM350 数据面调优与 MTU 探测（ap3000m-net-tune）"
+		say "  6) 检查固件在线 OTA 更新（ap3000m-ota check）"
+		say "  0) 退出"
+		say "------------------------------------------------"
+		printf "请选择 [0-6]: "
+		if ! read -r choice; then
+			say ""
+			return 0
+		fi
+		case "$choice" in
+			1) cmd_apply; pause_prompt ;;
+			2) cmd_revert; pause_prompt ;;
+			3) cmd_status; pause_prompt ;;
+			4) submenu_custom ;;
+			5) submenu_net_tune; pause_prompt ;;
+			6)
+				if [ -x "$OTA_BIN" ]; then
+					"$OTA_BIN" check || true
+				else
+					warn "未找到 $OTA_BIN"
+				fi
+				pause_prompt
+				;;
+			0|q|Q) return 0 ;;
+			*) say "无效选项：${choice}，请输入 0-6" ;;
+		esac
+	done
+}
+
+cmd_help() {
+	cat <<EOF
+用法: $(basename "$0") [命令]
+不带参数直接运行将进入交互式数字菜单（快捷命令：ap / ap3000m）。
+
+子命令:
+  menu    进入交互式菜单（默认）
+  apply   一键应用 Open-Box 配套优化（FM350 纯 IPv4 + 关 LAN RA + FakeIP DNS + 纯软件卸载）
+  revert  一键还原固件默认双栈与硬件卸载
+  status  查看网络、Open-Box 与 FM350 实时状态
+  help    显示此帮助
+EOF
+}
+
+main() {
+	case "${1:-menu}" in
+		menu) cmd_menu ;;
+		apply) cmd_apply ;;
+		revert) cmd_revert ;;
+		status) cmd_status ;;
+		help|-h|--help) cmd_help ;;
+		*)
+			warn "未知命令: $1"
+			cmd_help >&2
+			return 2
+			;;
+	esac
+}
+
+main "$@"
