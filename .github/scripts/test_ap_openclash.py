@@ -218,16 +218,17 @@ qstrip=$(subst ",,$(1))
             requests = [(locked, name) for name in source_files]
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                 downloaded = dict(pool.map(get, requests))
+            orig_fetch = core.fetch
             def cached_fetch(url, limit):
                 if cache_root and url.endswith(".gz"):
                     path = Path(cache_root) / ("mihomo-" + Path(url).name)
                     if path.is_file():
                         return path.read_bytes()
-                    data = core.fetch(url, limit)
+                    data = orig_fetch(url, limit)
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
                     return data
-                return core.fetch(url, limit)
+                return orig_fetch(url, limit)
             cached_fetch = functools.lru_cache(maxsize=8)(cached_fetch)
             cases = [(locked, "AP3000M")]
             for revision, device in cases:

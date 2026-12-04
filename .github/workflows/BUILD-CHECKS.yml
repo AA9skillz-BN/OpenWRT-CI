@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /tmp/ci-ucode
-          key: ci-ucode-ubuntu2404-${{ env.UCODE_REV }}
+          key: ci-ucode-v2-ubuntu2404-${{ env.UCODE_REV }}
 
       - name: Install offline validation tools
         run: |
@@ -91,13 +91,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ucode-source" /tmp/ci-ucode
           curl -fsSL --retry 3 "https://github.com/ucode-lang/ucode/archive/${UCODE_REV}.tar.gz" |
             tar -xz -C "$RUNNER_TEMP/ucode-source" --strip-components=1
-          cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" -DCMAKE_BUILD_TYPE=Release
+          cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_RPATH='$ORIGIN'
           cmake --build "$RUNNER_TEMP/ucode-build" --target ucode -j"$(nproc)"
           install -m 0755 "$RUNNER_TEMP/ucode-build/ucode" /tmp/ci-ucode/ucode
+          cp -a "$RUNNER_TEMP/ucode-build"/libucode.so* /tmp/ci-ucode/
 
       - name: Run fast offline regression suite
         env:
           UCODE_TEST_BIN: /tmp/ci-ucode/ucode
+          LD_LIBRARY_PATH: /tmp/ci-ucode
         run: python3 .github/scripts/run-build-tests.py --tier fast
 
   integration:
@@ -116,7 +120,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /tmp/ci-ucode
-          key: ci-ucode-ubuntu2404-${{ env.UCODE_REV }}
+          key: ci-ucode-v2-ubuntu2404-${{ env.UCODE_REV }}
 
       - name: Restore integration Cargo crate cache
         uses: actions/cache@v6
@@ -153,13 +157,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ucode-source" /tmp/ci-ucode
           curl -fsSL --retry 3 "https://github.com/ucode-lang/ucode/archive/${UCODE_REV}.tar.gz" |
             tar -xz -C "$RUNNER_TEMP/ucode-source" --strip-components=1
-          cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" -DCMAKE_BUILD_TYPE=Release
+          cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_RPATH='$ORIGIN'
           cmake --build "$RUNNER_TEMP/ucode-build" --target ucode -j"$(nproc)"
           install -m 0755 "$RUNNER_TEMP/ucode-build/ucode" /tmp/ci-ucode/ucode
+          cp -a "$RUNNER_TEMP/ucode-build"/libucode.so* /tmp/ci-ucode/
 
       - name: Run upstream & compilation integration suite
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UCODE_TEST_BIN: /tmp/ci-ucode/ucode
+          LD_LIBRARY_PATH: /tmp/ci-ucode
           CI_TEST_CACHE_DIR: /tmp/ci-test-cache
         run: python3 .github/scripts/run-build-tests.py --tier integration
