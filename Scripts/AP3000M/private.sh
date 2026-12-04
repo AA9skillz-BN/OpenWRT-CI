@@ -99,6 +99,10 @@ if [ -d "$_ap3000m_ota_dir" ]; then
 		'/etc/ap3000m-pending' \
 		'/etc/ap3000m-result' \
 		'/etc/ap3000m-backups' \
+		'/etc/ap3000m-ota-post.sh' \
+		'/etc/ap3000m-ota-post.pending' \
+		'/etc/ap3000m-ota-post.log' \
+		'/etc/ap3000m-openbox-tune.state' \
 		'/opt/open-box' \
 		'/etc/init.d/openbox' \
 		'/etc/init.d/openbox-panel' \

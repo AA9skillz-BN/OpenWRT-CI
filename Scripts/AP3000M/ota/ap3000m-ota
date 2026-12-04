@@ -17,6 +17,10 @@ BACKUP_DIR=/etc/ap3000m-backups
 BUILD_TAG_FILE=/etc/ap3000m-build.tag
 PENDING_FILE=/etc/ap3000m-pending
 RESULT_FILE=/etc/ap3000m-result
+POST_SCRIPT_FILE=/etc/ap3000m-ota-post.sh
+POST_PENDING_FILE=/etc/ap3000m-ota-post.pending
+POST_LOG_FILE=/etc/ap3000m-ota-post.log
+POST_MAX_BYTES=32768
 CONF=ap3000m_ota.main
 MARGIN_KB=20480
 DL_TAG_FILE=/tmp/ap3000m-ota-dl.tag
@@ -45,6 +49,532 @@ tag_prefix() {
 work_dir()     { cfg_or dir "$DIR_DEFAULT"; }
 use_mirror()   { cfg_or use_mirror 1; }
 keep_default() { cfg_or keep_config 1; }
+keep_mode() {
+	local m
+	m=$(cfg_or keep_mode "")
+	case "$m" in
+		full|custom|wipe) printf '%s' "$m" ;;
+		*) [ "$(keep_default)" = "0" ] && printf 'wipe' || printf 'full' ;;
+	esac
+}
+post_script_enabled() { cfg_or post_script_enable 0; }
+
+keep_items_list() {
+	# Returns configured UCI list keep_item entries (one per line).
+	# Empty output when keep_item has never been customized.
+	uci -q get "$CONF.keep_item" 2>/dev/null | tr ' ' '\n' | sed '/^$/d'
+}
+
+keep_items_configured() {
+	[ -n "$(uci -q get "$CONF.keep_item" 2>/dev/null)" ] || [ "$(cfg_or keep_items_set 0)" = "1" ]
+}
+
+valid_item_id() {
+	case "$1" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	return 0
+}
+
+# Known AP3000M plugin/module definitions: id|name|category|desc|space-separated paths
+KNOWN_KEEP_MODULES='
+network_wifi|基础网络与 Wi-Fi|core|Wi-Fi 名称密码、LAN IP、DHCP、防火墙、登录密码与 SSH 密钥|/etc/config/network /etc/config/wireless /etc/config/dhcp /etc/config/firewall /etc/config/system /etc/config/dropbear /etc/config/uhttpd /etc/passwd /etc/shadow /etc/dropbear
+fm350|FM350-GL 5G 模组|plugin|拨号 APN/CID、锁频参数、短信归档、IMEI 备份与 MTU 缓存|/etc/config/fm350 /etc/fm350 /etc/ap3000m-mtu
+openbox|Open-Box 代理与面板|plugin|sing-box 内核、节点订阅、规则集、面板数据与自启脚本|/opt/open-box /etc/init.d/openbox /etc/init.d/openbox-panel /etc/rc.d/S98openbox-panel /etc/rc.d/S99openbox /usr/share/luci/menu.d/luci-app-openbox.json /www/luci-static/resources/view/openbox
+openclash|OpenClash 代理|plugin|订阅配置与规则（未改动的内置内核自动跳过以使用新固件内核）|/etc/config/openclash /etc/openclash
+turboacc|TurboACC 网络加速|plugin|软/硬件流卸载、FullCone NAT 与 BBR 拥塞控制|/etc/config/turboacc
+fancontrol|风扇温控 (FanControl)|plugin|温控曲线、自动策略与 PWM 档位配置|/etc/config/airpi-fan
+aurora|Aurora 主题与 LuCI 偏好|plugin|后台主题样式、浅/深色模式与 LuCI 界面选项|/etc/config/aurora /etc/config/luci
+ttyd|ttyd 网页终端|plugin|浏览器终端端口与认证设置|/etc/config/ttyd
+natmap|NATMap 内网穿透|plugin|STUN 穿透与端口映射规则|/etc/config/natmap
+ap_toolbox|AP3000M 快捷工具箱状态|plugin|ap 工具箱保存的 ULA 前缀与优化切换记录|/etc/ap3000m-openbox-tune.state
+'
+
+is_known_config_name() {
+	case "$1" in
+		network|wireless|dhcp|firewall|system|dropbear|uhttpd|fm350|openclash|turboacc|airpi-fan|aurora|luci|ttyd|natmap|ap3000m_ota|ucitrack|rpcd|fstab|ubootenv|attendedsysupgrade|openssl|ubihealthd|luci_plugins|bridger)
+			return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+module_paths_for_id() {
+	local want="$1" line id paths
+	case "$want" in
+		pkg_*)
+			local cfgname="${want#pkg_}"
+			valid_item_id "$cfgname" || return 1
+			printf '/etc/config/%s' "$cfgname"
+			[ -d "/etc/$cfgname" ] && printf ' /etc/%s' "$cfgname"
+			return 0
+			;;
+	esac
+	printf '%s\n' "$KNOWN_KEEP_MODULES" | while IFS='|' read -r id _ _ _ paths; do
+		[ "$id" = "$want" ] || continue
+		printf '%s' "$paths"
+		return 0
+	done
+}
+
+paths_size_kb() {
+	local total=0 p sz
+	for p in "$@"; do
+		[ -e "$p" ] || [ -L "$p" ] || continue
+		sz=$(du -sk "$p" 2>/dev/null | awk '{print $1}')
+		case "$sz" in ''|*[!0-9]*) sz=0 ;; esac
+		total=$((total + sz))
+	done
+	printf '%s' "$total"
+}
+
+item_is_selected() {
+	local id="$1" configured="$2" selected_list="$3"
+	if [ "$configured" = "0" ]; then
+		return 0
+	fi
+	printf '%s\n' "$selected_list" | grep -qxF "$id" 2>/dev/null
+}
+
+cmd_scan_plugins() {
+	local configured=0 selected_list="" out='[]' id name cat desc paths p exist_json sz_kb installed sel
+	if keep_items_configured; then
+		configured=1
+		selected_list=$(keep_items_list)
+	fi
+
+	local tmp_rows="/tmp/.ota-plugins.$$"
+	: > "$tmp_rows"
+	printf '%s\n' "$KNOWN_KEEP_MODULES" | while IFS='|' read -r id name cat desc paths; do
+		[ -n "$id" ] || continue
+		exist_json='[]'
+		installed=false
+		for p in $paths; do
+			if [ -e "$p" ] || [ -L "$p" ]; then
+				installed=true
+				exist_json=$(printf '%s' "$exist_json" | jq --arg p "$p" '. + [$p]')
+			fi
+		done
+		sz_kb=$(paths_size_kb $paths)
+		if item_is_selected "$id" "$configured" "$selected_list"; then
+			sel=true
+		else
+			sel=false
+		fi
+		jq -cn --arg id "$id" --arg name "$name" --arg category "$cat" --arg desc "$desc" \
+			--argjson installed "$installed" --argjson selected "$sel" \
+			--argjson size_kb "$sz_kb" --argjson paths "$exist_json" \
+			'{id:$id,name:$name,category:$category,desc:$desc,installed:$installed,selected:$selected,size_kb:$size_kb,paths:$paths}' >> "$tmp_rows"
+	done
+
+	# Auto-discover additional installed plugin configs under /etc/config/
+	if [ -d /etc/config ]; then
+		for f in /etc/config/*; do
+			[ -f "$f" ] || continue
+			local bn="${f##*/}"
+			valid_item_id "$bn" || continue
+			is_known_config_name "$bn" && continue
+			id="pkg_$bn"
+			paths="$f"
+			exist_json=$(jq -cn --arg p "$f" '[$p]')
+			if [ -d "/etc/$bn" ]; then
+				paths="$paths /etc/$bn"
+				exist_json=$(printf '%s' "$exist_json" | jq --arg p "/etc/$bn" '. + [$p]')
+			fi
+			sz_kb=$(paths_size_kb $paths)
+			if item_is_selected "$id" "$configured" "$selected_list"; then
+				sel=true
+			else
+				sel=false
+			fi
+			jq -cn --arg id "$id" --arg name "${bn}（扩展插件）" --arg category "extra" \
+				--arg desc "自动发现的已安装插件配置文件" \
+				--argjson installed true --argjson selected "$sel" \
+				--argjson size_kb "$sz_kb" --argjson paths "$exist_json" \
+				'{id:$id,name:$name,category:$category,desc:$desc,installed:$installed,selected:$selected,size_kb:$size_kb,paths:$paths}' >> "$tmp_rows"
+		done
+	fi
+
+	out=$(jq -s '.' "$tmp_rows" 2>/dev/null || printf '[]')
+	rm -f "$tmp_rows"
+	printf '%s\n' "$out"
+}
+
+check_script_file() {
+	local file="$1"
+	if [ ! -f "$file" ]; then
+		jq -n '{ok:false,syntax_ok:false,syntax_error:"脚本文件不存在",lines:0,bytes:0,has_crlf:false,warnings:[]}'
+		return 1
+	fi
+	local bytes lines has_crlf=false syntax_ok=true syntax_err=""
+	bytes=$(wc -c < "$file" | tr -d ' ')
+	lines=$(wc -l < "$file" | tr -d ' ')
+	if [ "$bytes" -gt "$POST_MAX_BYTES" ]; then
+		jq -n --argjson bytes "$bytes" --argjson lines "$lines" \
+			'{ok:false,syntax_ok:false,syntax_error:"脚本体积超过 32KB 上限",lines:$lines,bytes:$bytes,has_crlf:false,warnings:[]}'
+		return 1
+	fi
+	if grep -q "$(printf '\r')" "$file" 2>/dev/null; then
+		has_crlf=true
+	fi
+	local norm="/tmp/.ota-chk-$$.sh"
+	tr -d '\r' < "$file" > "$norm"
+	if ! syntax_err=$(sh -n "$norm" 2>&1); then
+		syntax_ok=false
+	else
+		syntax_err=""
+	fi
+
+	local warns='[]'
+	if [ "$has_crlf" = "true" ]; then
+		warns=$(printf '%s' "$warns" | jq '. + ["检测到 Windows 换行符 (CRLF)，保存时将自动转换为 LF"]')
+	fi
+	if grep -qE '(^|[;&|[:space:]])rm[[:space:]]+-[a-zA-Z]*r[a-zA-Z]*f?[[:space:]]+(/([[:space:]]|$)|/\*)' "$norm" 2>/dev/null; then
+		warns=$(printf '%s' "$warns" | jq '. + ["高危提示：脚本包含根目录递归删除 (rm -rf /)，请务必复核"]')
+	fi
+	if grep -qE '(^|[;&|[:space:]])(reboot|poweroff|halt|sysupgrade)([[:space:];&|]|$)' "$norm" 2>/dev/null; then
+		warns=$(printf '%s' "$warns" | jq '. + ["风险提示：脚本包含 reboot/poweroff/sysupgrade，开机钩子执行可能引发反复重启"]')
+	fi
+	if grep -qE '(^|[;&|[:space:]])(mkfs|dd[[:space:]].*of=/dev/)' "$norm" 2>/dev/null; then
+		warns=$(printf '%s' "$warns" | jq '. + ["高危提示：脚本包含底层块设备写入 (dd/mkfs)，存在损坏闪存风险"]')
+	fi
+	if grep -qE 'while[[:space:]]+(true|:)' "$norm" 2>/dev/null && ! grep -q 'sleep' "$norm" 2>/dev/null; then
+		warns=$(printf '%s' "$warns" | jq '. + ["风险提示：检测到无限循环且缺少 sleep，可能阻塞开机初始化"]')
+	fi
+	if grep -qE '(^|[;&|[:space:]])read[[:space:]]' "$norm" 2>/dev/null; then
+		warns=$(printf '%s' "$warns" | jq '. + ["提示：检测到交互式 read 命令，后台开机执行时将直接读到 EOF"]')
+	fi
+	rm -f "$norm"
+
+	local ok=false
+	[ "$syntax_ok" = "true" ] && ok=true
+	jq -n --argjson ok "$ok" --argjson syntax_ok "$syntax_ok" --arg syntax_error "$syntax_err" \
+		--argjson lines "$lines" --argjson bytes "$bytes" --argjson has_crlf "$has_crlf" \
+		--argjson warnings "$warns" \
+		'{ok:$ok,syntax_ok:$syntax_ok,syntax_error:$syntax_error,lines:$lines,bytes:$bytes,has_crlf:$has_crlf,warnings:$warnings}'
+}
+
+cmd_script_check() {
+	local file="${1:-$POST_SCRIPT_FILE}"
+	check_script_file "$file"
+}
+
+cmd_script_dryrun() (
+	local src="${1:-$POST_SCRIPT_FILE}"
+	local chk
+	chk=$(check_script_file "$src")
+	if [ "$(printf '%s' "$chk" | jq -r '.syntax_ok')" != "true" ]; then
+		jq -n --arg err "$(printf '%s' "$chk" | jq -r '.syntax_error')" \
+			'{ok:false,exit_code:2,timed_out:false,intercepted:[],stdout:"",stderr:$err}'
+		return 0
+	fi
+
+	local tmpdir
+	tmpdir=$(mktemp -d /tmp/ap3000m-ota-dryrun.XXXXXX) || die "无法创建模拟运行沙箱"
+	trap 'rm -rf "$tmpdir"' EXIT
+
+	mkdir -p "$tmpdir/shims"
+	local trace="$tmpdir/trace.log"
+	: > "$trace"
+
+	# Safe interceptors for state-mutating or destructive commands
+	local cmd
+	for cmd in reboot poweroff halt sysupgrade opkg apk rm mv cp chmod chown dd mkfs service kill killall ap ap3000m ap3000m-ota ap3000m-net-tune; do
+		cat > "$tmpdir/shims/$cmd" <<EOF
+#!/bin/sh
+printf '[模拟拦截] %s %s\n' "$cmd" "\$*" >> "$trace"
+printf '[dry-run] 已拦截变更命令: %s %s\n' "$cmd" "\$*"
+exit 0
+EOF
+		chmod 0755 "$tmpdir/shims/$cmd"
+	done
+
+	# Read-only passthrough for uci get/show; intercept set/add/delete/commit/batch
+	local real_uci
+	real_uci=$(command -v uci 2>/dev/null || echo /sbin/uci)
+	cat > "$tmpdir/shims/uci" <<EOF
+#!/bin/sh
+sub="\${1:-}"
+[ "\$sub" = "-q" ] && sub="\${2:-}"
+case "\$sub" in
+	get|show|changes)
+		if [ -x "$real_uci" ]; then exec "$real_uci" "\$@"; fi
+		exit 0
+		;;
+	*)
+		printf '[模拟拦截] uci %s\n' "\$*" >> "$trace"
+		printf '[dry-run] 已拦截 UCI 写入: uci %s\n' "\$*"
+		exit 0
+		;;
+esac
+EOF
+	chmod 0755 "$tmpdir/shims/uci"
+
+	# Rewrite /etc/init.d/<svc> invocations to safe dryrun_init wrapper
+	cat > "$tmpdir/run.sh" <<EOF
+#!/bin/sh
+export AP3000M_DRYRUN=1
+dryrun_init() {
+	printf '[模拟拦截] /etc/init.d/%s\n' "\$*" >> "$trace"
+	printf '[dry-run] 已拦截服务控制: /etc/init.d/%s\n' "\$*"
+	return 0
+}
+EOF
+	tr -d '\r' < "$src" | sed 's|/etc/init\.d/\([A-Za-z0-9._-]*\)|dryrun_init \1|g' >> "$tmpdir/run.sh"
+
+	local rc=0 timed_out=false
+	if command -v timeout >/dev/null 2>&1; then
+		PATH="$tmpdir/shims:$PATH" timeout 10 /bin/sh "$tmpdir/run.sh" </dev/null >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+		rc=$?
+		[ "$rc" -eq 124 ] && timed_out=true
+	else
+		PATH="$tmpdir/shims:$PATH" /bin/sh "$tmpdir/run.sh" </dev/null >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+		rc=$?
+	fi
+
+	local out_txt err_txt int_json ok=false
+	out_txt=$(head -c 16384 "$tmpdir/stdout" 2>/dev/null || true)
+	err_txt=$(head -c 8192 "$tmpdir/stderr" 2>/dev/null || true)
+	int_json=$(jq -R -s 'split("\n") | map(select(length > 0))' "$trace" 2>/dev/null || printf '[]')
+	[ "$rc" -eq 0 ] && [ "$timed_out" = "false" ] && ok=true
+
+	jq -n --argjson ok "$ok" --argjson exit_code "$rc" --argjson timed_out "$timed_out" \
+		--argjson intercepted "$int_json" --arg stdout "$out_txt" --arg stderr "$err_txt" \
+		'{ok:$ok,exit_code:$exit_code,timed_out:$timed_out,intercepted:$intercepted,stdout:$stdout,stderr:$stderr}'
+)
+
+mem_avail_kb() {
+	awk '/^MemAvailable:/{a=$2} /^MemFree:/{f=$2} END{print (a>0 ? a : (f>0 ? f : 0))}' /proc/meminfo 2>/dev/null
+}
+
+estimate_backup_kb() {
+	local mode="$1" total=0 configured=0 selected_list="" id paths
+	if [ "$mode" = "wipe" ]; then
+		printf '0'
+		return 0
+	fi
+	if [ "$mode" = "full" ]; then
+		total=$(paths_size_kb /etc/config /etc/dropbear /etc/fm350 /opt/open-box /etc/openclash)
+		printf '%s' "$total"
+		return 0
+	fi
+	if keep_items_configured; then
+		configured=1
+		selected_list=$(keep_items_list)
+	fi
+	local all_ids
+	all_ids=$(cmd_scan_plugins | jq -r '.[] | select(.selected == true and .installed == true) | .id' 2>/dev/null)
+	for id in $all_ids; do
+		paths=$(module_paths_for_id "$id")
+		total=$((total + $(paths_size_kb $paths)))
+	done
+	printf '%s' "$total"
+}
+
+add_check_row() {
+	local file="$1" id="$2" title="$3" status="$4" detail="$5"
+	jq -cn --arg id "$id" --arg title "$title" --arg status "$status" --arg detail "$detail" \
+		'{id:$id,title:$title,status:$status,detail:$detail}' >> "$file"
+}
+
+cmd_preflight() {
+	local want="" mode=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--tag) shift; want="${1:-}" ;;
+			--mode) shift; mode="${1:-}" ;;
+		esac
+		shift
+	done
+	[ -n "$mode" ] || mode=$(keep_mode)
+
+	local tmp_checks="/tmp/.ota-preflight.$$"
+	: > "$tmp_checks"
+
+	# 1) Required tools
+	local missing="" t
+	for t in curl jq sha256sum sysupgrade flock tar gzip; do
+		command -v "$t" >/dev/null 2>&1 || missing="${missing:+$missing, }$t"
+	done
+	if [ -n "$missing" ]; then
+		add_check_row "$tmp_checks" tools "核心升级工具链" block "缺少必需命令：$missing"
+	else
+		add_check_row "$tmp_checks" tools "核心升级工具链" pass "curl / jq / sha256sum / sysupgrade / tar / gzip 均已就绪"
+	fi
+
+	# 2) Lock / concurrent task
+	if [ -f "$LOCK" ] && ! (flock -n 9) 9>"$LOCK"; then
+		add_check_row "$tmp_checks" lock "任务互斥锁" block "当前已有另一个下载或升级任务正在运行，请等待完成"
+	else
+		add_check_row "$tmp_checks" lock "任务互斥锁" pass "无冲突后台 OTA 任务"
+	fi
+
+	# 3) Local image integrity & sysupgrade -T
+	if [ -n "$want" ]; then
+		local img rc
+		img=$(verified_local "$want")
+		rc=$?
+		if [ "$rc" -eq 0 ] && [ -n "$img" ]; then
+			local test_out
+			if test_out=$(sysupgrade -T "$img" 2>&1); then
+				add_check_row "$tmp_checks" image "镜像完整性与设备兼容" pass "SHA-256 与 sysupgrade -T 校验均通过（${want}）"
+			else
+				add_check_row "$tmp_checks" image "镜像完整性与设备兼容" block "sysupgrade -T 拒绝此镜像：$(printf '%s' "$test_out" | tail -n 2 | tr '\n' ' ')"
+			fi
+		elif [ "$rc" -eq 2 ]; then
+			add_check_row "$tmp_checks" image "镜像完整性与设备兼容" block "本地镜像或校验元数据损坏，请重新下载 $want"
+		else
+			add_check_row "$tmp_checks" image "镜像完整性与设备兼容" warn "目标镜像尚未下载到本地，请先执行「下载并校验」"
+		fi
+	else
+		add_check_row "$tmp_checks" image "镜像完整性与设备兼容" warn "尚未选定本地目标镜像（下载后将自动执行 SHA-256 与 sysupgrade -T 检验）"
+	fi
+
+	# 4) Disk free space
+	local disk_kb
+	disk_kb=$(free_kb)
+	case "$disk_kb" in ''|*[!0-9]*) disk_kb=0 ;; esac
+	if [ "$disk_kb" -lt "$MARGIN_KB" ]; then
+		add_check_row "$tmp_checks" disk "eMMC 存储空间" block "$(work_dir) 剩余空间仅 $((disk_kb / 1024)) MB，低于安全下限 20 MB"
+	elif [ "$disk_kb" -lt 61440 ]; then
+		add_check_row "$tmp_checks" disk "eMMC 存储空间" warn "$(work_dir) 剩余 $((disk_kb / 1024)) MB，建议定期清理旧本地镜像"
+	else
+		add_check_row "$tmp_checks" disk "eMMC 存储空间" pass "$(work_dir) 剩余空间 $((disk_kb / 1024)) MB，充足"
+	fi
+
+	# 5) Backup size vs RAM (stage2 tmpfs safety) + selection warnings
+	local est_kb mem_kb
+	est_kb=$(estimate_backup_kb "$mode")
+	mem_kb=$(mem_avail_kb)
+	case "$est_kb" in ''|*[!0-9]*) est_kb=0 ;; esac
+	case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
+	if [ "$mem_kb" -gt 0 ] && [ "$est_kb" -gt $((mem_kb * 60 / 100)) ]; then
+		add_check_row "$tmp_checks" memory "配置打包内存余量" block "预计保留配置约 $((est_kb / 1024)) MB，超过可用内存 $((mem_kb / 1024)) MB 的 60%，存在刷写 OOM 风险，请取消勾选大体积插件（如 Open-Box）"
+	elif [ "$mem_kb" -gt 0 ] && [ "$est_kb" -gt $((mem_kb * 35 / 100)) ]; then
+		add_check_row "$tmp_checks" memory "配置打包内存余量" warn "预计保留配置约 $((est_kb / 1024)) MB（可用内存 $((mem_kb / 1024)) MB），刷写打包阶段耗时将偏长"
+	else
+		add_check_row "$tmp_checks" memory "配置打包内存余量" pass "预计保留配置约 $((est_kb / 1024)) MB，可用内存 $((mem_kb / 1024)) MB，安全充裕"
+	fi
+
+	if [ "$mode" = "custom" ]; then
+		local plugins_json sel_cnt has_net
+		plugins_json=$(cmd_scan_plugins)
+		sel_cnt=$(printf '%s' "$plugins_json" | jq '[.[] | select(.selected == true and .installed == true)] | length')
+		has_net=$(printf '%s' "$plugins_json" | jq -r 'any(.[]; .id == "network_wifi" and .selected == true)')
+		if [ "$sel_cnt" -eq 0 ]; then
+			add_check_row "$tmp_checks" keep_plan "自定义保留配置策略" warn "未勾选任何已安装插件，升级后仅保留 OTA 升级记录（等同清空系统与插件配置）"
+		elif [ "$has_net" != "true" ]; then
+			add_check_row "$tmp_checks" keep_plan "自定义保留配置策略" warn "已勾选 $sel_cnt 个插件，但未勾选「基础网络与 Wi-Fi」：升级后 Wi-Fi 密码与后台 IP 将恢复默认"
+		else
+			add_check_row "$tmp_checks" keep_plan "自定义保留配置策略" pass "已勾选 $sel_cnt 个模块（含基础网络与 Wi-Fi），升级时将按精确清单打包还原"
+		fi
+	elif [ "$mode" = "full" ]; then
+		add_check_row "$tmp_checks" keep_plan "整份系统配置策略" warn "已启用「保存整份系统配置」：将按原生 sysupgrade 全量保留 /etc 与 sysupgrade.conf，跨大版本升级如遇冲突建议改用手动选择"
+	else
+		add_check_row "$tmp_checks" keep_plan "清空配置策略" warn "已选择清空配置升级：Wi-Fi、密码与全部插件配置都将重置为出厂默认"
+	fi
+
+	# 6) Post-upgrade init script syntax & safety check
+	if [ "$(post_script_enabled)" = "1" ]; then
+		if [ ! -s "$POST_SCRIPT_FILE" ]; then
+			add_check_row "$tmp_checks" post_script "更新后自动脚本" warn "已开启自动执行脚本，但脚本内容为空，升级后将自动跳过"
+		else
+			local schk sok serr swcnt
+			schk=$(check_script_file "$POST_SCRIPT_FILE")
+			sok=$(printf '%s' "$schk" | jq -r '.syntax_ok')
+			serr=$(printf '%s' "$schk" | jq -r '.syntax_error')
+			swcnt=$(printf '%s' "$schk" | jq '.warnings | length')
+			if [ "$sok" != "true" ]; then
+				add_check_row "$tmp_checks" post_script "更新后自动脚本" block "脚本语法检查未通过，已阻止刷写：$serr"
+			elif [ "$swcnt" -gt 0 ]; then
+				add_check_row "$tmp_checks" post_script "更新后自动脚本" warn "语法检查通过，但存在 $swcnt 条高危/风险提醒，建议先执行「模拟运行」复核"
+			else
+				add_check_row "$tmp_checks" post_script "更新后自动脚本" pass "脚本语法检查通过，将在更新后首次开机自动执行一次"
+			fi
+		fi
+	else
+		add_check_row "$tmp_checks" post_script "更新后自动脚本" pass "未启用更新后自动执行脚本"
+	fi
+
+	# 7) Active package manager
+	if pidof opkg apk >/dev/null 2>&1; then
+		add_check_row "$tmp_checks" pkg_mgr "后台软件包安装" warn "检测到 opkg/apk 正在运行，建议等待软件安装完成后再升级"
+	else
+		add_check_row "$tmp_checks" pkg_mgr "后台软件包安装" pass "无进行中的软件包安装操作"
+	fi
+
+	local checks_json blocked warn_cnt can_proceed=true
+	checks_json=$(jq -s '.' "$tmp_checks" 2>/dev/null || printf '[]')
+	rm -f "$tmp_checks"
+	blocked=$(printf '%s' "$checks_json" | jq '[.[] | select(.status == "block")] | length')
+	warn_cnt=$(printf '%s' "$checks_json" | jq '[.[] | select(.status == "warn")] | length')
+	[ "$blocked" -gt 0 ] && can_proceed=false
+
+	jq -n --argjson ok "$can_proceed" --argjson can_proceed "$can_proceed" \
+		--argjson blocked_count "$blocked" --argjson warn_count "$warn_cnt" \
+		--arg mode "$mode" --arg tag "$want" \
+		--argjson est_backup_kb "$est_kb" --argjson mem_avail_kb "$mem_kb" --argjson free_disk_kb "$disk_kb" \
+		--argjson checks "$checks_json" \
+		'{ok:$ok,can_proceed:$can_proceed,blocked_count:$blocked_count,warn_count:$warn_count,
+		  mode:$mode,tag:$tag,est_backup_kb:$est_backup_kb,mem_avail_kb:$mem_avail_kb,free_disk_kb:$free_disk_kb,checks:$checks}'
+}
+
+build_custom_backup_tar() {
+	local out_tar="$1" mode="$2"
+	local flist="/tmp/.ota-keep-files.$$"
+	: > "$flist"
+
+	# Always preserve OTA state, config, and backups
+	local p
+	for p in "$PENDING_FILE" "$RESULT_FILE" "$BACKUP_DIR" /etc/config/ap3000m_ota; do
+		[ -e "$p" ] && printf '%s\n' "${p#/}" >> "$flist"
+	done
+
+	# Include post-upgrade script + one-shot pending trigger if enabled & non-empty
+	if [ "$(post_script_enabled)" = "1" ] && [ -s "$POST_SCRIPT_FILE" ]; then
+		printf '%s\n' "${POST_SCRIPT_FILE#/}" >> "$flist"
+		[ -f "$POST_PENDING_FILE" ] && printf '%s\n' "${POST_PENDING_FILE#/}" >> "$flist"
+	fi
+
+	# Add user-selected plugin paths when in custom mode
+	if [ "$mode" = "custom" ]; then
+		local ids id paths
+		ids=$(cmd_scan_plugins | jq -r '.[] | select(.selected == true and .installed == true) | .id' 2>/dev/null)
+		for id in $ids; do
+			paths=$(module_paths_for_id "$id")
+			for p in $paths; do
+				[ -e "$p" ] || [ -L "$p" ] || continue
+				printf '%s\n' "${p#/}" >> "$flist"
+			done
+		done
+	fi
+
+	# Expand directories to files so we can filter bundled unchanged clash_meta core cleanly
+	local expanded="/tmp/.ota-keep-exp.$$"
+	: > "$expanded"
+	while read -r rel; do
+		[ -n "$rel" ] || continue
+		if [ -d "/$rel" ] && [ ! -L "/$rel" ]; then
+			find "/$rel" \( -type f -o -type l \) 2>/dev/null | sed 's|^/||' >> "$expanded"
+		elif [ -e "/$rel" ] || [ -L "/$rel" ]; then
+			printf '%s\n' "$rel" >> "$expanded"
+		fi
+	done < "$flist"
+	rm -f "$flist"
+
+	# Skip unchanged bundled OpenClash core (same logic as ap3000m-openclash-backup.sh)
+	local core="/etc/openclash/core/clash_meta"
+	if [ -f "$core" ] && [ -f "/rom$core" ] && cmp -s "$core" "/rom$core" 2>/dev/null; then
+		sed -i '\|^etc/openclash/core/clash_meta$|d' "$expanded"
+	fi
+
+	sort -u "$expanded" -o "$expanded"
+	if [ ! -s "$expanded" ]; then
+		rm -f "$expanded"
+		return 1
+	fi
+	tar -czf "$out_tar" -C / -T "$expanded" 2>/dev/null
+	local rc=$?
+	rm -f "$expanded"
+	return "$rc"
+}
 
 current_tag() {
 	if [ -s "$BUILD_TAG_FILE" ]; then
@@ -223,7 +753,12 @@ human_mb() {
 }
 
 free_kb() {
-	df -Pk "$(work_dir)" 2>/dev/null | awk 'NR==2 {print $4}'
+	local d
+	d=$(work_dir)
+	while [ ! -d "$d" ] && [ "$d" != "/" ]; do
+		d=$(dirname "$d")
+	done
+	df -Pk "$d" 2>/dev/null | awk 'NR==2 {print $4}'
 }
 
 # ---------- 子命令 ----------
@@ -384,13 +919,21 @@ cmd_upgrade() {
 	need_tools
 	ensure_dir
 	keep=$(keep_default)
+	up_mode=""
 	FORCE_IMG=""
 	want=""
 	yes=0
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--keep) keep=1 ;;
-			--wipe) keep=0 ;;
+			--wipe) keep=0; up_mode="wipe" ;;
+			--mode)
+				shift
+				case "${1:-}" in
+					full|custom|wipe) up_mode="$1" ;;
+					*) die "非法保留模式：${1:-}" ;;
+				esac
+				;;
 			--yes|-y) yes=1 ;;
 			--tag) shift; want="${1:-}"; valid_tag "$want" || die "非法版本标签" ;;
 			--image) shift; FORCE_IMG="${1:-}"; [ -n "$FORCE_IMG" ] || die "缺少镜像路径" ;;
@@ -398,6 +941,15 @@ cmd_upgrade() {
 		esac
 		shift
 	done
+
+	if [ -z "$up_mode" ]; then
+		if [ "$keep" = 0 ]; then
+			up_mode="wipe"
+		else
+			up_mode=$(keep_mode)
+			[ "$up_mode" = "wipe" ] && up_mode="full"
+		fi
+	fi
 
 	if [ -n "${FORCE_IMG:-}" ]; then
 		IMG="$FORCE_IMG"
@@ -416,10 +968,15 @@ cmd_upgrade() {
 		TAG=$(basename "$IMG" .bin)
 	fi
 
-	if [ "$keep" = 0 ] && [ "$yes" != 1 ]; then
+	if [ "$up_mode" = "wipe" ] && [ "$yes" != 1 ]; then
 		printf '不保留配置会清空 WiFi 密码、登录密码和所有插件配置，确认继续？[y/N] '
 		read -r ans
 		case "$ans" in y|Y|yes|YES) ;; *) die "已取消" ;; esac
+	fi
+
+	# Blocking pre-flight gate for post-upgrade script syntax
+	if [ "$(post_script_enabled)" = "1" ] && [ -s "$POST_SCRIPT_FILE" ]; then
+		sh -n "$POST_SCRIPT_FILE" >/dev/null 2>&1 || die "更新后自动执行脚本存在语法错误，已阻止刷写"
 	fi
 
 	# Validate device compatibility before recording a pending upgrade.
@@ -438,15 +995,35 @@ cmd_upgrade() {
 	fi
 
 	printf '%s\n' "$TAG" > "$PENDING_FILE"
+	if [ "$(post_script_enabled)" = "1" ] && [ -s "$POST_SCRIPT_FILE" ]; then
+		printf '%s\n' "$TAG" > "$POST_PENDING_FILE"
+	else
+		rm -f "$POST_PENDING_FILE"
+	fi
 	sync
 
 	[ -z "${ACTION:-}" ] || operation_state flashing "镜像校验通过，正在提交 sysupgrade"
-	if [ "$keep" = 1 ]; then
-		log "开始升级（保留配置）→ $TAG"
-		sysupgrade "$IMG" || { rm -f "$PENDING_FILE"; die "sysupgrade 执行失败"; }
+	if [ "$up_mode" = "full" ]; then
+		log "开始升级（保存整份系统配置）→ $TAG"
+		sysupgrade "$IMG" || { rm -f "$PENDING_FILE" "$POST_PENDING_FILE"; die "sysupgrade 执行失败"; }
+	elif [ "$up_mode" = "custom" ] || { [ "$up_mode" = "wipe" ] && [ "$(post_script_enabled)" = "1" ] && [ -s "$POST_SCRIPT_FILE" ]; }; then
+		local custom_tar="/tmp/ap3000m-ota-keep.$$.tar.gz"
+		build_custom_backup_tar "$custom_tar" "$up_mode" || {
+			rm -f "$custom_tar" "$PENDING_FILE" "$POST_PENDING_FILE"
+			die "构建自定义保留配置包失败"
+		}
+		sysupgrade -T -f "$custom_tar" "$IMG" || {
+			rm -f "$custom_tar" "$PENDING_FILE" "$POST_PENDING_FILE"
+			die "自定义配置包校验失败，未提交升级"
+		}
+		log "开始升级（模式=${up_mode}，自定义配置包）→ $TAG"
+		sysupgrade -f "$custom_tar" "$IMG" || {
+			rm -f "$custom_tar" "$PENDING_FILE" "$POST_PENDING_FILE"
+			die "sysupgrade 执行失败"
+		}
 	else
 		log "开始升级（不保留配置）→ $TAG"
-		sysupgrade -n "$IMG" || { rm -f "$PENDING_FILE"; die "sysupgrade 执行失败"; }
+		sysupgrade -n "$IMG" || { rm -f "$PENDING_FILE" "$POST_PENDING_FILE"; die "sysupgrade 执行失败"; }
 	fi
 	log "已提交升级，设备将在数秒内重启（请勿断电）"
 }
@@ -495,16 +1072,24 @@ cmd_ui_status() {
 			running|flashing) op='{"state":"failed","detail":"后台任务已中断，请检查日志"}'; dl_tag="" ;;
 		esac
 	fi
+	local km post_en post_has
+	km=$(keep_mode)
+	[ "$(post_script_enabled)" = "1" ] && post_en=true || post_en=false
+	[ -s "$POST_SCRIPT_FILE" ] && post_has=true || post_has=false
 	jq -n --arg current "$cur" --arg pending "$pend" --arg last_result "$last" \
 		--arg downloading "$dl_tag" --arg download_size "$dl_size" --arg download_bytes "$dl_bytes" \
 		--arg download_result "$dl_result" --argjson images "$imgs" \
 		--argjson keep_config "$( [ "$(keep_default)" = 0 ] && echo false || echo true )" \
+		--arg keep_mode "$km" \
+		--argjson post_script_enable "$post_en" --argjson post_script_present "$post_has" \
 		--argjson use_mirror "$( [ "$(use_mirror)" = 0 ] && echo false || echo true )" \
 		--argjson enabled "$( [ "$(cfg_or enabled 1)" = 0 ] && echo false || echo true )" \
 		--arg tag_prefix "$(tag_prefix)" --argjson cached "${cached:-null}" --argjson operation "${op:-null}" \
 		'{current:$current,pending:$pending,last_result:$last_result,downloading:$downloading,
 		  download_size:($download_size|tonumber),download_bytes:($download_bytes|tonumber),download_result:$download_result,
-		  images:$images,keep_config:$keep_config,use_mirror:$use_mirror,enabled:$enabled,tag_prefix:$tag_prefix,cached:$cached,operation:$operation}'
+		  images:$images,keep_config:$keep_config,keep_mode:$keep_mode,
+		  post_script_enable:$post_script_enable,post_script_present:$post_script_present,
+		  use_mirror:$use_mirror,enabled:$enabled,tag_prefix:$tag_prefix,cached:$cached,operation:$operation}'
 
 }
 
@@ -528,8 +1113,27 @@ cmd_boot_hook() {
 	cur=$(current_tag)
 	if [ "$pending" = "$cur" ]; then
 		printf 'success %s %s\n' "$pending" "$(date +%s)" > "$RESULT_FILE"
+		if [ -f "$POST_PENDING_FILE" ]; then
+			rm -f "$POST_PENDING_FILE"
+			if [ -s "$POST_SCRIPT_FILE" ]; then
+				{
+					printf '=== AP3000M OTA 更新后脚本执行 (%s) ===\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+					if sh -n "$POST_SCRIPT_FILE" 2>&1; then
+						if command -v timeout >/dev/null 2>&1; then
+							timeout 120 /bin/sh "$POST_SCRIPT_FILE"
+						else
+							/bin/sh "$POST_SCRIPT_FILE"
+						fi
+						printf '\n=== 退出码: %s (%s) ===\n' "$?" "$(date '+%Y-%m-%d %H:%M:%S')"
+					else
+						printf '=== 语法检查失败，已跳过执行 ===\n'
+					fi
+				} >"$POST_LOG_FILE" 2>&1
+			fi
+		fi
 	else
 		printf 'failed want=%s got=%s %s\n' "$pending" "$cur" "$(date +%s)" > "$RESULT_FILE"
+		rm -f "$POST_PENDING_FILE"
 	fi
 	rm -f "$PENDING_FILE"
 	rm -f "$(work_dir)"/*.part 2>/dev/null
@@ -648,10 +1252,14 @@ main() {
 				"cmd_$cmd" "$@"
 			fi
 			;;
-		status)    cmd_status ;;
-		self-update) cmd_self_update "$@" ;;
-		ui-status) cmd_ui_status ;;
-		boot-hook) cmd_boot_hook ;;
+		status)        cmd_status ;;
+		self-update)   cmd_self_update "$@" ;;
+		ui-status)     cmd_ui_status ;;
+		scan-plugins)  cmd_scan_plugins ;;
+		script-check)  cmd_script_check "$@" ;;
+		script-dryrun) cmd_script_dryrun "$@" ;;
+		preflight)     cmd_preflight "$@" ;;
+		boot-hook)     cmd_boot_hook ;;
 		-h|--help|help) usage ;;
 		*) usage; exit 2 ;;
 	esac

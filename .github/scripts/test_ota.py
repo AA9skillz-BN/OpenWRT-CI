@@ -382,6 +382,46 @@ wait
         self.assertEqual(result.stdout.strip(), "started")
         self.assertIn("已有下载或升级任务在运行", result.stderr)
 
+    def test_post_script_syntax_dryrun_preflight_and_boot_hook_once(self):
+        result = self.shell('''
+POST_SCRIPT_FILE="$TASK_TMP/post.sh"
+POST_PENDING_FILE="$TASK_TMP/post.pending"
+POST_LOG_FILE="$TASK_TMP/post.log"
+RESULT_FILE="$TASK_TMP/result"
+post_script_enabled() { printf '1'; }
+mem_avail_kb() { printf '500000'; }
+estimate_backup_kb() { printf '10240'; }
+cmd_scan_plugins() { printf '[{"id":"network_wifi","installed":true,"selected":true}]'; }
+sysupgrade() { return 0; }
+
+# 1) Invalid syntax is rejected by script-check and blocks preflight
+printf '#!/bin/sh\\nif [ 1 = 1 ]; then\\n  echo broken\\n' > "$POST_SCRIPT_FILE"
+chk=$(cmd_script_check "$POST_SCRIPT_FILE")
+[ "$(printf '%s' "$chk" | jq -r '.syntax_ok')" = "false" ] || exit 90
+pf=$(cmd_preflight --mode custom)
+[ "$(printf '%s' "$pf" | jq -r '.can_proceed')" = "false" ] || exit 91
+[ "$(printf '%s' "$pf" | jq -r '.checks[] | select(.id=="post_script") | .status')" = "block" ] || exit 92
+
+# 2) Valid script passes check + dryrun intercepts mutating commands without executing them
+printf '#!/bin/sh\\necho post_ok\\nuci set foo.bar=1\\n/etc/init.d/dnsmasq restart\\nreboot\\n' > "$POST_SCRIPT_FILE"
+chk2=$(cmd_script_check "$POST_SCRIPT_FILE")
+[ "$(printf '%s' "$chk2" | jq -r '.syntax_ok')" = "true" ] || exit 93
+[ "$(printf '%s' "$chk2" | jq '.warnings | length')" -ge 1 ] || exit 94
+dry=$(cmd_script_dryrun "$POST_SCRIPT_FILE")
+[ "$(printf '%s' "$dry" | jq -r '.ok')" = "true" ] || exit 95
+[ "$(printf '%s' "$dry" | jq '.intercepted | length')" -ge 3 ] || exit 96
+
+# 3) boot-hook executes post script exactly once on matching version upgrade
+printf '#!/bin/sh\\necho ran_once >> "%s"\\n' "$TASK_TMP/ran.flag" > "$POST_SCRIPT_FILE"
+printf 'AP3000M-current\\n' > "$PENDING_FILE"
+printf 'AP3000M-current\\n' > "$POST_PENDING_FILE"
+cmd_boot_hook
+[ ! -e "$POST_PENDING_FILE" ] || exit 97
+[ "$(wc -l < "$TASK_TMP/ran.flag" | tr -d ' ')" = "1" ] || exit 98
+grep -q '退出码: 0' "$POST_LOG_FILE" || exit 99
+''', API_JSON="[]")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

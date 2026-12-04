@@ -20,13 +20,29 @@ class OtaRpcTests(unittest.TestCase):
         source = (REPO / f"Scripts/{device}/luci-app-{cli}-ota/root/usr/share/rpcd/ucode/{cli}-ota.uc").read_text(encoding="utf-8")
         source = re.sub(r"^import .*?;$", "", source, flags=re.M)
         harness = '''
-let code = 0, output = 'started', calls = [], is_enabled = '1';
+let code = 0, output = 'started', calls = [], is_enabled = '1', files = {}, store = {};
 function popen(command, mode) {
     push(calls, command);
     return { read: function() { return output; }, close: function() { return code; } };
 }
-function readfile() { return 'fixture-tag'; }
-function cursor() { return { get: function() { return is_enabled; } }; }
+function readfile(p) {
+    if (p == '/etc/ap3000m-build.tag') return 'fixture-tag';
+    return files[p] ?? null;
+}
+function writefile(p, v) { files[p] = '' + v; return length('' + v); }
+function unlink(p) { delete files[p]; return true; }
+function chmod(p, m) { return true; }
+function cursor() {
+    return {
+        get: function(c, s, k) {
+            if (k == 'enabled') return is_enabled;
+            return store[k] ?? null;
+        },
+        set: function(c, s, k, v) { store[k] = v; return true; },
+        delete: function(c, s, k) { delete store[k]; return true; },
+        commit: function() { return true; }
+    };
+}
 function load_backend() {
 ''' + source + '''
 }
@@ -35,6 +51,20 @@ let req = { args: { keep: true, tag: 'AP3000M-test' } };
 let r = api.upgrade.call(req);
 assert(r.started == true);
 assert(index(calls[0], 'upgrade --background --keep --yes --tag AP3000M-test') >= 0);
+let rm = api.upgrade.call({ args: { keep: true, tag: 'AP3000M-test', mode: 'custom' } });
+assert(rm.started == true);
+assert(index(calls[length(calls) - 1], 'upgrade --background --mode custom --yes --tag AP3000M-test') >= 0);
+assert(api.upgrade.call({ args: { keep: true, tag: 'AP3000M-test', mode: 'bad;cmd' } }).error != null);
+assert(api.save_keep.call({ args: { mode: 'custom', items: ['fm350', 'openbox'] } }).ok == true);
+assert(store.keep_mode == 'custom' && length(store.keep_item) == 2);
+assert(api.save_keep.call({ args: { mode: 'custom', items: ['../bad'] } }).error != null);
+output = '{"ok":true,"syntax_ok":true,"syntax_error":"","lines":2,"bytes":20,"has_crlf":false,"warnings":[]}';
+assert(api.script_check.call({ args: { content: '#!/bin/sh\\necho hi\\n' } }).syntax_ok == true);
+assert(api.script_save.call({ args: { enabled: true, content: '#!/bin/sh\\necho hi\\n' } }).ok == true);
+assert(api.script_get.call().enabled == true);
+output = '{"ok":true,"can_proceed":true,"blocked_count":0,"warn_count":0,"checks":[]}';
+assert(api.preflight.call({ args: { tag: 'AP3000M-test', mode: 'custom' } }).can_proceed == true);
+assert(api.preflight.call({ args: { tag: 'bad;tag', mode: 'custom' } }).error != null);
 code = 1; output = 'image check failed';
 r = api.upgrade_tag.call(req);
 assert(r.started != true && r.error == output);
@@ -46,6 +76,8 @@ is_enabled = '0';
 assert(api.upgrade.call(req).error != null);
 assert(api.download.call(req).error != null);
 assert(api.check.call().error != null);
+assert(api.save_keep.call({ args: { mode: 'custom', items: ['fm350'] } }).error != null);
+assert(api.script_save.call({ args: { enabled: true, content: 'echo 1' } }).error != null);
 assert(length(calls) == count);
 is_enabled = '1';
 req.args.tag = 'AP3000M-test; echo injected';
