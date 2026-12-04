@@ -302,10 +302,8 @@ jobs:
         key: ci-rustup-ubuntu2404-aarch64-musl-${{ steps.rust-ver.outputs.version }}
     - name: Prepare Rust Toolchain
       if: ${{ !inputs.WRT_TEST }}
-      run: |
-        cd ./wrt/
-
-        $GITHUB_WORKSPACE/.github/scripts/prepare-rust.sh
+      working-directory: ./wrt
+      run: bash "$GITHUB_WORKSPACE/.github/scripts/prepare-rust.sh"
     - name: Compute Device Cache Keys
       if: ${{ !inputs.WRT_TEST }}
       id: device-cache
@@ -454,10 +452,8 @@ jobs:
     - name: Collect Build Reports
       if: ${{ !inputs.WRT_TEST && always() }}
       continue-on-error: true
-      run: |
-        cd ./wrt/
-
-        $GITHUB_WORKSPACE/.github/scripts/collect-build-reports.sh
+      working-directory: ./wrt
+      run: bash "$GITHUB_WORKSPACE/.github/scripts/collect-build-reports.sh"
     - name: Upload Build Reports
       if: ${{ !inputs.WRT_TEST && always() }}
       continue-on-error: true

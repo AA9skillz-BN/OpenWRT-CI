@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 import unittest
@@ -60,6 +61,24 @@ class PipelineTests(unittest.TestCase):
     def test_every_device_uses_isolated_core(self):
         data = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
         self.assertTrue(all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()))
+
+    def test_workflow_shell_scripts_are_executable_or_invoked_via_bash(self):
+        pattern = re.compile(r"\.github/scripts/[\w.-]+\.sh\b")
+        for wf in sorted((REPO / ".github/workflows").glob("*.yml")):
+            data = yaml.safe_load(wf.read_text(encoding="utf-8"))
+            for job in (data.get("jobs") or {}).values():
+                for step in job.get("steps") or []:
+                    run = step.get("run") or ""
+                    for line in run.splitlines():
+                        stripped = line.strip()
+                        if not stripped.startswith("#") and pattern.search(stripped):
+                            self.assertTrue(
+                                stripped.startswith(("bash ", "sh ")),
+                                f"{wf.name}: invoke {stripped!r} via bash/sh",
+                            )
+        for sh_file in sorted((REPO / ".github/scripts").glob("*.sh")):
+            if os.name != "nt":
+                self.assertTrue(sh_file.stat().st_mode & 0o111, f"{sh_file.name} must have +x bit")
 
     def test_version_lock_does_not_follow_a_different_source_silently(self):
         with self.assertRaisesRegex(ValueError, "source differs"):
