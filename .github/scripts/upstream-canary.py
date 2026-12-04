@@ -105,6 +105,24 @@ def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=N
     return locked_sha, head_sha
 
 
+def check_packages_feed_anchors(sources_lock):
+    feed = sources_lock["AP3000M"]["feeds"]["packages"]
+    slug = feed["url"].removeprefix("https://github.com/").removesuffix(".git")
+    locked_sha = feed["commit"]
+    head_sha = resolve_branch_head(slug, "master")
+    raw_base = f"https://raw.githubusercontent.com/{slug}/{head_sha}/"
+    py_mk = fetch_bytes(raw_base + "lang/python/python3/Makefile").decode("utf-8")
+    if "--enable-optimizations" not in py_mk and "--disable-optimizations" not in py_mk:
+        raise ValueError("feeds/packages python3/Makefile missing host PGO flag anchor")
+    rust_mk = fetch_bytes(raw_base + "lang/rust/Makefile").decode("utf-8")
+    import re
+    if not re.search(r"(?m)^PKG_VERSION:=[0-9]+\.[0-9]+\.[0-9]+$", rust_mk):
+        raise ValueError("feeds/packages rust/Makefile missing numeric PKG_VERSION anchor")
+    if "$(eval $(call HostBuild))" not in rust_mk:
+        raise ValueError("feeds/packages rust/Makefile missing $(eval $(call HostBuild)) anchor")
+    return slug, locked_sha, head_sha
+
+
 def run_canary(repo=REPO):
     sources_lock = json.loads((repo / "Profiles/sources.lock.json").read_text(encoding="utf-8"))
     packages_lock = json.loads((repo / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
@@ -123,6 +141,16 @@ def run_canary(repo=REPO):
             results.append({"category": "source", "target": f"{label} ({slug}@{branch})",
                             "locked": sources_lock[lock_key]["commit"][:12], "latest": head_short,
                             "ok": False, "detail": str(exc)})
+
+    try:
+        feed_slug, feed_locked, feed_head = check_packages_feed_anchors(sources_lock)
+        results.append({"category": "feed", "target": f"packages feed ({feed_slug}@master)",
+                        "locked": feed_locked[:12], "latest": feed_head[:12],
+                        "ok": True, "detail": "python3/Makefile 与 rust/Makefile 宿主工具锚点正常"})
+    except Exception as exc:
+        results.append({"category": "feed", "target": "packages feed (python3/rust)",
+                        "locked": sources_lock["AP3000M"]["feeds"]["packages"]["commit"][:12],
+                        "latest": "HEAD", "ok": False, "detail": str(exc)})
 
     for key, profiles in ADAPTED_PLUGINS:
         item = packages_lock[key]

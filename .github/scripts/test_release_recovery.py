@@ -22,18 +22,18 @@ TAG = "AP3000M-immortalwrt-master-26.11.26-12.30.45-123-1"
 
 
 class ReleaseRecoveryTests(unittest.TestCase):
-    def test_logic_tag_and_attachments_gate_both_publication_paths(self):
-        for name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml"):
+    def test_logic_tag_and_attachments_gate_all_publication_paths(self):
+        for name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "AP3000M-Fast-Repack.yml"):
             workflow = yaml.safe_load((REPO / ".github/workflows" / name).read_text(encoding="utf-8"))
             job = workflow["jobs"]["publish"]
             phases = [step.get("run", "").split("release-evidence.py ", 1)[1].strip()
                       for step in job["steps"] if "release-evidence.py " in step.get("run", "")]
             tag = "tag" if name == "DEVICE-CORE.yml" else "tag --create-tag"
-            self.assertLess(phases.index("logic"), phases.index(tag))
-            self.assertLess(phases.index(tag), phases.index("draft"))
-            self.assertLess(phases.index("draft"), phases.index("uploaded"))
-            self.assertLess(phases.index("uploaded"), phases.index("publish"))
-            self.assertEqual(job["permissions"], {"contents": "write", "actions": "read"})
+            self.assertLess(phases.index("logic"), phases.index(tag), name)
+            self.assertLess(phases.index(tag), phases.index("draft"), name)
+            self.assertLess(phases.index("draft"), phases.index("uploaded"), name)
+            self.assertLess(phases.index("uploaded"), phases.index("publish"), name)
+            self.assertEqual(job["permissions"], {"contents": "write", "actions": "read"}, name)
 
     def test_requires_completed_owned_device_run_and_selected_attempt(self):
         good = {"id": 123, "status": "completed", "head_branch": "main", "event": "workflow_dispatch",

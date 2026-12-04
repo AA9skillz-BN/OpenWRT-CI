@@ -11,20 +11,17 @@ import re
 import struct
 import urllib.request
 
+import ap3000m_assets
 from build_snapshot import replay
 
 REPOSITORY = "MetaCubeX/mihomo"
 MAX_ARCHIVE = 40 * 1024 * 1024
 MAX_BINARY = 100 * 1024 * 1024
-PRESERVE_CORE = "\n# Preserve the verified, already stripped official Mihomo ELF bytes.\nRSTRIP:=:\n"
+PRESERVE_CORE = ap3000m_assets.OPENCLASH_PRESERVE_CORE
 
 
 def preserve_package_core(recipe):
-    anchor = "\ninclude $(INCLUDE_DIR)/package.mk\n"
-    original = recipe.replace(PRESERVE_CORE, "")
-    if original.count(anchor) != 1 or re.search(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=", original):
-        raise ValueError("OpenClash package strip rules changed; review before installing its core")
-    return original.replace(anchor, anchor + PRESERVE_CORE)
+    return ap3000m_assets.preserve_openclash_package_core(recipe)
 
 
 def fetch(url, limit):
@@ -101,10 +98,7 @@ def unpack(archive, snapshot):
 
 
 def append_compatibility_note(reports_dir, note):
-    compat = reports_dir / "compatibility.txt"
-    existing = compat.read_text(encoding="utf-8") if compat.exists() else ""
-    if note not in existing:
-        compat.write_text(existing + note.rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+    ap3000m_assets.append_compatibility_note(reports_dir, note)
 
 
 def install(repo, tree, mode, device="AP3000M", reports=None):

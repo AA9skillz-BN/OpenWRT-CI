@@ -87,7 +87,7 @@ ap_toolbox|AP3000M 快捷工具箱状态|plugin|ap 工具箱保存的 ULA 前缀
 
 is_known_config_name() {
 	case "$1" in
-		network|wireless|dhcp|firewall|system|dropbear|uhttpd|fm350|openclash|turboacc|airpi-fan|aurora|luci|ttyd|natmap|ap3000m_ota|ucitrack|rpcd|fstab|ubootenv|attendedsysupgrade|openssl|ubihealthd|luci_plugins|bridger)
+		network|wireless|dhcp|firewall|system|dropbear|uhttpd|fm350|openclash|turboacc|airpi-fan|aurora|luci|ttyd|natmap|ap3000m_ota|ucitrack|rpcd|fstab|ubootenv|openssl|luci_plugins|bridger)
 			return 0 ;;
 		*) return 1 ;;
 	esac
@@ -342,7 +342,7 @@ mem_avail_kb() {
 }
 
 estimate_backup_kb() {
-	local mode="$1" total=0 configured=0 selected_list="" id paths
+	local mode="$1" plugins_json="${2:-}" total=0
 	if [ "$mode" = "wipe" ]; then
 		printf '0'
 		return 0
@@ -352,16 +352,9 @@ estimate_backup_kb() {
 		printf '%s' "$total"
 		return 0
 	fi
-	if keep_items_configured; then
-		configured=1
-		selected_list=$(keep_items_list)
-	fi
-	local all_ids
-	all_ids=$(cmd_scan_plugins | jq -r '.[] | select(.selected == true and .installed == true) | .id' 2>/dev/null)
-	for id in $all_ids; do
-		paths=$(module_paths_for_id "$id")
-		total=$((total + $(paths_size_kb $paths)))
-	done
+	[ -n "$plugins_json" ] || plugins_json=$(cmd_scan_plugins)
+	total=$(printf '%s' "$plugins_json" | jq -r '[.[] | select(.selected == true and .installed == true) | (.size_kb // 0)] | add // 0' 2>/dev/null)
+	case "$total" in ''|*[!0-9]*) total=0 ;; esac
 	printf '%s' "$total"
 }
 
@@ -437,8 +430,11 @@ cmd_preflight() {
 	fi
 
 	# 5) Backup size vs RAM (stage2 tmpfs safety) + selection warnings
-	local est_kb mem_kb
-	est_kb=$(estimate_backup_kb "$mode")
+	local est_kb mem_kb plugins_json=""
+	if [ "$mode" = "custom" ]; then
+		plugins_json=$(cmd_scan_plugins)
+	fi
+	est_kb=$(estimate_backup_kb "$mode" "$plugins_json")
 	mem_kb=$(mem_avail_kb)
 	case "$est_kb" in ''|*[!0-9]*) est_kb=0 ;; esac
 	case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
@@ -451,8 +447,7 @@ cmd_preflight() {
 	fi
 
 	if [ "$mode" = "custom" ]; then
-		local plugins_json sel_cnt has_net
-		plugins_json=$(cmd_scan_plugins)
+		local sel_cnt has_net
 		sel_cnt=$(printf '%s' "$plugins_json" | jq '[.[] | select(.selected == true and .installed == true)] | length')
 		has_net=$(printf '%s' "$plugins_json" | jq -r 'any(.[]; .id == "network_wifi" and .selected == true)')
 		if [ "$sel_cnt" -eq 0 ]; then
@@ -1128,16 +1123,23 @@ usage() {
   list                           列出最近可用版本
   download [--tag <TAG>]         仅下载并校验到 /root/ota
   download --background          后台下载（LuCI 页面用）
-  upgrade [--background] [--keep|--wipe] [--yes] [--tag <TAG>] [--image <FILE>]
-                                 下载（若需要）并刷写；默认保留配置
+  upgrade [--background] [--keep|--wipe|--mode custom|full|wipe] [--yes] [--tag <TAG>] [--image <FILE>]
+                                 下载（若需要）并刷写；默认按自定义保存配置保留
+  preflight [--tag <TAG>] [--mode custom|full|wipe]
+                                 执行刷前检查（工具链/锁/镜像/空间/内存/配置策略/更新后脚本）
+  scan-plugins                   扫描已安装插件、配置文件路径与占用体积（JSON）
+  script-check [FILE]            对更新后自动执行脚本做 sh -n 语法与高危命令检查
+  script-dryrun [FILE]           在隔离沙箱中模拟运行更新后脚本（拦截变更命令）
   status                         当前版本 / 待验证升级 / 上次结果 / 本地镜像
   self-update [--tag <TAG>]      从兼容的正式版附件更新工具；默认最新，保留旧脚本备份
   ui-status                      输出 JSON 状态（LuCI 页面用）
-  boot-hook                      开机回写升级结果（init.d 自动调用）
+  boot-hook                      开机回写升级结果并按需执行更新后脚本（init.d 自动调用）
 
 示例:
   ap3000m-ota check
-  ap3000m-ota upgrade                 # 保留配置升级到最新
+  ap3000m-ota preflight --mode custom
+  ap3000m-ota upgrade                 # 按自定义保存配置升级到最新
+  ap3000m-ota upgrade --mode full     # 保存整份系统配置升级
   ap3000m-ota upgrade --wipe --yes    # 不保留配置
   ap3000m-ota upgrade --tag AP3000M-immortalwrt-master-26.10.25-09.51.12   # 指定版本（回退）
 EOF

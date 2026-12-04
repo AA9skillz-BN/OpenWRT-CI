@@ -244,26 +244,18 @@ jq() { "$TASK_JQ" "$@"; }
         self.assertIn("AT+C5GREG?", self.state()["commands"])
 
     def test_real_build_hook_installs_exact_helpers_and_ordered_executable_link(self):
-        source = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")
-        # Run the complete new installation block from the actual hook.
-        start = source.index('_ap3000m_prepare=')
-        end = source.index('\n# 8)', start)
-        script = self.root / "install.sh"
-        prefix = ('TASK_TMP=$(cygpath -u "$TASK_TMP")\n'
-                  'GITHUB_WORKSPACE=$(cygpath -u "$GITHUB_WORKSPACE")\n') if os.name == "nt" else ""
-        script.write_text('set -eu\n' + prefix + '_ap3000m_bf="$TASK_TMP/rootfs"\n'
-                          'mkdir -p "$_ap3000m_bf/usr/sbin" "$_ap3000m_bf/etc/init.d" "$_ap3000m_bf/etc/rc.d"\n'
-                          + source[start:end], encoding="utf-8", newline="\n")
-        result = subprocess.run([BASH, script.as_posix()], capture_output=True, text=True,
-                                env=dict(os.environ, TASK_TMP=self.root.as_posix(), GITHUB_WORKSPACE=REPO.as_posix()))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        rootfs = self.root / "rootfs"
+        import ap3000m_assets
+        tree = self.root / "tree"
+        ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-test-1-1")
+        rootfs = tree / "package/base-files/files"
         for deployed, original in (("usr/sbin/ap3000m-fm350-prepare", SOURCE),
                                   ("etc/init.d/ap3000m-fm350-prepare", SOURCE.with_suffix(".init"))):
             self.assertEqual((rootfs / deployed).read_bytes(), original.read_bytes())
-            if os.name != "nt": self.assertEqual((rootfs / deployed).stat().st_mode & 0o777, 0o755)
+            if os.name != "nt":
+                self.assertEqual((rootfs / deployed).stat().st_mode & 0o777, 0o755)
         link = rootfs / "etc/rc.d/S94ap3000m-fm350-prepare"
-        if os.name != "nt": self.assertEqual(os.readlink(link), "../init.d/ap3000m-fm350-prepare")
+        if os.name != "nt":
+            self.assertEqual(os.readlink(link), "../init.d/ap3000m-fm350-prepare")
         self.assertEqual(link.read_bytes(), SOURCE.with_suffix(".init").read_bytes())
         self.assertIn("START=94", link.read_text())
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text())

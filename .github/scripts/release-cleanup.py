@@ -8,7 +8,7 @@ import re
 import subprocess
 
 MODELS = {"ap3000m"}
-WORKFLOWS = {"ap3000m": "AP3000M.yml"}
+WORKFLOWS = {"ap3000m": ("AP3000M.yml", "AP3000M-Fast-Repack.yml")}
 RECOVERY_WORKFLOW = "RELEASE-EXISTING.yml"
 TAG_RUN_SUFFIX = re.compile(r"-[1-9][0-9]*-[1-9][0-9]*$")
 OWNER = re.compile(r"<!-- firmware-ci: repo=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) "
@@ -45,9 +45,9 @@ def stale_draft(release, repo, run, now=None):
     if not owner:
         return False
     workflow = (run.get("path") or "").split("@", 1)[0]
-    device_workflow = ".github/workflows/" + WORKFLOWS[model_of(release)]
+    device_workflows = {".github/workflows/" + name for name in WORKFLOWS[model_of(release)]}
     recovery_workflow = ".github/workflows/" + RECOVERY_WORKFLOW
-    if workflow == device_workflow:
+    if workflow in device_workflows:
         if not release["tag_name"].endswith(f"-{owner['run']}-{owner['attempt']}"):
             return False
     elif workflow != recovery_workflow:
@@ -133,7 +133,7 @@ def main():
         tag = release["tag_name"]
         print(f'{model}/{channel}: {"DELETE" if delete else "KEEP"} {tag}', flush=True)
         if delete and args.apply:
-            subprocess.run(["gh", "release", "delete", tag, "--repo", repo, "--yes"], check=True)
+            subprocess.run(["gh", "release", "delete", tag, "--repo", repo, "--yes", "--cleanup-tag"], check=True)
 
 
 if __name__ == "__main__":

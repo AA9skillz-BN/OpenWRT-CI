@@ -52,8 +52,7 @@ class Fm350PackagingTests(unittest.TestCase):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["fm350"]
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review FM350 packaging for a changed source")
-        cls.archive = download("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" +
-                               "bd04eac3aad52603be3d2e59e751b73aaa9072e4")
+        cls.archive = download("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"])
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             recipe = next(m for m in archive.getmembers() if m.name.count("/") == 1 and m.name.endswith("/Makefile"))
             cls.recipe = archive.extractfile(recipe).read()

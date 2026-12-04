@@ -1,18 +1,48 @@
 #!/usr/bin/env python3
-"""Refresh Profiles/sources.lock.json and Profiles/packages.lock.json from a green build's reports."""
+"""Refresh Profiles/*.lock.json from a verified green AP3000M build's evidence."""
 import argparse
+import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import sys
+import tempfile
+
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+from actions_evidence import (
+    DEVICE_WORKFLOWS,
+    artifact_for_run,
+    device_run,
+    download_zip,
+    require,
+    require_steps,
+    unzip_firmware,
+)
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _excluded_feeds():
+    spec = importlib.util.spec_from_file_location("device_sources", Path(__file__).with_name("device-sources.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return set(mod.EXCLUDED)
 
 
 def _require_sha(value, label):
     if not isinstance(value, str) or not HEX40.match(value):
         raise ValueError(f"Invalid 40-char commit SHA for {label}: {value!r}")
     return value
+
+
+def _write_json(path, payload):
+    with Path(path).open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(payload, indent=2) + "\n")
 
 
 def refresh_openclash_core_lock(current, report):
@@ -23,11 +53,11 @@ def refresh_openclash_core_lock(current, report):
     repo = report.get("repository")
     if repo != current.get("repository"):
         raise ValueError(f"OpenClash core repository mismatch: {repo} != {current.get('repository')}")
-    sha256 = report.get("archive_sha256") or report.get("sha256")
+    sha256 = report.get("sha256")
     if not isinstance(sha256, str) or not HEX64.match(sha256):
         raise ValueError(f"Invalid 64-char SHA-256 for openclash-core: {sha256!r}")
-    size = report.get("archive_size") or report.get("size")
-    if not isinstance(size, int) or size <= 0:
+    size = report.get("size")
+    if type(size) is not int or size <= 0:
         raise ValueError(f"Invalid positive size for openclash-core: {size!r}")
     tag = report.get("tag")
     asset = report.get("asset")
@@ -42,30 +72,46 @@ def refresh_openclash_core_lock(current, report):
     return updated, changes
 
 
-def refresh_sources_lock(current, report):
+def refresh_sources_lock(current, report, excluded_feeds=None):
     updated = json.loads(json.dumps(current))
     changes = []
+    excluded = _excluded_feeds() if excluded_feeds is None else set(excluded_feeds)
     for profile, snap in report.items():
         if profile not in updated:
             continue
         dst = updated[profile]
         if snap.get("url") != dst.get("url"):
             raise ValueError(f"Source URL mismatch for {profile}: {snap.get('url')} != {dst.get('url')}")
+        if snap.get("branch") and dst.get("branch") and snap["branch"] != dst["branch"]:
+            raise ValueError(f"Source branch mismatch for {profile}: {snap.get('branch')} != {dst.get('branch')}")
         new_commit = _require_sha(snap.get("commit"), f"source.{profile}")
         if dst.get("commit") != new_commit:
             changes.append(f"source:{profile} {dst.get('commit', '')[:8]} -> {new_commit[:8]}")
             dst["commit"] = new_commit
-        if "branch" in snap and snap["branch"]:
-            dst["branch"] = snap["branch"]
-        snap_feeds = snap.get("feeds") or {}
-        dst_feeds = dst.get("feeds") or {}
-        for feed_name, feed_dst in dst_feeds.items():
-            feed_src = snap_feeds.get(feed_name)
+
+        snap_feeds = snap.get("feeds")
+        if not isinstance(snap_feeds, dict) or not snap_feeds:
+            continue
+        dst_feeds = dst.setdefault("feeds", {})
+        effective_snap = {name: item for name, item in snap_feeds.items() if name not in excluded}
+        for feed_name in list(dst_feeds):
+            if feed_name not in effective_snap:
+                del dst_feeds[feed_name]
+                changes.append(f"feed:{profile}.{feed_name} removed")
+        for feed_name, feed_src in sorted(effective_snap.items()):
             if not isinstance(feed_src, dict):
-                continue
-            if feed_src.get("url") and feed_src["url"] != feed_dst.get("url"):
-                raise ValueError(f"Feed URL mismatch for {profile}.{feed_name}")
+                raise ValueError(f"Invalid feed entry for {profile}.{feed_name}")
             new_feed_sha = _require_sha(feed_src.get("commit"), f"feed.{profile}.{feed_name}")
+            feed_url = feed_src.get("url")
+            if feed_name not in dst_feeds:
+                if not isinstance(feed_url, str) or not feed_url:
+                    raise ValueError(f"Missing feed URL for new feed {profile}.{feed_name}")
+                dst_feeds[feed_name] = {"url": feed_url, "commit": new_feed_sha}
+                changes.append(f"feed:{profile}.{feed_name} added @ {new_feed_sha[:8]}")
+                continue
+            feed_dst = dst_feeds[feed_name]
+            if feed_url and feed_url.removesuffix(".git") != (feed_dst.get("url") or "").removesuffix(".git"):
+                raise ValueError(f"Feed URL mismatch for {profile}.{feed_name}")
             if feed_dst.get("commit") != new_feed_sha:
                 changes.append(f"feed:{profile}.{feed_name} {feed_dst.get('commit', '')[:8]} -> {new_feed_sha[:8]}")
                 feed_dst["commit"] = new_feed_sha
@@ -88,6 +134,31 @@ def refresh_packages_lock(current, report):
     return updated, changes
 
 
+def download_verified_run_reports(github_repo, run_id, dest_dir, *, branch="main"):
+    """Fetch source-lock/packages.lock/openclash-core from the winning attempt's verified firmware artifact."""
+    run = device_run(github_repo, run_id, branch)
+    require(run["path"] == DEVICE_WORKFLOWS["AP3000M"], "RUN_ID must belong to AP3000M.yml")
+    require(run.get("conclusion") == "success", f"Run {run_id} did not succeed ({run.get('conclusion')})")
+    attempt = int(run["run_attempt"])
+    artifact, selected = artifact_for_run(github_repo, run, "AP3000M", "firmware", only_attempt=attempt)
+    require(selected == attempt, "Selected firmware artifact does not match the winning attempt")
+    require_steps(
+        github_repo,
+        run_id,
+        attempt,
+        {"Compile Firmware", "Verify and Package Device Firmware", "Upload Validated Firmware"},
+    )
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    archive = dest_dir / "firmware.zip"
+    download_zip(github_repo, artifact, archive)
+    extracted = dest_dir / "extracted"
+    unzip_firmware(archive, extracted)
+    reports_dir = extracted / "wrt/upload"
+    require((reports_dir / "source-lock.json").is_file(), f"source-lock.json missing in run {run_id} attempt {attempt}")
+    return reports_dir, attempt
+
+
 def refresh(repo, reports):
     all_changes = []
     sources_report = reports / "source-lock.json"
@@ -98,7 +169,7 @@ def refresh(repo, reports):
         current = json.loads(sources_path.read_text(encoding="utf-8"))
         updated, changes = refresh_sources_lock(current, json.loads(sources_report.read_text(encoding="utf-8")))
         if changes:
-            sources_path.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8", newline="\n")
+            _write_json(sources_path, updated)
             all_changes.extend(changes)
 
     if packages_report.is_file():
@@ -106,8 +177,7 @@ def refresh(repo, reports):
         current = json.loads(packages_path.read_text(encoding="utf-8"))
         updated, changes = refresh_packages_lock(current, json.loads(packages_report.read_text(encoding="utf-8")))
         if changes:
-            with packages_path.open("w", encoding="utf-8", newline="\n") as fh:
-                fh.write(json.dumps(updated, indent=2) + "\n")
+            _write_json(packages_path, updated)
             all_changes.extend(changes)
 
     openclash_report = reports / "openclash-core.json"
@@ -116,8 +186,7 @@ def refresh(repo, reports):
         current = json.loads(openclash_path.read_text(encoding="utf-8"))
         updated, changes = refresh_openclash_core_lock(current, json.loads(openclash_report.read_text(encoding="utf-8")))
         if changes:
-            with openclash_path.open("w", encoding="utf-8", newline="\n") as fh:
-                fh.write(json.dumps(updated, indent=2) + "\n")
+            _write_json(openclash_path, updated)
             all_changes.extend(changes)
 
     return all_changes
@@ -126,9 +195,23 @@ def refresh(repo, reports):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--reports", type=Path, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--reports", type=Path)
+    group.add_argument("--from-run", dest="from_run")
+    parser.add_argument("--github-repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    parser.add_argument("--branch", default="main")
     args = parser.parse_args()
-    changes = refresh(args.repo, args.reports)
+
+    if args.from_run:
+        with tempfile.TemporaryDirectory(prefix="refresh-locks-") as tmp:
+            reports_dir, attempt = download_verified_run_reports(
+                args.github_repo, args.from_run, Path(tmp), branch=args.branch
+            )
+            print(f"Verified AP3000M run {args.from_run} attempt {attempt} on {args.branch}.")
+            changes = refresh(args.repo, reports_dir)
+    else:
+        changes = refresh(args.repo, args.reports)
+
     if changes:
         print("Updated lock entries:")
         for line in changes:

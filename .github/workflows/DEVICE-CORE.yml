@@ -292,7 +292,6 @@ jobs:
         cd ./wrt/
         python3 "$GITHUB_WORKSPACE/.github/scripts/device-build.py" packages
         bash "$GITHUB_WORKSPACE/Scripts/Handles.sh"
-        bash "$GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh"
     - name: Apply Device Source and Files
       working-directory: ./wrt
       env:
@@ -498,6 +497,7 @@ jobs:
         path: |
           ./wrt/bin/targets/*/*/*imagebuilder*.tar.*
           ./wrt/bin/targets/*/*/*.manifest
+          ./build-reports/source-lock.json
         if-no-files-found: ignore
         retention-days: 14
     permissions:

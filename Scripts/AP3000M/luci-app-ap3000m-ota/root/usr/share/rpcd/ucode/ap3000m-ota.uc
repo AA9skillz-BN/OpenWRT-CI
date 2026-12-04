@@ -84,6 +84,16 @@ function run_with_temp_script(subcmd, raw) {
 	return parsed;
 }
 
+function resolve_upgrade_flag(req) {
+	let mode = req.args.mode ?? '';
+	if (mode != '') {
+		if (!valid_mode(mode))
+			return { error: '非法保留模式' };
+		return { flag: '--mode ' + mode };
+	}
+	return { flag: (req.args.keep == true) ? '--keep' : '--wipe' };
+}
+
 return {
 	'luci.ap3000m_ota': {
 		status: {
@@ -149,20 +159,13 @@ return {
 		upgrade: {
 			args: { keep: true, tag: '', mode: '' },
 			call: function(req) {
-				let mode = req.args.mode ?? '';
-				let flag;
-				if (mode != '') {
-					if (!valid_mode(mode))
-						return { error: '非法保留模式' };
-					flag = '--mode ' + mode;
-				}
-				else {
-					flag = (req.args.keep == true) ? '--keep' : '--wipe';
-				}
+				let resolved = resolve_upgrade_flag(req);
+				if (resolved.error)
+					return { error: resolved.error };
 				let tag = req.args.tag ?? '';
 				if (tag != '' && !valid_tag(tag))
 					return { error: '非法版本号' };
-				return start('upgrade --background ' + flag + ' --yes' + (tag ? ' --tag ' + tag : ''));
+				return start('upgrade --background ' + resolved.flag + ' --yes' + (tag ? ' --tag ' + tag : ''));
 			}
 		},
 
@@ -171,21 +174,12 @@ return {
 			args: { tag: '', keep: true, mode: '' },
 			call: function(req) {
 				let tag = req.args.tag ?? '';
-
 				if (!valid_tag(tag))
 					return { error: '非法版本号' };
-
-				let mode = req.args.mode ?? '';
-				let flag;
-				if (mode != '') {
-					if (!valid_mode(mode))
-						return { error: '非法保留模式' };
-					flag = '--mode ' + mode;
-				}
-				else {
-					flag = (req.args.keep == true) ? '--keep' : '--wipe';
-				}
-				return start('upgrade --background --tag ' + tag + ' ' + flag + ' --yes');
+				let resolved = resolve_upgrade_flag(req);
+				if (resolved.error)
+					return { error: resolved.error };
+				return start('upgrade --background --tag ' + tag + ' ' + resolved.flag + ' --yes');
 			}
 		},
 

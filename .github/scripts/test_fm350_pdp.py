@@ -25,8 +25,7 @@ class Fm350PdpTests(unittest.TestCase):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_text())["fm350"]
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review the FM350 patch for a changed package source")
-        url = ("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" +
-               "bd04eac3aad52603be3d2e59e751b73aaa9072e4")
+        url = "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"]
         with urllib.request.urlopen(url, timeout=60) as response:
             cls.archive = response.read()
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:

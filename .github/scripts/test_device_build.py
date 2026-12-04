@@ -198,7 +198,8 @@ class DeviceContractTests(unittest.TestCase):
         self.assertIn("sha256sums", assets)
         upload = self.tree / "upload"
         ota = json.loads((upload / "ap3000m-ota-update.json").read_text())
-        self.assertEqual(ota["runtime_abi"], "1")
+        expected_abi = (REPO / "Scripts/AP3000M/ota/runtime-abi").read_text(encoding="utf-8").strip()
+        self.assertEqual(ota["runtime_abi"], expected_abi)
         self.assertEqual(ota["tag"], env["WRT_RELEASE_TAG"])
         import hashlib
         self.assertEqual(ota["sha256"], hashlib.sha256((upload / "ap3000m-ota").read_bytes()).hexdigest())
@@ -208,6 +209,8 @@ class DeviceContractTests(unittest.TestCase):
         self.assertIn("  ap3000m-ota-update.json\n", sums)
         self.assertIn(self.manifest.name, assets)
         self.assertIn("feeds.buildinfo", assets)
+        # Heavy build diagnostics remain in build-reports Artifact, not GitHub Release attachments.
+        self.assertNotIn("build-inputs.json", assets)
         self.assertEqual((upload / "plugin-resolution.json").read_bytes(),
                          (self.reports / "plugin-resolution.json").read_bytes())
         self.assertEqual((upload / "openclash-core.json").read_bytes(),

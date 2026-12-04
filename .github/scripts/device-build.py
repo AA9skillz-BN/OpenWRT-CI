@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 from actions_evidence import sha
+import ap3000m_assets
 from build_snapshot import replay
 from device_image import verify_payload
 import toolchain_cache
@@ -38,8 +39,7 @@ def read_config(path):
 
 
 def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    ap3000m_assets.write_text(path, text)
 
 
 def profile(repo, name):
@@ -152,35 +152,31 @@ def run_hook_check(cmd):
         raise RuntimeError("\n".join(detail) or f"hook exited with {result.returncode}")
 
 
-def default_plugin_validator(repo, profile_name, key, probe_tree, mode):
-    if key == "openclash" and profile_name == "AP3000M":
+def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
+    if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
             raise PluginIncompatible("OpenClash Makefile or default config missing")
-        recipe = (pkg / "Makefile").read_text(encoding="utf-8")
-        anchor = "\ninclude $(INCLUDE_DIR)/package.mk\n"
-        if recipe.count(anchor) != 1 or re.search(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=", recipe):
-            raise PluginIncompatible("OpenClash package strip rules changed")
+        try:
+            ap3000m_assets.preserve_openclash_package_core((pkg / "Makefile").read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise PluginIncompatible(str(exc)) from exc
         return
-    if profile_name == "AP3000M":
-        if key == "turboacc":
-            run_hook_check([sys.executable, str(repo / ".github/scripts/ap3000m-turboacc.py"),
-                            str(probe_tree / "package/luci-app-turboacc")])
-        elif key == "fancontrol":
-            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fancontrol/fix-confirm.py"),
-                            str(probe_tree / "package/luci-app-airpi3000m-fancontrol")])
-        elif key == "fm350":
-            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
-                            str(probe_tree / "package/luci-app-fm350")])
-            run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),
-                            str(probe_tree / "package/luci-app-fm350")])
+    if key == "turboacc":
+        run_hook_check([sys.executable, str(repo / ".github/scripts/ap3000m-turboacc.py"),
+                        str(probe_tree / "package/luci-app-turboacc")])
+    elif key == "fancontrol":
+        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fancontrol/fix-confirm.py"),
+                        str(probe_tree / "package/luci-app-airpi3000m-fancontrol")])
+    elif key == "fm350":
+        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
+                        str(probe_tree / "package/luci-app-fm350")])
+        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),
+                        str(probe_tree / "package/luci-app-fm350")])
 
 
 def append_compatibility_note(reports, note):
-    compat = reports / "compatibility.txt"
-    existing = compat.read_text(encoding="utf-8") if compat.exists() else ""
-    if note not in existing:
-        write(compat, existing + note.rstrip("\n") + "\n")
+    ap3000m_assets.append_compatibility_note(reports, note)
 
 
 def copy_plugin_targets(item, src_tree, dst_tree):
@@ -358,18 +354,21 @@ def verify_image(tree, data, reports, repo=None):
 
 
 def package_ota_update(repo, upload, tag, name="AP3000M"):
-    model = {"AP3000M": "ap3000m"}[name]
-    source = repo / "Scripts" / name / "ota"
-    abi = (source / "runtime-abi").read_text().strip()
-    if not re.fullmatch(r"[0-9]+", abi):
-        raise ValueError("invalid OTA runtime ABI")
-    script = (source / f"{model}-ota").read_bytes()
-    (upload / f"{model}-ota").write_bytes(script)
-    metadata = {"schema": 1, "model": model, "runtime_abi": abi,
-                "tag": tag, "asset": f"{model}-ota", "size": len(script),
-                "sha256": hashlib.sha256(script).hexdigest(),
-                "requires": ["curl", "jq", "sha256sum", "sysupgrade", "flock"]}
-    write(upload / f"{model}-ota-update.json", json.dumps(metadata, indent=2) + "\n")
+    ap3000m_assets.write_ota_update_assets(repo, upload, tag, name=name)
+
+
+# Compact provenance files published on GitHub Releases; heavy diagnostics
+# (build-inputs.json, toolchain-inputs.json, verified-payload.json, etc.) stay in build-reports Artifact.
+RELEASE_PROVENANCE_FILES = (
+    "source-commit.txt",
+    "ci-commit.txt",
+    "feeds.buildinfo",
+    "source-lock.json",
+    "packages.lock.json",
+    "plugin-resolution.json",
+    "openclash-core.json",
+    "compatibility.txt",
+)
 
 
 def package(tree, repo, name, data, reports):
@@ -383,15 +382,9 @@ def package(tree, repo, name, data, reports):
     outname = f"{image.stem}-{os.environ['WRT_INFO']}-{branch}-{os.environ['WRT_DATE']}.bin"
     shutil.copy2(image, upload / outname)
     shutil.copy2(manifest, upload / manifest.name)
-    if name == "AP3000M":
-        # verify_image has already checked these exact files in the squashfs.
-        package_ota_update(repo, upload, tag, name)
+    package_ota_update(repo, upload, tag, name)
     for file in reports.iterdir():
-        if file.is_file() and file.name in ("source-commit.txt", "feeds.buildinfo", "packages.lock.json", "plugin-resolution.json",
-                                             "build-inputs.json", "image-metadata.json", "compatibility.txt", "ci-commit.txt",
-                                             "config-resolution.json", "source-lock.json", "verified-payload.json",
-                                             "toolchain-inputs.json", "toolchain-cache.json", "openclash-core.json",
-                                             "build-snapshot.json", "preview-origin.json", "cargo-locks.json"):
+        if file.is_file() and file.name in RELEASE_PROVENANCE_FILES:
             shutil.copy2(file, upload / file.name)
     # Do not discard evidence needed to reproduce or diagnose this release.
     checksums = []
@@ -463,13 +456,15 @@ def cache_keys(repo, tree, name, reports):
     for folder in (repo / ".github/scripts", repo / "Scripts" / name, repo / "Profiles"):
         for file in sorted(folder.rglob("*")):
             if file.is_file() and "__pycache__" not in file.parts:
+                if folder.name == "scripts" and file.name.startswith("test_"):
+                    continue
                 inputs["scripts"][str(file.relative_to(repo))] = hashlib.sha256(file.read_bytes()).hexdigest()
-    # Include relevant source patches. Timestamped image overlays never affect
-    # host/toolchain identity, so they must not force a cold toolchain every run.
-    for folder in (tree / "target", tree / "package/network/config/firewall4"):
-        for file in sorted(folder.rglob("*")):
-            if file.is_file():
-                inputs["scripts"]["source/" + str(file.relative_to(tree))] = hashlib.sha256(file.read_bytes()).hexdigest()
+    # Hash only mediatek target & firewall4 source patches (avoid walking 40+ unrelated OpenWrt targets).
+    for folder in (tree / "target/linux/mediatek", tree / "package/network/config/firewall4"):
+        if folder.is_dir():
+            for file in sorted(folder.rglob("*")):
+                if file.is_file():
+                    inputs["scripts"]["source/" + str(file.relative_to(tree))] = hashlib.sha256(file.read_bytes()).hexdigest()
     serialized = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
     write(reports / "build-inputs.json", serialized + "\n")
     # Full provenance remains above; installed tools have their own dependencies.

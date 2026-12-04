@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage AP3000M custom runtime overlay, patch single-device ImageBuilder, and verify repacked images."""
+"""Stage AP3000M runtime overlay, select verified base ImageBuilder, patch IB rules, and verify repacked images."""
 import argparse
 import hashlib
 import json
@@ -7,33 +7,30 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 
-SYSUPGRADE_KEEP = (
-    "/etc/ap3000m-pending",
-    "/etc/ap3000m-result",
-    "/etc/ap3000m-backups",
-    "/etc/ap3000m-ota-post.sh",
-    "/etc/ap3000m-ota-post.pending",
-    "/etc/ap3000m-ota-post.log",
-    "/etc/ap3000m-openbox-tune.state",
-    "/opt/open-box",
-    "/etc/init.d/openbox",
-    "/etc/init.d/openbox-panel",
-    "/etc/rc.d/S98openbox-panel",
-    "/etc/rc.d/S99openbox",
-    "/usr/share/luci/menu.d/luci-app-openbox.json",
-    "/www/luci-static/resources/view/openbox",
-)
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
 
-RC_SYMLINKS = (
-    ("etc/rc.d/S90ap3000m-fm350-usb-compat", "../init.d/ap3000m-fm350-usb-compat"),
-    ("etc/rc.d/S94ap3000m-fm350-prepare", "../init.d/ap3000m-fm350-prepare"),
-    ("etc/rc.d/S99ap3000m-ota-boot", "../init.d/ap3000m-ota-boot"),
+from actions_evidence import (
+    DEVICE_WORKFLOWS,
+    artifact_for_run,
+    device_run,
+    download_zip,
+    number,
+    require,
+    require_steps,
 )
+import ap3000m_assets
+
+SYSUPGRADE_KEEP = ap3000m_assets.SYSUPGRADE_KEEP
+RC_SYMLINKS = ap3000m_assets.RC_SYMLINKS
 
 # Pseudo-packages listed in manifests that ImageBuilder resolves internally.
 MANIFEST_SKIP = {"kernel", "libc", "libgcc1", "libpthread", "librt"}
@@ -61,15 +58,7 @@ AP3000M_DEFAULT_N = "  DEFAULT := n\n"
 
 
 def patch_single_device_imagebuilder(tree):
-    """Patch OpenWrt build rules so CONFIG_IB=y builds only airpi_ap3000m and exposes it in ImageBuilder.
-
-    1. include/image.mk normally forces every device in the subtarget to build
-       kernels/compile artifacts whenever CONFIG_IB=y, which fails in single-device
-       builds when unrelated devices (e.g. keenetic_kn-1012) require unbuilt bootloaders.
-    2. target/linux/mediatek/image/filogic.mk marks Device/airpi_ap3000m with
-       DEFAULT := n, which causes ImageBuilder's target-metadata.pl and IB=1 rules
-       to reject/skip PROFILE=airpi_ap3000m during fast repacks.
-    """
+    """Patch OpenWrt build rules so CONFIG_IB=y builds only airpi_ap3000m and exposes it in ImageBuilder."""
     tree = Path(tree)
     changed = False
 
@@ -86,8 +75,7 @@ def patch_single_device_imagebuilder(tree):
             raise ValueError(f"Expected 1 {label} CONFIG_IB anchor in {image_mk}, found {count}")
         updated = updated.replace(old, new, 1)
     if updated != text:
-        with image_mk.open("w", encoding="utf-8", newline="\n") as fh:
-            fh.write(updated)
+        ap3000m_assets.write_text(image_mk, updated)
         changed = True
 
     filogic_mk = tree / "target/linux/mediatek/image/filogic.mk"
@@ -102,11 +90,9 @@ def patch_single_device_imagebuilder(tree):
         if block.count(AP3000M_DEFAULT_N) != 1:
             raise ValueError(f"Unexpected DEFAULT := n count in Device/airpi_ap3000m ({filogic_mk})")
         new_block = block.replace(AP3000M_DEFAULT_N, "", 1)
-        with filogic_mk.open("w", encoding="utf-8", newline="\n") as fh:
-            fh.write(filogic_text.replace(block, new_block, 1))
+        ap3000m_assets.write_text(filogic_mk, filogic_text.replace(block, new_block, 1))
         changed = True
 
-    # Ensure make defconfig regenerates tmp/.targetinfo without DEFAULT := n.
     targetinfo = tree / "tmp/.targetinfo"
     if targetinfo.exists():
         targetinfo.unlink()
@@ -114,8 +100,8 @@ def patch_single_device_imagebuilder(tree):
     return changed
 
 
-def default_packages_from_ib_info(info_text, profile_name="airpi_ap3000m"):
-    """Extract Default Packages from `make info` output (never excluding device-specific hardware packages)."""
+def default_packages_from_ib_info(info_text):
+    """Extract Default Packages from `make info` output."""
     defaults = []
     seen = set()
     for raw in info_text.splitlines():
@@ -142,9 +128,6 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
         seen.add(name)
         packages.append(name)
 
-    # Explicitly drop default/profile packages that were replaced or disabled in the
-    # baseline build (e.g. dnsmasq when dnsmasq-full is installed), so standalone
-    # ImageBuilder never fails on missing or conflicting default packages.
     exclusions = []
     excluded_seen = set()
     if "dnsmasq-full" in seen:
@@ -159,100 +142,175 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
     return [*exclusions, *packages]
 
 
-def stage_overlay(repo, overlay, tag):
-    profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
-    if overlay.exists():
-        for child in overlay.iterdir():
-            if child.is_dir() and not child.is_symlink():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-    overlay.mkdir(parents=True, exist_ok=True)
-
-    staged = []
-    for item in profile["required_files"]:
-        source_rel = item.get("source")
-        if not source_rel:
-            continue
-        src = repo / source_rel
-        if not src.is_file():
-            raise FileNotFoundError(f"Missing required AP3000M source file: {src}")
-        dst = overlay / item["path"].lstrip("/")
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
-        if os.name != "nt":
-            dst.chmod(0o755 if item.get("executable") else 0o644)
-        staged.append(item["path"])
-
-    for rel_link, target in RC_SYMLINKS:
-        link_path = overlay / rel_link
-        link_path.parent.mkdir(parents=True, exist_ok=True)
-        if link_path.exists() or link_path.is_symlink():
-            link_path.unlink()
-        if os.name == "nt":
-            with link_path.open("w", encoding="utf-8", newline="\n") as fh:
-                fh.write(target + "\n")
-        else:
-            os.symlink(target, link_path)
-
-    tag_file = overlay / profile["build_tag_file"].lstrip("/")
-    tag_file.parent.mkdir(parents=True, exist_ok=True)
-    with tag_file.open("w", encoding="utf-8", newline="\n") as fh:
-        fh.write(tag.strip() + "\n")
-    if os.name != "nt":
-        tag_file.chmod(0o644)
-
-    sysupgrade = overlay / "etc/sysupgrade.conf"
-    sysupgrade.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["## AP3000M preserved paths across sysupgrade/OTA", *SYSUPGRADE_KEEP]
-    with sysupgrade.open("w", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines) + "\n")
-    if os.name != "nt":
-        sysupgrade.chmod(0o644)
-
-    return staged
+def stage_overlay(repo, overlay, tag, *, ib_dir=None):
+    ap3000m_assets.verify_ota_rendered(repo)
+    base_sysupgrade = ap3000m_assets.extract_base_files_sysupgrade(ib_dir)
+    return ap3000m_assets.stage_overlay(
+        repo,
+        overlay,
+        tag,
+        include_luci_ota=True,
+        clean=True,
+        base_sysupgrade=base_sysupgrade,
+    )
 
 
-def write_ota_metadata(upload_dir, image_path, tag, repo=None):
+def _safe_extract_zip(archive_path, dest_dir):
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive_path) as bundle:
+        for info in bundle.infolist():
+            if info.is_dir():
+                continue
+            rel = Path(info.filename)
+            require(not rel.is_absolute() and ".." not in rel.parts, f"Unsafe archive path: {info.filename}")
+            require(not stat.S_ISLNK(info.external_attr >> 16), f"Unexpected archive symlink: {info.filename}")
+            target = dest_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with bundle.open(info) as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def _derive_source_label(source_lock_path):
+    if source_lock_path is not None and source_lock_path.is_file():
+        data = json.loads(source_lock_path.read_text(encoding="utf-8"))
+        ap = data.get("AP3000M") if isinstance(data, dict) else None
+        if isinstance(ap, dict) and ap.get("url") and ap.get("branch"):
+            slug = ap["url"].removeprefix("https://github.com/").removesuffix(".git")
+            owner = re.sub(r"[^A-Za-z0-9._-]", "-", slug.split("/", 1)[0])
+            branch = re.sub(r"[^A-Za-z0-9._-]", "-", ap["branch"].replace("/", "-"))
+            return owner, branch
+    return "immortalwrt", "master"
+
+
+def select_base_run(repo_slug, base_run_id, out_dir, *, branch="main"):
+    """Verify baseline green AP3000M run via actions_evidence and extract its winning ImageBuilder."""
+    run = device_run(repo_slug, base_run_id, branch)
+    require(run["path"] == DEVICE_WORKFLOWS["AP3000M"], "BASE_RUN_ID must come from AP3000M.yml")
+    require(run.get("conclusion") == "success", f"Base run {base_run_id} did not succeed ({run.get('conclusion')})")
+    attempt = int(run["run_attempt"])
+    artifact, selected = artifact_for_run(repo_slug, run, "AP3000M", "imagebuilder", only_attempt=attempt)
+    require(selected == attempt, "Selected ImageBuilder artifact does not match the winning attempt")
+    require_steps(
+        repo_slug,
+        base_run_id,
+        attempt,
+        {"Compile Firmware", "Verify and Package Device Firmware", "Upload ImageBuilder Artifact"},
+    )
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    archive_zip = out_dir / "imagebuilder-artifact.zip"
+    download_zip(repo_slug, artifact, archive_zip)
+    raw_dir = out_dir / "artifact"
+    _safe_extract_zip(archive_zip, raw_dir)
+
+    ib_tars = sorted(raw_dir.rglob("*imagebuilder*.tar.*"))
+    require(len(ib_tars) == 1, f"Expected 1 ImageBuilder archive in run {base_run_id}, found {len(ib_tars)}")
+    manifests = sorted(raw_dir.rglob("*airpi_ap3000m*.manifest")) or sorted(raw_dir.rglob("*.manifest"))
+    require(len(manifests) >= 1, f"Manifest not found in ImageBuilder artifact for run {base_run_id}")
+    source_locks = sorted(raw_dir.rglob("source-lock.json"))
+    source_info, source_branch = _derive_source_label(source_locks[0] if source_locks else None)
+
+    extracted = out_dir / "extracted"
+    if extracted.exists():
+        shutil.rmtree(extracted)
+    extracted.mkdir(parents=True)
+    subprocess.run(["tar", "-xf", str(ib_tars[0]), "-C", str(extracted), "--strip-components=1"], check=True)
+    return {
+        "ib_dir": extracted,
+        "manifest": manifests[0],
+        "source_info": source_info,
+        "source_branch": source_branch,
+        "base_run_id": number(base_run_id),
+        "base_attempt": attempt,
+        "base_sha": run["head_sha"],
+    }
+
+
+def write_ota_metadata(
+    upload_dir,
+    image_path,
+    tag,
+    repo=None,
+    *,
+    manifest_path=None,
+    config_path=None,
+    ci_commit=None,
+    notes_path=None,
+    base_run_id=None,
+    base_attempt=None,
+    source_info=None,
+    source_branch=None,
+    ref_name=None,
+):
+    upload_dir = Path(upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    image_path = Path(image_path)
     data = image_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
-    files = [image_path]
+
     if repo is not None:
-        ota_dir = Path(repo) / "Scripts/AP3000M/ota"
-        abi = (ota_dir / "runtime-abi").read_text(encoding="utf-8").strip()
-        script_bytes = (ota_dir / "ap3000m-ota").read_bytes()
-        ota_dst = upload_dir / "ap3000m-ota"
-        ota_dst.write_bytes(script_bytes)
-        ota_meta = {
-            "schema": 1,
-            "model": "ap3000m",
-            "runtime_abi": abi,
-            "tag": tag,
-            "asset": "ap3000m-ota",
-            "size": len(script_bytes),
-            "sha256": hashlib.sha256(script_bytes).hexdigest(),
-            "requires": ["curl", "jq", "sha256sum", "sysupgrade", "flock"],
-        }
-        ota_meta_dst = upload_dir / "ap3000m-ota-update.json"
-        with ota_meta_dst.open("w", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(ota_meta, indent=2) + "\n")
-        files.extend([ota_dst, ota_meta_dst])
-    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in sorted(files, key=lambda p: p.name)]
-    with (upload_dir / "sha256sums").open("w", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines) + "\n")
+        ap3000m_assets.write_ota_update_assets(repo, upload_dir, tag, name="AP3000M")
+    if manifest_path is not None and Path(manifest_path).is_file():
+        shutil.copy2(manifest_path, upload_dir / Path(manifest_path).name)
+    if config_path is not None and Path(config_path).is_file():
+        shutil.copy2(config_path, upload_dir / f"Config-{tag}.txt")
+    if ci_commit:
+        ap3000m_assets.write_text(upload_dir / "ci-commit.txt", ci_commit.strip() + "\n")
+
+    files = [p for p in sorted(upload_dir.iterdir(), key=lambda p: p.name) if p.is_file() and p.name != "sha256sums"]
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in files]
+    ap3000m_assets.write_text(upload_dir / "sha256sums", "\n".join(lines) + "\n")
+
+    if notes_path is not None:
+        branch_desc = f"`{ref_name}`" if ref_name else "当前分支"
+        base_desc = f"Run `{base_run_id}` (attempt `{base_attempt}`)" if base_attempt else f"Run `{base_run_id}`"
+        src_desc = f"`{source_info}/{source_branch}`" if (source_info and source_branch) else "基线源码"
+        notes = (
+            "<!-- firmware-model: ap3000m -->\n"
+            "**AirPi AP3000M 单机型固件（ImageBuilder 快速重打包）**\n\n"
+            "设备：`airpi,ap3000m`\n\n"
+            f"基于已验证基线编译 {base_desc}（{src_desc}）的 ImageBuilder，叠加 {branch_desc}"
+            f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/AP3000M.json` 运行时叠加文件。\n\n"
+            "注：快速重打包仅更新仓库 `source` 运行时脚本/LuCI OTA 视图/配置叠加与包列表，不重编内核或源码补丁文件。\n"
+        )
+        ap3000m_assets.write_text(notes_path, notes)
+
     return sha256
 
 
-def verify_repacked_image(repo, image_path, tag):
-    """Run device_image payload verification on a repacked sysupgrade tar image."""
-    scripts_dir = str(Path(__file__).resolve().parent)
-    if scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
+def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_path=None):
+    """Run OTA template sync, required_packages, fwtool metadata, and device_image payload checks."""
     import device_image
 
-    profile = json.loads((Path(repo) / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
-    # ImageBuilder does not carry the full OpenWrt source tree; verify every repo-sourced
-    # overlay file byte-for-byte, plus existence/executable/ELF/LuCI-menu checks for the rest.
+    repo = Path(repo)
+    ap3000m_assets.verify_ota_rendered(repo)
+    profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+
+    if manifest_path is not None:
+        installed = {
+            line.split()[0]
+            for line in Path(manifest_path).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        }
+        missing = set(profile["required_packages"]) - installed
+        if missing:
+            raise ValueError("repacked manifest missing required_packages: " + ", ".join(sorted(missing)))
+
+    if fwtool_path is not None:
+        fwtool = Path(fwtool_path)
+        if not fwtool.is_file():
+            raise FileNotFoundError(f"Missing ImageBuilder fwtool: {fwtool}")
+        with tempfile.TemporaryDirectory(prefix="repack-fwtool-") as tmp:
+            meta_file = Path(tmp) / "image-metadata.json"
+            subprocess.run([str(fwtool), "-i", str(meta_file), str(image_path)], check=True)
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        supported = meta.get("new_supported_devices", meta.get("supported_devices", []))
+        if profile["supported_device"] not in supported:
+            raise ValueError(f"wrong supported_devices in repacked image: {supported}")
+        if meta.get("version", {}).get("target") != "mediatek/filogic":
+            raise ValueError(f"repacked image metadata has wrong target: {meta.get('version')}")
+
     repack_profile = dict(profile)
     repack_profile["required_files"] = [
         {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
@@ -274,7 +332,7 @@ def verify_repacked_image(repo, image_path, tag):
         try:
             with tempfile.TemporaryDirectory(prefix="repack-verify-") as tmp:
                 reports = Path(tmp)
-                device_image.verify_payload(archive, kernels[0], roots[0], repack_profile, Path(repo), reports)
+                device_image.verify_payload(archive, kernels[0], roots[0], repack_profile, repo, reports)
                 return json.loads((reports / "verified-payload.json").read_text(encoding="utf-8"))
         finally:
             if prev_tag is None:
@@ -286,6 +344,16 @@ def verify_repacked_image(repo, image_path, tag):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_sel = sub.add_parser("select-base")
+    p_sel.add_argument("--github-repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    p_sel.add_argument("--base-run-id", required=True)
+    p_sel.add_argument("--out-dir", type=Path, required=True)
+    p_sel.add_argument("--branch", default="main")
+    p_sel.add_argument("--date", required=True)
+    p_sel.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "1"))
+    p_sel.add_argument("--run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+    p_sel.add_argument("--github-ref", default=os.environ.get("GITHUB_REF", "refs/heads/main"))
 
     p_stage = sub.add_parser("stage")
     p_stage.add_argument("--repo", type=Path, default=Path.cwd())
@@ -300,17 +368,51 @@ def main():
     p_meta.add_argument("--upload-dir", type=Path, required=True)
     p_meta.add_argument("--image", type=Path, required=True)
     p_meta.add_argument("--tag", required=True)
+    p_meta.add_argument("--manifest", type=Path, default=None)
+    p_meta.add_argument("--config", type=Path, default=None)
+    p_meta.add_argument("--ci-commit", default=os.environ.get("GITHUB_SHA", ""))
+    p_meta.add_argument("--notes-out", type=Path, default=None)
+    p_meta.add_argument("--base-run-id", default="")
+    p_meta.add_argument("--base-attempt", default="")
+    p_meta.add_argument("--source-info", default="")
+    p_meta.add_argument("--source-branch", default="")
+    p_meta.add_argument("--ref-name", default=os.environ.get("GITHUB_REF_NAME", ""))
 
     p_verify = sub.add_parser("verify")
     p_verify.add_argument("--repo", type=Path, default=Path.cwd())
     p_verify.add_argument("--image", type=Path, required=True)
     p_verify.add_argument("--tag", required=True)
+    p_verify.add_argument("--manifest", type=Path, default=None)
+    p_verify.add_argument("--fwtool", type=Path, default=None)
 
     p_ib = sub.add_parser("patch-ib")
     p_ib.add_argument("--tree", type=Path, default=Path.cwd())
 
     args = parser.parse_args()
-    if args.cmd == "stage":
+    if args.cmd == "select-base":
+        info = select_base_run(args.github_repo, args.base_run_id, args.out_dir, branch=args.branch)
+        tag = (
+            f"AP3000M-{info['source_info']}-{info['source_branch']}-repack-"
+            f"{args.date}-{number(args.run_id)}-{number(args.run_attempt)}"
+        )
+        if args.github_ref != "refs/heads/main":
+            tag = "preview-" + tag
+        if os.environ.get("GITHUB_ENV"):
+            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+                fh.write(f"IB_DIR={info['ib_dir']}\n")
+                fh.write(f"MANIFEST_FILE={info['manifest']}\n")
+                fh.write(f"REPACK_TAG={tag}\n")
+                fh.write(f"SOURCE_INFO={info['source_info']}\n")
+                fh.write(f"SOURCE_BRANCH={info['source_branch']}\n")
+                fh.write(f"BASE_ATTEMPT={info['base_attempt']}\n")
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                fh.write(f"repack_tag={tag}\n")
+        print(
+            f"Verified base run {info['base_run_id']} attempt {info['base_attempt']} "
+            f"({info['source_info']}/{info['source_branch']}); tag={tag}"
+        )
+    elif args.cmd == "stage":
         ib_defaults = None
         if args.ib_dir is not None:
             info = subprocess.check_output(
@@ -318,17 +420,36 @@ def main():
                 text=True,
                 encoding="utf-8",
             )
-            ib_defaults = default_packages_from_ib_info(info, "airpi_ap3000m")
-        staged = stage_overlay(args.repo, args.overlay, args.tag)
+            ib_defaults = default_packages_from_ib_info(info)
+        staged = stage_overlay(args.repo, args.overlay, args.tag, ib_dir=args.ib_dir)
         pkgs = packages_from_manifest(args.manifest, ib_defaults=ib_defaults)
-        with args.packages_out.open("w", encoding="utf-8", newline="\n") as fh:
-            fh.write(" ".join(pkgs) + "\n")
+        ap3000m_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
         print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest.")
     elif args.cmd == "metadata":
-        digest = write_ota_metadata(args.upload_dir, args.image, args.tag, repo=args.repo)
-        print(f"Generated OTA metadata and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
+        digest = write_ota_metadata(
+            args.upload_dir,
+            args.image,
+            args.tag,
+            repo=args.repo,
+            manifest_path=args.manifest,
+            config_path=args.config,
+            ci_commit=args.ci_commit or None,
+            notes_path=args.notes_out,
+            base_run_id=args.base_run_id or None,
+            base_attempt=args.base_attempt or None,
+            source_info=args.source_info or None,
+            source_branch=args.source_branch or None,
+            ref_name=args.ref_name or None,
+        )
+        print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
     elif args.cmd == "verify":
-        evidence = verify_repacked_image(args.repo, args.image, args.tag)
+        evidence = verify_repacked_image(
+            args.repo,
+            args.image,
+            args.tag,
+            manifest_path=args.manifest,
+            fwtool_path=args.fwtool,
+        )
         print(f"Verified repacked image DTB {evidence['dtb_compatible']} and {len(evidence['verified_files'])} files.")
     elif args.cmd == "patch-ib":
         changed = patch_single_device_imagebuilder(args.tree)

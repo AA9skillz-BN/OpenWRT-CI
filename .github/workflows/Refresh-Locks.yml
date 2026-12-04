@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: MIT
-# 从一次已成功通过验证的 AP3000M 绿灯构建（build-reports）一键刷新绿锁文件，
-# 避免 Profiles/sources.lock.json 与 Profiles/packages.lock.json 长期陈旧失效。
+# 从一次已通过验证的 main 分支 AP3000M 绿灯构建（firmware Artifact 胜利 attempt）刷新绿锁文件，
+# 通过自动提交 PR 合并到 main（避免 GITHUB_TOKEN 直推 main 导致 BUILD-CHECKS 缺失并阻塞后续发布）。
 name: Refresh-Locks
 
 on:
   workflow_dispatch:
     inputs:
       RUN_ID:
-        description: '已成功构建的 AP3000M 工作流 Run ID（纯数字）'
+        description: '已成功构建的 AP3000M.yml 工作流 Run ID（纯数字，须来自 main 分支）'
         required: true
         type: string
       DRY_RUN:
-        description: '仅预览将更新的锁版本，不提交推送'
+        description: '仅预览将更新的锁版本与校验结果，不创建 PR'
         required: false
         default: false
         type: boolean
 
 permissions:
   contents: write
+  pull-requests: write
   actions: read
 
 concurrency:
@@ -27,48 +28,68 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify green run and download build-reports
+      - name: Install lock-verification dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          python3 -m pip install --quiet pyyaml
+
+      - name: Verify green run and refresh lock files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ inputs.RUN_ID }}
         run: |
           set -euo pipefail
-          case "$RUN_ID" in ''|*[!0-9]*) echo "RUN_ID must be numeric" >&2; exit 1 ;; esac
-          conclusion=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}" --jq '.conclusion')
-          if [ "$conclusion" != "success" ]; then
-            echo "Run ${RUN_ID} conclusion is '${conclusion}', refusing to refresh locks from non-green run" >&2
-            exit 1
-          fi
-          mkdir -p /tmp/green-reports
-          gh run download "$RUN_ID" --repo "${{ github.repository }}" --pattern "*reports*" --dir /tmp/green-reports
-          report_dir=$(find /tmp/green-reports -name "source-lock.json" -printf '%h\n' | head -n 1)
-          if [ -z "$report_dir" ]; then
-            echo "Could not locate source-lock.json in downloaded artifacts for run ${RUN_ID}" >&2
-            exit 1
-          fi
-          echo "REPORT_DIR=$report_dir" >> "$GITHUB_ENV"
-
-      - name: Refresh lock files and verify contracts
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/refresh-locks.py --repo . --reports "$REPORT_DIR"
-          PYTHONPATH=.github/scripts python3 -m unittest \
-            test_refresh_locks test_device_build test_fm350_modes test_ap3000m_optimizations
+          python3 .github/scripts/refresh-locks.py \
+            --repo . \
+            --from-run "$RUN_ID" \
+            --branch main
           git diff -- Profiles/
 
-      - name: Commit and push updated locks
+      - name: Verify refreshed lock contracts and source anchors
+        run: |
+          set -euo pipefail
+          PYTHONPATH=.github/scripts python3 -m unittest \
+            test_refresh_locks test_device_build test_pipeline_contracts \
+            test_wifi_defaults test_ap_turboacc test_fancontrol_ui \
+            test_fm350_modes test_fm350_prepare test_ap3000m_optimizations
+
+      - name: Open or update refresh-locks Pull Request
         if: ${{ !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.RUN_ID }}
         run: |
           set -euo pipefail
           if git diff --quiet -- Profiles/sources.lock.json Profiles/packages.lock.json Profiles/openclash-core.lock.json; then
-            echo "No lock changes to commit."
+            echo "No lock changes to propose."
             exit 0
           fi
+          branch="chore/refresh-locks"
+          git checkout -B "$branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Profiles/sources.lock.json Profiles/packages.lock.json Profiles/openclash-core.lock.json
-          git commit -m "chore(locks): refresh green locks from run ${{ inputs.RUN_ID }}"
-          git push origin HEAD:main
+          git commit -m "chore(locks): refresh green locks from run ${RUN_ID}"
+          git push --force-with-lease origin "HEAD:${branch}"
+
+          title="chore(locks): refresh green locks from run ${RUN_ID}"
+          body=$(cat <<EOF
+          从已通过验证的 \`AP3000M.yml\` 绿灯构建（Run \`${RUN_ID}\`）刷新锁文件：
+          - \`Profiles/sources.lock.json\`
+          - \`Profiles/packages.lock.json\`
+          - \`Profiles/openclash-core.lock.json\`
+
+          已在刷新任务中通过锁与上游锚点契约测试。合并本 PR 到 \`main\` 后将自动触发完整 \`Build logic checks\`，确保后续发布门禁全绿。
+          EOF
+          )
+          existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number -q '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "$title" --body "$body"
+          fi
