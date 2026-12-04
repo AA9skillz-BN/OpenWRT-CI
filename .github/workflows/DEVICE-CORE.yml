@@ -204,7 +204,7 @@ jobs:
       firmware_artifact: ${{steps.initialize-values.outputs.firmware_artifact}}
     steps:
     - name: Checkout Projects
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         persist-credentials: false
     - name: Load Verified Configuration Preview
@@ -224,8 +224,13 @@ jobs:
       run: |
         sudo apt-get -yqq update
 
-        mapfile -t HOST_PACKAGES < "$GITHUB_WORKSPACE/.github/scripts/build-host-packages.txt"
-        sudo apt-get install -y --no-install-recommends "${HOST_PACKAGES[@]}"
+        if [ "$WRT_TEST" = true ]; then
+          # Config-only preview only needs defconfig & host path resolution (same LLVM prefix as full build).
+          sudo apt-get install -y --no-install-recommends gawk libncurses-dev llvm
+        else
+          mapfile -t HOST_PACKAGES < "$GITHUB_WORKSPACE/.github/scripts/build-host-packages.txt"
+          sudo apt-get install -y --no-install-recommends "${HOST_PACKAGES[@]}"
+        fi
 
         sudo timedatectl set-timezone "Asia/Shanghai"
 
@@ -277,9 +282,6 @@ jobs:
         p.write_text(json.dumps(data, indent="\t") + "\n", encoding="utf-8")
         '
         fi
-    - name: Check Scripts
-      run: |
-        find ./ -maxdepth 3 -type f -iregex ".*\(txt\|sh\)$" -exec dos2unix {} \; -exec chmod +x {} \;
     - name: Update Feeds
       run: |
         cd ./wrt/
@@ -306,6 +308,19 @@ jobs:
         python3 "$GITHUB_WORKSPACE/.github/scripts/device-build.py" defconfig
     - name: Check and Record Resolved Build Snapshot
       run: python3 .github/scripts/build_snapshot.py capture
+    - name: Resolve Feed Rust Version
+      id: rust-ver
+      if: ${{ !inputs.WRT_TEST }}
+      run: |
+        ver=$(sed -n 's/^PKG_VERSION:=//p' ./wrt/feeds/packages/lang/rust/Makefile)
+        echo "version=${ver}" >> "$GITHUB_OUTPUT"
+    - name: Restore Cached Rust Toolchain
+      if: ${{ !inputs.WRT_TEST && steps.rust-ver.outputs.version != '' }}
+      continue-on-error: true
+      uses: actions/cache@v6
+      with:
+        path: ~/.rustup/toolchains/${{ steps.rust-ver.outputs.version }}-x86_64-unknown-linux-gnu
+        key: ci-rustup-ubuntu2404-aarch64-musl-${{ steps.rust-ver.outputs.version }}
     - name: Prepare Rust Toolchain
       if: ${{ !inputs.WRT_TEST }}
       run: |
@@ -321,7 +336,7 @@ jobs:
       id: device-dl
       continue-on-error: true
       if: ${{ !inputs.WRT_TEST }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         key: ${{steps.device-cache.outputs.dl}}
         restore-keys: ${{steps.device-cache.outputs.prefix}}-dl-
@@ -329,7 +344,7 @@ jobs:
     - name: Restore Compiler Cache
       continue-on-error: true
       if: ${{ !inputs.WRT_TEST }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         key: ${{steps.device-cache.outputs.ccache}}${{github.run_id}}-${{github.run_attempt}}
         restore-keys: ${{steps.device-cache.outputs.ccache}}
@@ -338,7 +353,7 @@ jobs:
       id: device-cargo
       continue-on-error: true
       if: ${{ !inputs.WRT_TEST }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         key: ${{steps.device-cache.outputs.cargo}}
         restore-keys: ${{steps.device-cache.outputs.cargo_prefix}}
@@ -354,7 +369,7 @@ jobs:
       continue-on-error: true
       id: device-staging
       if: ${{ !inputs.WRT_TEST }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         key: ${{steps.device-cache.outputs.staging}}
         path: |
@@ -378,8 +393,15 @@ jobs:
       if: ${{ !inputs.WRT_TEST }}
       run: |
         cd ./wrt/
-
-        make CARGO_HOME="$CARGO_HOME" download -j$(nproc)
+        mkdir -p ./dl
+        find ./dl -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/dl-before.txt"
+        make CARGO_HOME="$CARGO_HOME" download -j8
+        find ./dl -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/dl-after.txt"
+        if ! cmp -s "$RUNNER_TEMP/dl-before.txt" "$RUNNER_TEMP/dl-after.txt" || [ ! -s "$RUNNER_TEMP/dl-before.txt" ]; then
+          echo "dl_changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "dl_changed=false" >> "$GITHUB_OUTPUT"
+        fi
     - name: Compile Firmware
       id: compile
       if: ${{ !inputs.WRT_TEST }}
@@ -387,8 +409,19 @@ jobs:
         cd ./wrt/
 
         mkdir -p $GITHUB_WORKSPACE/build-reports
+        compile_rc=0
         make CARGO_HOME="$CARGO_HOME" -j$(nproc) BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/parallel.tsv" || \
-          timeout 30m make CARGO_HOME="$CARGO_HOME" -j1 V=sc BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/serial.tsv"
+          timeout 30m make CARGO_HOME="$CARGO_HOME" -j1 V=sc BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/serial.tsv" || \
+          compile_rc=$?
+        ccache_bin=./staging_dir/host/bin/ccache
+        [ -x "$ccache_bin" ] || ccache_bin=ccache
+        misses=$(CCACHE_DIR="$PWD/.ccache" "$ccache_bin" --print-stats 2>/dev/null | awk '$1=="cache_miss"{print $2}' || true)
+        if [ -z "$misses" ] || [ "${misses:-0}" -gt 0 ]; then
+          echo "ccache_changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "ccache_changed=false" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$compile_rc"
     - name: Report Toolchain Cache Reuse
       if: ${{ !inputs.WRT_TEST && always() }}
       continue-on-error: true
@@ -401,22 +434,22 @@ jobs:
       run: python3 "$GITHUB_WORKSPACE/.github/scripts/device-build.py" package
     - name: Save Downloads
       continue-on-error: true
-      if: ${{ !cancelled() && steps.download.outcome == 'success' && steps.device-dl.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      if: ${{ !cancelled() && steps.download.outcome == 'success' && steps.device-dl.outputs.cache-hit != 'true' && steps.download.outputs.dl_changed == 'true' }}
+      uses: actions/cache/save@v6
       with:
         key: ${{steps.device-cache.outputs.dl}}
         path: ./wrt/dl
     - name: Save Compiler Cache
       continue-on-error: true
-      if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') }}
-      uses: actions/cache/save@v4
+      if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') && steps.compile.outputs.ccache_changed == 'true' }}
+      uses: actions/cache/save@v6
       with:
         key: ${{steps.device-cache.outputs.ccache}}${{github.run_id}}-${{github.run_attempt}}
         path: ./wrt/.ccache
     - name: Save Cargo Crate Cache
       continue-on-error: true
       if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') && steps.device-cargo.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         key: ${{steps.device-cache.outputs.cargo}}
         path: |
@@ -432,7 +465,7 @@ jobs:
     - name: Save Exact Toolchain Cache
       continue-on-error: true
       if: ${{ !cancelled() && steps.seal-toolchain.outcome == 'success' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         key: ${{steps.device-cache.outputs.staging}}
         path: |
@@ -449,12 +482,13 @@ jobs:
     - name: Upload Build Reports
       if: ${{ !inputs.WRT_TEST && always() }}
       continue-on-error: true
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: build-reports-${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{github.run_attempt}}
         path: ./build-reports/
         retention-days: 7
     - name: Machine Information
+      if: ${{ !inputs.WRT_TEST }}
       run: |
         cd ./wrt/
 
@@ -473,14 +507,15 @@ jobs:
         cp ./build-reports/build-snapshot.json ./configuration-preview/
     - name: Upload Configuration Preview
       if: ${{ inputs.WRT_TEST }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: config-${{inputs.WRT_PROFILE}}-${{github.run_id}}-${{github.run_attempt}}
         path: ./configuration-preview/
         if-no-files-found: error
+        retention-days: 7
     - name: Upload Validated Firmware
       if: ${{ !inputs.WRT_TEST }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{steps.initialize-values.outputs.firmware_artifact}}
         path: |
@@ -491,7 +526,7 @@ jobs:
     - name: Upload ImageBuilder Artifact
       if: ${{ !inputs.WRT_TEST }}
       continue-on-error: true
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: imagebuilder-${{inputs.WRT_PROFILE}}-${{github.run_id}}-${{github.run_attempt}}
         path: |
@@ -512,9 +547,10 @@ jobs:
       group: device-cache-${{github.ref}}-${{inputs.WRT_PROFILE}}
       cancel-in-progress: false
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
+        sparse-checkout: .github/scripts
     - run: python3 .github/scripts/roll-device-cache.py
       continue-on-error: true
       env:
@@ -545,7 +581,7 @@ jobs:
       BUILD_SHA: ${{github.sha}}
     steps:
     - name: Checkout trusted release verification
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         ref: ${{ github.sha }}
         persist-credentials: false
@@ -555,7 +591,7 @@ jobs:
         GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
       run: python3 .github/scripts/release-evidence.py logic
     - name: Download this run artifact
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         # A publish-only retry must still download the successful build attempt.
         name: ${{needs.core.outputs.firmware_artifact}}

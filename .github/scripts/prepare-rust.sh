@@ -31,19 +31,20 @@ if [ -z "$RUSTUP_BIN" ]; then
 fi
 PATH="$(dirname "$RUSTUP_BIN"):$PATH"
 export PATH
-if [ -n "${WRT_PROFILE:-}" ]; then
-    RUST_TOOLCHAIN=$(sed -n 's/^PKG_VERSION:=//p' "$RUST_MAKEFILE")
-    [[ "$RUST_TOOLCHAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid feed Rust version" >&2; exit 1; }
-    rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
-    echo "RUSTUP_TOOLCHAIN=$RUST_TOOLCHAIN" >> "$GITHUB_ENV"
-    export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN"
-else
-    RUST_TOOLCHAIN=$(rustup show active-toolchain | awk '{print $1}')
+
+RUST_TOOLCHAIN=$(sed -n 's/^PKG_VERSION:=//p' "$RUST_MAKEFILE")
+[[ "$RUST_TOOLCHAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid feed Rust version" >&2; exit 1; }
+if ! rustup run "$RUST_TOOLCHAIN" rustc --version >/dev/null 2>&1; then
+	rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
 fi
+echo "RUSTUP_TOOLCHAIN=$RUST_TOOLCHAIN" >> "$GITHUB_ENV"
+export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN"
 printf 'Rust toolchain: %s\nRust target: %s\n' "$RUST_TOOLCHAIN" "$RUST_TARGET" | tee "$REPORT_DIR/rust-toolchain.txt"
 
-rustup target add --toolchain "$RUST_TOOLCHAIN" "$RUST_TARGET"
 RUST_ROOT=$(rustup run "$RUST_TOOLCHAIN" rustc --print sysroot)
+if [ ! -d "$RUST_ROOT/lib/rustlib/$RUST_TARGET/lib" ]; then
+	rustup target add --toolchain "$RUST_TOOLCHAIN" "$RUST_TARGET"
+fi
 test -d "$RUST_ROOT/lib/rustlib/$RUST_TARGET/lib"
 for tool in cargo rustc rustdoc; do
 	test -x "$RUST_ROOT/bin/$tool"
@@ -62,7 +63,5 @@ grep -Fxq 'include ./ci-prebuilt.mk' "$RUST_MAKEFILE"
 echo "Using runner Rust $RUST_TOOLCHAIN for $RUST_TARGET" | tee -a "$REPORT_DIR/rust-toolchain.txt"
 sha256sum "$RUST_MAKEFILE" >> "$REPORT_DIR/rust-toolchain.txt"
 
-if [ -n "${WRT_PROFILE:-}" ]; then
-    # Re-link after cache restore too: cached runner paths must never be trusted.
-    echo "CI_RUST_ROOT=$RUST_ROOT" >> "$GITHUB_ENV"
-fi
+# Re-link after cache restore too: cached runner paths must never be trusted.
+echo "CI_RUST_ROOT=$RUST_ROOT" >> "$GITHUB_ENV"

@@ -9,7 +9,7 @@ import subprocess
 
 from build_snapshot import replay
 
-EXCLUDED = {"video", "pon_drivers", "pon_userspace"}
+EXCLUDED = {"video", "pon_drivers", "pon_userspace", "routing", "telephony"}
 
 
 def git(tree, *args):

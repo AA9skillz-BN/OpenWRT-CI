@@ -12,48 +12,154 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  UCODE_REV: aabdeb4f5060c91c5929bf6d7af745c6aabf5ec5
+  ACTIONLINT_VER: '1.7.12'
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
 jobs:
   checks:
+    name: Fast offline gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      run_integration: ${{ steps.scope.outputs.run_integration }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Determine whether integration suite is needed
+        id: scope
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            echo "run_integration=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+          echo "Changed files:"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -Eq '^(Profiles/(sources|packages|openclash-core)\.lock\.json|Profiles/AP3000M\.json|Config/|Scripts/AP3000M/(fm350|fancontrol|turboacc|ota)/|Scripts/ota/|Scripts/Settings\.sh|\.github/workflows/BUILD-CHECKS\.yml|\.github/scripts/(toolchain_cache|ap3000m-openclash-core|ap3000m-turboacc|wifi-defaults|run-build-tests|test_ap_openclash|test_ap_turboacc|test_fancontrol_ui|test_fm350_packaging|test_fm350_pdp|test_ota_mirrors|test_toolchain_upstream|test_ucitrack|test_wifi_defaults)\.py)$'; then
+            echo "run_integration=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_integration=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check LuCI JavaScript syntax
+        run: node --check Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js
+
+      - name: Check generated standalone OTA clients
+        run: python3 .github/scripts/render-ota.py --check
+
+      - name: Check shell syntax
+        run: python3 .github/scripts/check-shell-syntax.py
+
+      - name: Validate workflow syntax and expressions (prebuilt actionlint)
+        run: |
+          set -euo pipefail
+          tarball="$RUNNER_TEMP/actionlint_${ACTIONLINT_VER}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VER}/actionlint_${ACTIONLINT_VER}_linux_amd64.tar.gz" \
+            -o "$tarball"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$tarball" | sha256sum -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck=
+
+      - name: Restore cached ucode interpreter
+        id: ucode-cache
+        uses: actions/cache@v6
+        with:
+          path: /tmp/ci-ucode
+          key: ci-ucode-ubuntu2404-${{ env.UCODE_REV }}
+
+      - name: Install offline validation tools
+        run: |
+          set -euo pipefail
+          pkgs=(device-tree-compiler u-boot-tools squashfs-tools jq util-linux busybox nftables iproute2 python3-yaml)
+          if [ "${{ steps.ucode-cache.outputs.cache-hit }}" != "true" ]; then
+            pkgs+=(libjson-c-dev cmake)
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+
+      - name: Build pinned ucode test interpreter (on cache miss)
+        if: ${{ steps.ucode-cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ucode-source" /tmp/ci-ucode
+          curl -fsSL --retry 3 "https://github.com/ucode-lang/ucode/archive/${UCODE_REV}.tar.gz" |
+            tar -xz -C "$RUNNER_TEMP/ucode-source" --strip-components=1
+          cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/ucode-build" --target ucode -j"$(nproc)"
+          install -m 0755 "$RUNNER_TEMP/ucode-build/ucode" /tmp/ci-ucode/ucode
+
+      - name: Run fast offline regression suite
+        env:
+          UCODE_TEST_BIN: /tmp/ci-ucode/ucode
+        run: python3 .github/scripts/run-build-tests.py --tier fast
+
+  integration:
+    name: Upstream & compilation integration tests
+    needs: checks
+    if: ${{ needs.checks.outputs.run_integration == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+
+      - name: Restore cached ucode interpreter
+        id: ucode-cache
+        uses: actions/cache@v6
         with:
-          python-version: '3.12'
-      - name: Check LuCI JavaScript syntax
-        run: |
-          node --check Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js
-      - name: Check generated standalone OTA clients
-        run: python3 .github/scripts/render-ota.py --check
-      - name: Check shell syntax
-        run: python3 .github/scripts/check-shell-syntax.py
-      - uses: actions/setup-go@v5
+          path: /tmp/ci-ucode
+          key: ci-ucode-ubuntu2404-${{ env.UCODE_REV }}
+
+      - name: Restore integration Cargo crate cache
+        uses: actions/cache@v6
         with:
-          go-version: '1.26.1'
-          cache: false
-      - name: Validate workflow syntax and expressions
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ci-integration-cargo-${{ hashFiles('Profiles/packages.lock.json') }}
+          restore-keys: ci-integration-cargo-
+
+      - name: Restore shared upstream test archives and sstrip
+        uses: actions/cache@v6
+        with:
+          path: /tmp/ci-test-cache
+          key: ci-test-cache-v1-${{ hashFiles('Profiles/sources.lock.json', 'Profiles/packages.lock.json', 'Profiles/openclash-core.lock.json') }}
+          restore-keys: ci-test-cache-v1-
+
+      - name: Install integration runtime tools
         run: |
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck=
-      - name: Install workflow test dependency
-        run: python3 -m pip install PyYAML==6.0.2
-      - name: Install image and runtime validation tools
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends device-tree-compiler u-boot-tools squashfs-tools libjson-c-dev cmake jq util-linux patchelf busybox nftables iproute2 qemu-user
-      - name: Build pinned ucode test interpreter
-        shell: bash
+          set -euo pipefail
+          pkgs=(jq patchelf busybox qemu-user python3-yaml)
+          if [ "${{ steps.ucode-cache.outputs.cache-hit }}" != "true" ]; then
+            pkgs+=(libjson-c-dev cmake)
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+          rustup target add aarch64-unknown-linux-musl
+
+      - name: Build pinned ucode test interpreter (if cache miss)
+        if: ${{ steps.ucode-cache.outputs.cache-hit != 'true' }}
         run: |
-          # Same ucode revision as the locked official source's package recipe.
-          mkdir -p "$RUNNER_TEMP/ucode-source"
-          curl -fsSL --retry 3 https://github.com/ucode-lang/ucode/archive/aabdeb4f5060c91c5929bf6d7af745c6aabf5ec5.tar.gz |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ucode-source" /tmp/ci-ucode
+          curl -fsSL --retry 3 "https://github.com/ucode-lang/ucode/archive/${UCODE_REV}.tar.gz" |
             tar -xz -C "$RUNNER_TEMP/ucode-source" --strip-components=1
           cmake -S "$RUNNER_TEMP/ucode-source" -B "$RUNNER_TEMP/ucode-build" -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/ucode-build" --target ucode -j2
-          echo "UCODE_TEST_BIN=$RUNNER_TEMP/ucode-build/ucode" >> "$GITHUB_ENV"
-      - name: Test build gates, device runtime, OTA and actual images
+          cmake --build "$RUNNER_TEMP/ucode-build" --target ucode -j"$(nproc)"
+          install -m 0755 "$RUNNER_TEMP/ucode-build/ucode" /tmp/ci-ucode/ucode
+
+      - name: Run upstream & compilation integration suite
         env:
-          GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-        run: |
-          rustup target add aarch64-unknown-linux-musl
-          python3 .github/scripts/run-build-tests.py
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UCODE_TEST_BIN: /tmp/ci-ucode/ucode
+          CI_TEST_CACHE_DIR: /tmp/ci-test-cache
+        run: python3 .github/scripts/run-build-tests.py --tier integration

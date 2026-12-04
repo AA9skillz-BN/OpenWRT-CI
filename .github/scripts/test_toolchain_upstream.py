@@ -33,13 +33,31 @@ CONFIG_CCACHE=y
 
 @unittest.skipUnless(os.name != "nt" and shutil.which("make"), "real Linux Make rules required")
 class UpstreamCacheTests(unittest.TestCase):
+    def _cached_fetch(self, cache_name, url, expected_sha256=None):
+        cache_root = os.environ.get("CI_TEST_CACHE_DIR")
+        if cache_root:
+            path = Path(cache_root) / cache_name
+            if path.is_file():
+                data = path.read_bytes()
+                if expected_sha256 is None or hashlib.sha256(data).hexdigest() == expected_sha256:
+                    return data
+        data = urllib.request.urlopen(url, timeout=90).read()
+        if expected_sha256 is not None:
+            self.assertEqual(hashlib.sha256(data).hexdigest(), expected_sha256)
+        if cache_root:
+            path = Path(cache_root) / cache_name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return data
+
     def test_libressl_original_manual_install_and_archive_round_trip(self):
         # Exercise the real install hook, not a link fixture copied from the
         # cache's own allowlist. No LibreSSL binary or toolchain is compiled.
-        data = urllib.request.urlopen(
-            "https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.2.1.tar.gz", timeout=90).read()
-        self.assertEqual(hashlib.sha256(data).hexdigest(),
-                         "6d5c2f58583588ea791f4c8645004071d00dfa554a5bf788a006ca1eb5abd70b")
+        data = self._cached_fetch(
+            "libressl-4.2.1.tar.gz",
+            "https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.2.1.tar.gz",
+            expected_sha256="6d5c2f58583588ea791f4c8645004071d00dfa554a5bf788a006ca1eb5abd70b",
+        )
         with tempfile.TemporaryDirectory() as directory:
             tree = Path(directory).resolve()
             source = tree / "source"
@@ -104,7 +122,7 @@ class UpstreamCacheTests(unittest.TestCase):
                 item = locks[name]
                 repository = item["url"].removesuffix(".git").removeprefix("https://github.com/")
                 url = f"https://codeload.github.com/{repository}/tar.gz/{item['commit']}"
-                data = urllib.request.urlopen(url, timeout=90).read()
+                data = self._cached_fetch(f"source-{name}-{item['commit']}.tar.gz", url)
                 # Read ordinary source files only; never extract archive links.
                 with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
                     for member in archive:

@@ -12,12 +12,28 @@ import shutil
 import stat
 import subprocess
 
-SCHEMA = 3
+SCHEMA = 4
 EPOCH = 946684800  # Older than every supported build, independent of commit dates.
 MANIFEST = ".ci-toolchain-cache.json"
 BOOTSTRAP = ".ci-toolchain-bootstrap"
 INPUTS = "toolchain-inputs.json"
 STATE = "toolchain-cache.json"
+# Build-host packages that actually affect compiled tools/ and toolchain/ binaries.
+# Excludes image/packaging/network utilities (curl, ca-certificates, git, jq, squashfs-tools,
+# u-boot-tools, llvm/clang BPF tools, etc.) so routine Ubuntu security updates don't cause
+# 30-40 minute cold toolchain rebuilds.
+TOOLCHAIN_HOST_SEEDS = (
+    "bc", "bison", "build-essential", "bzip2", "cmake", "cpio", "file", "flex",
+    "gawk", "gettext", "libc6", "libelf-dev", "libncurses-dev", "libssl-dev",
+    "libstdc++6", "ninja-build", "patch", "perl", "pkgconf", "python3",
+    "python3-dev", "xz-utils", "zlib1g-dev", "zstd",
+)
+# Build-relevant scripts inside OpenWrt's scripts/ directory (excluding mirror lists,
+# feeds helpers, and unrelated packaging scripts).
+TOOLCHAIN_SCRIPTS = (
+    "scripts/timestamp.pl", "scripts/download.pl", "scripts/patch-kernel.sh",
+    "scripts/quilt-patch.sh", "scripts/flist", "scripts/rstrip.sh", "scripts/config",
+)
 CONFIG_SYMBOL = re.compile(r"\bCONFIG_[A-Za-z0-9_][A-Za-z0-9_-]*")
 # LibreSSL 4.2.1's install-data-hook installs these aliases, although its
 # verified source archive omits bn_dump.3. Accept only these exact, local
@@ -143,17 +159,25 @@ def package_versions(inventory, seeds):
     return selected
 
 
+def _os_release_id():
+    fields = {}
+    for line in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            fields[k] = v.strip().strip('"')
+    return f"{fields.get('ID', 'linux')}-{fields.get('VERSION_ID', 'unknown')}"
+
+
 def host_environment():
     tools = {}
     for name in ("gcc", "g++", "ld", "as", "make", "bash", "perl", "python3",
                  "patch", "tar", "cmake", "ninja", "pkg-config"):
         binary = Path(shutil.which(name) or "missing").resolve(strict=True)
         tools[name] = {"path": str(binary), "sha256": digest(binary)}
-    seeds = Path(__file__).with_name("build-host-packages.txt").read_text().split()
     inventory = capture("dpkg-query", "-W", "-f=${binary:Package}\t${Version}\t${Depends}\t${Pre-Depends}\n")
     return {"machine": capture("uname", "-m"),
-            "os": Path("/etc/os-release").read_text(),
-            "packages": package_versions(inventory, [*seeds, "libc6", "libstdc++6"]),
+            "os": _os_release_id(),
+            "packages": package_versions(inventory, TOOLCHAIN_HOST_SEEDS),
             "gcc": capture("gcc", "-dumpfullversion"),
             "libc": capture("ldd", "--version").splitlines()[0], "tools": tools,
             "environment": {key: os.environ[key] for key in (
@@ -175,11 +199,42 @@ def record(path):
 
 
 def input_paths(tree, values):
-    # Git's inventory includes applied changes and new non-ignored patches, but
-    # excludes generated scripts/config binaries and object files after a build.
+    # Only include directories/files that actually participate in tools/ and toolchain/ builds.
+    # Avoid hashing unrelated include/*.mk (e.g. include/image.mk), scripts/projectsmirrors.json,
+    # or inactive kernel branches under target/linux/generic/ (e.g. 6.6 / 6.12 on a 6.18 build).
+    specs = ["tools", "toolchain", "config", "Makefile", "rules.mk", "Config.in", "include/subdir.mk"]
+    for rel in TOOLCHAIN_SCRIPTS:
+        if os.path.lexists(tree / rel):
+            specs.append(rel)
+
+    kver = (values.get("KERNEL_PATCHVER") or "").strip()
+    generic_dirs = []
+    for var in ("GENERIC_BACKPORT_DIR", "GENERIC_PATCH_DIR", "GENERIC_HACK_DIR"):
+        raw = (values.get(var) or "").strip()
+        if not raw:
+            continue
+        p = Path(raw)
+        if not p.is_absolute():
+            p = tree / p
+        try:
+            rel = p.relative_to(tree).as_posix()
+        except ValueError:
+            continue
+        if os.path.lexists(tree / rel):
+            generic_dirs.append(rel)
+    if kver:
+        for rel in (f"target/linux/generic/kernel-{kver}", f"target/linux/generic/backport-{kver}",
+                    f"target/linux/generic/pending-{kver}", f"target/linux/generic/hack-{kver}"):
+            if os.path.lexists(tree / rel) and rel not in generic_dirs:
+                generic_dirs.append(rel)
+    if generic_dirs:
+        specs.extend(generic_dirs)
+    elif not kver and (tree / "target/linux/generic").exists():
+        # Minimal test fixtures without KERNEL_PATCHVER still cover target/linux/generic.
+        specs.append("target/linux/generic")
+
     paths = capture("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                    "--", "tools", "toolchain", "include", "scripts", "config",
-                    "Makefile", "rules.mk", "Config.in", "target/linux/generic", cwd=tree).split("\0")
+                    "--", *specs, cwd=tree).split("\0")
     paths = {p for p in paths if p and os.path.lexists(tree / p)}
     # Target Makefiles and every extra include discovered by the actual probe.
     for filename in shlex.split(values["MAKEFILE_LIST"]):
@@ -362,7 +417,10 @@ def output(**values):
 
 
 def prepare(tree, reports):
-    key, inputs = check_inputs(tree, reports)
+    # Reuse the fingerprint just computed in device-build.py cache; restore/seal
+    # perform full check_inputs() verification against the live tree.
+    saved = expected(reports)
+    key, inputs = saved["key"], saved["inputs"]
     backup = tree / BOOTSTRAP
     if backup.exists():
         raise ValueError("bootstrap backup already exists; refusing to overwrite pristine state")

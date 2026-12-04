@@ -28,7 +28,7 @@ jobs:
       SOURCE_RUN: ${{inputs.run_id}}
     steps:
     - name: Checkout trusted release verification
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         ref: ${{ github.sha }}
         persist-credentials: false

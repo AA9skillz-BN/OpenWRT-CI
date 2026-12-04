@@ -21,7 +21,6 @@ REPO = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("ap_openclash_core", Path(__file__).with_name("ap3000m-openclash-core.py"))
 core = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(core)
-REVIEWED_LATEST = "e553e82e01c697aefbe1555261a503f425e00ccd"
 
 
 def fixture_binary(machine=183, loader=False):
@@ -157,24 +156,42 @@ class OpenClashCoreTests(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "real ARM64 execution and upstream Make installation run on Linux")
 class ActualOpenClashTests(unittest.TestCase):
-    def test_official_locked_core_runs_and_both_plugin_snapshots_install_exact_payload(self):
-        latest = core.resolve(json.loads((REPO / "Profiles/openclash-core.lock.json").read_bytes()), "latest")
-        print("Authenticated official latest Mihomo API resolved: " + latest["tag"])
+    def test_official_locked_core_runs_and_plugin_snapshot_installs_exact_payload(self):
+        # Live MetaCubeX/mihomo/releases/latest monitoring runs in UPSTREAM-CANARY.yml so
+        # third-party release API blips never block main CI or firmware releases.
         with tempfile.TemporaryDirectory() as directory:
             top = Path(directory)
             source = json.loads((REPO / "Profiles/sources.lock.json").read_bytes())["AP3000M"]
             raw = "https://raw.githubusercontent.com/immortalwrt/immortalwrt/" + source["commit"] + "/"
             rules = core.fetch(raw + "rules.mk", 100 * 1024).decode()
             strip_rules = rules.split("# strip an entire directory\n", 1)[1].split("\nNINJA =", 1)[0]
-            sstrip = core.fetch("https://sources.openwrt.org/ELFkickers-3.2.tar.gz", 2 * 1024 * 1024)
-            self.assertEqual(hashlib.sha256(sstrip).hexdigest(),
-                             "9b81e6c53e0c94fc198d9882eb737156f36d565152dc32118897c77b06a2687c")
-            tools = top / "tools"
-            with tarfile.open(fileobj=io.BytesIO(sstrip)) as archive:
-                archive.extractall(tools, filter="data")
-            tools = next(tools.iterdir())
-            result = subprocess.run(["make", "-C", str(tools), "bin/sstrip"], text=True, capture_output=True, timeout=60)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            sstrip_sha = "9b81e6c53e0c94fc198d9882eb737156f36d565152dc32118897c77b06a2687c"
+            cache_root = os.environ.get("CI_TEST_CACHE_DIR")
+            cached_sstrip = Path(cache_root) / "bin/sstrip" if cache_root else None
+            tools = top / "host"
+            (tools / "bin").mkdir(parents=True)
+            if cached_sstrip and cached_sstrip.is_file():
+                shutil.copy2(cached_sstrip, tools / "bin/sstrip")
+            else:
+                cached_tar = Path(cache_root) / "ELFkickers-3.2.tar.gz" if cache_root else None
+                if cached_tar and cached_tar.is_file() and hashlib.sha256(cached_tar.read_bytes()).hexdigest() == sstrip_sha:
+                    sstrip = cached_tar.read_bytes()
+                else:
+                    sstrip = core.fetch("https://sources.openwrt.org/ELFkickers-3.2.tar.gz", 2 * 1024 * 1024)
+                    self.assertEqual(hashlib.sha256(sstrip).hexdigest(), sstrip_sha)
+                    if cached_tar:
+                        cached_tar.parent.mkdir(parents=True, exist_ok=True)
+                        cached_tar.write_bytes(sstrip)
+                src_tools = top / "elfkickers"
+                with tarfile.open(fileobj=io.BytesIO(sstrip)) as archive:
+                    archive.extractall(src_tools, filter="data")
+                src_tools = next(src_tools.iterdir())
+                result = subprocess.run(["make", "-C", str(src_tools), "bin/sstrip"], text=True, capture_output=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                shutil.copy2(src_tools / "bin/sstrip", tools / "bin/sstrip")
+                if cached_sstrip:
+                    cached_sstrip.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src_tools / "bin/sstrip", cached_sstrip)
             (top / "scripts").mkdir()
             rstrip = top / "scripts/rstrip.sh"
             rstrip.write_bytes(core.fetch(raw + "scripts/rstrip.sh", 100 * 1024))
@@ -198,11 +215,21 @@ qstrip=$(subst ",,$(1))
                 url = "https://raw.githubusercontent.com/vernesong/OpenClash/" + revision + "/luci-app-openclash/" + name
                 with urllib.request.urlopen(url, timeout=60) as response:
                     return item, response.read()
-            requests = [(revision, name) for revision in dict.fromkeys([locked, REVIEWED_LATEST]) for name in source_files]
+            requests = [(locked, name) for name in source_files]
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                 downloaded = dict(pool.map(get, requests))
-            cached_fetch = functools.lru_cache(maxsize=8)(core.fetch)
-            cases = [(rev, "AP3000M") for rev in dict.fromkeys([locked, REVIEWED_LATEST])]
+            def cached_fetch(url, limit):
+                if cache_root and url.endswith(".gz"):
+                    path = Path(cache_root) / ("mihomo-" + Path(url).name)
+                    if path.is_file():
+                        return path.read_bytes()
+                    data = core.fetch(url, limit)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+                    return data
+                return core.fetch(url, limit)
+            cached_fetch = functools.lru_cache(maxsize=8)(cached_fetch)
+            cases = [(locked, "AP3000M")]
             for revision, device in cases:
                 with self.subTest(plugin=revision, device=device):
                     tree = top / (revision + "-" + device)

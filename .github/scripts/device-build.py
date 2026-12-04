@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Single-device build contract. Uses only the Python standard library."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -107,17 +108,35 @@ def resolve_plugin(key, item, mode):
                       "locked_commit": item["commit"], "resolved_commit": revision}
 
 
-def fetch_plugin_revision(key, item, tree, revision):
-    for name in item["replaces"]:
-        for feed in (tree / "feeds").iterdir() if (tree / "feeds").exists() else []:
-            if feed.is_dir():
-                for found in list(feed.rglob(name)):
-                    if found.is_dir() and found.name == name:
-                        remove_package(found)
+def _index_feed_dirs(tree):
+    by_name = {}
+    feeds_root = tree / "feeds"
+    if feeds_root.exists():
+        for feed in feeds_root.iterdir():
+            if not feed.is_dir():
+                continue
+            for root_dir, dirnames, _files in os.walk(feed):
+                dirnames[:] = [d for d in dirnames if d != ".git"]
+                for d in dirnames:
+                    by_name.setdefault(d, []).append(Path(root_dir) / d)
+    return by_name
+
+
+def _remove_replaced_from_feeds(tree, names, feed_index=None):
+    index = _index_feed_dirs(tree) if feed_index is None else feed_index
+    for name in names:
+        for found in index.pop(name, ()):
+            if found.exists() or found.is_symlink():
+                remove_package(found)
         feeds = tree / "package/feeds"
         if feeds.exists():
             for feed in feeds.iterdir():
                 remove_package(feed / name)
+
+
+def fetch_plugin_revision(key, item, tree, revision, *, skip_replace=False):
+    if not skip_replace:
+        _remove_replaced_from_feeds(tree, item["replaces"])
     dest = tree / "package" / item["directory"]
     remove_package(dest)
     dest.mkdir(parents=True)
@@ -200,32 +219,51 @@ def install_packages(repo, tree, data, reports, profile_name=None, validator=Non
     if preview is not None and (preview["mode"] != mode or set(preview["plugins"]) != set(data["packages"])):
         raise ValueError("preview plugin mode or package set differs")
     resolve_mode = "latest" if mode in ("latest", "auto") else "locked"
-    # Resolve each moving branch once, then fetch that exact SHA. A branch
-    # advancing during checkout must not change this run's snapshot or records.
+    # Resolve moving branches in parallel (deterministic order preserved), then fetch
+    # exact SHAs in parallel after a single indexed feeds/ replacement pass.
     resolved, resolution = {}, {}
-    for key in data["packages"]:
-        if preview is None:
-            resolved[key], resolution[key] = resolve_plugin(key, locks[key], resolve_mode)
+    if preview is None:
+        if len(data["packages"]) > 1:
+            with ThreadPoolExecutor(max_workers=min(6, len(data["packages"]))) as pool:
+                pairs = list(pool.map(lambda k: (k, resolve_plugin(k, locks[k], resolve_mode)), data["packages"]))
+        else:
+            pairs = [(k, resolve_plugin(k, locks[k], resolve_mode)) for k in data["packages"]]
+        for key, (res_item, res_meta) in pairs:
+            resolved[key], resolution[key] = res_item, res_meta
             resolution[key]["effective_mode"] = resolve_mode
-            continue
-        entry = preview["plugins"][key]
-        item = locks[key]
-        effective = entry["effective_mode"]
-        if entry["url"] != item["url"] or entry["locked_commit"] != item["commit"]:
-            raise ValueError(f"{key}: preview package identity differs")
-        if effective != resolve_mode and not (mode == "auto" and effective == "locked" and entry.get("fallback") is True):
-            raise ValueError(f"{key}: preview adapter mode differs")
-        revision = sha(entry["resolved_commit"])
-        if effective == "locked" and revision != item["commit"]:
-            raise ValueError(f"{key}: preview lock commit differs")
-        resolved[key], resolution[key] = dict(item, commit=revision), entry
+    else:
+        for key in data["packages"]:
+            entry = preview["plugins"][key]
+            item = locks[key]
+            effective = entry["effective_mode"]
+            if entry["url"] != item["url"] or entry["locked_commit"] != item["commit"]:
+                raise ValueError(f"{key}: preview package identity differs")
+            if effective != resolve_mode and not (mode == "auto" and effective == "locked" and entry.get("fallback") is True):
+                raise ValueError(f"{key}: preview adapter mode differs")
+            revision = sha(entry["resolved_commit"])
+            if effective == "locked" and revision != item["commit"]:
+                raise ValueError(f"{key}: preview lock commit differs")
+            resolved[key], resolution[key] = dict(item, commit=revision), entry
+
+    all_replaces = [name for key in data["packages"] for name in resolved[key]["replaces"]]
+    _remove_replaced_from_feeds(tree, all_replaces)
+    for key in data["packages"]:
+        print(f"Plugin {key}: {mode} {resolution[key]['branch'] or 'commit'} @ {resolved[key]['commit']}", flush=True)
+    if len(data["packages"]) > 1:
+        with ThreadPoolExecutor(max_workers=min(6, len(data["packages"]))) as pool:
+            list(pool.map(
+                lambda k: fetch_plugin_revision(k, resolved[k], tree, resolved[k]["commit"], skip_replace=True),
+                data["packages"],
+            ))
+    else:
+        for key in data["packages"]:
+            fetch_plugin_revision(key, resolved[key], tree, resolved[key]["commit"], skip_replace=True)
+
     provenance = {}
     for key in data["packages"]:
         item = resolved[key]
         revision = item["commit"]
         locked_revision = locks[key]["commit"]
-        print(f"Plugin {key}: {mode} {resolution[key]['branch'] or 'commit'} @ {revision}", flush=True)
-        fetch_plugin_revision(key, item, tree, revision)
         if preview is not None and resolution[key].get("fallback"):
             entry = resolution[key]
             append_compatibility_note(
@@ -242,7 +280,7 @@ def install_packages(repo, tree, data, reports, profile_name=None, validator=Non
                     reason = str(exc).strip() or exc.__class__.__name__
                     print(f"::warning::Plugin {key}: latest @ {revision[:12]} failed adaptation check "
                           f"({reason}); falling back to verified lock @ {locked_revision[:12]}", flush=True)
-                    fetch_plugin_revision(key, locks[key], tree, locked_revision)
+                    fetch_plugin_revision(key, locks[key], tree, locked_revision, skip_replace=True)
                     item = dict(locks[key], commit=locked_revision)
                     resolution[key].update({
                         "candidate_commit": revision,

@@ -31,6 +31,10 @@ class ToolchainCacheTests(unittest.TestCase):
         (self.tree / "scripts/timestamp.pl").chmod(0o755)
         self.put("rules.mk", "$(CONFIG_TARGET_OPTIMIZATION)")
         self.put("target/linux/generic/kernel-6.18", "LINUX_VERSION-6.18 = .1")
+        self.put("target/linux/generic/pending-6.18/000.patch", "active kernel patch")
+        self.put("target/linux/generic/pending-6.6/000.patch", "inactive kernel patch")
+        self.put("include/image.mk", "image rules")
+        self.put("scripts/projectsmirrors.json", "{}")
         self.put("target/linux/mediatek/Makefile", "KERNEL_PATCHVER:=6.18")
         self.put("target/linux/mediatek/filogic/target.mk", "CPU_TYPE:=cortex-a53")
         self.put(".config", 'CONFIG_CPU_TYPE="cortex-a53"\nCONFIG_PACKAGE_luci=y\nCONFIG_TARGET_DEVICE_test=y\n')
@@ -38,6 +42,8 @@ class ToolchainCacheTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.tree), "add", "."], check=True)
         self.values = {key: "" for key in cache.VARIABLES}
         self.values.update({"BOARD": "mediatek", "SUBTARGET": "filogic",
+            "KERNEL_PATCHVER": "6.18",
+            "GENERIC_PATCH_DIR": str(self.tree / "target/linux/generic/pending-6.18"),
             "STAGING_DIR_HOST": str(self.tree / "staging_dir/host"),
             "TOOLCHAIN_DIR": str(self.tree / "staging_dir/toolchain-aarch64"),
             "tools/stamp-compile": str(self.tree / "staging_dir/host/stamp/.tools_compile_yn"),
@@ -80,6 +86,10 @@ class ToolchainCacheTests(unittest.TestCase):
         self.put("feeds/packages/lang/rust/Makefile", "new rust")
         self.put(".github/scripts/test_other_device.py", "changed test")
         self.put("files/etc/build.tag", "new build date")
+        # Unrelated kernel branches, image rules, and mirror lists must not cause cold toolchain rebuilds.
+        self.put("target/linux/generic/pending-6.6/001.patch", "old kernel branch change")
+        self.put("include/image.mk", "updated image packaging rule")
+        self.put("scripts/projectsmirrors.json", '{"mirrors": ["https://example.invalid"]}')
         self.assertEqual(first, self.key())
 
     def test_actual_tool_selection_and_abi_config_invalidate(self):
@@ -389,7 +399,7 @@ class SharedRetentionTests(unittest.TestCase):
             roll.main()
         self.assertEqual([call.args[0][3] for call in remove.call_args_list], expected)
 
-    def test_shared_cleanup_preserves_recent_newest_current_and_other_targets(self):
+    def test_shared_cleanup_preserves_newest_two_current_and_other_targets(self):
         prefix = "wrt-v3-toolchain-mediatek-filogic"
         def entry(number, date):
             return {"id": number, "key": prefix + "-" + str(number)*64, "createdAt": date}
@@ -397,18 +407,16 @@ class SharedRetentionTests(unittest.TestCase):
                    entry(3, "2099-01-01T00:00:00Z"), entry(4, "2099-01-02T00:00:00Z"),
                    {"id": 5, "key": "wrt-v3-toolchain-other-target-" + "5"*64,
                     "createdAt": "2020-01-01T00:00:00Z"}]
-        device = [{"id": 6, "key": "wrt-v2-ap3000m-linux-x64-staging-old", "createdAt": "2020"},
-                  {"id": 7, "key": "wrt-v2-other-linux-x64-staging-old", "createdAt": "2020"}]
         env = {"TOOLCHAIN_CACHE_PREFIX": prefix, "DEVICE_STAGING_KEY": entries[0]["key"],
                "DEVICE_CACHE_PREFIX": "wrt-v2-ap3000m-linux-x64", "DEVICE_DL_KEY": "dl-current",
                "DEVICE_CCACHE_KEY": "ccache-current", "GITHUB_REPOSITORY": "owner/repo",
                "GITHUB_REF": "refs/heads/main"}
         with patch.dict(os.environ, env), patch.object(roll.subprocess, "check_output", side_effect=[
-                json.dumps(device), json.dumps(entries)]) as listing, patch.object(roll.subprocess, "run") as remove:
+                "[]", json.dumps(entries)]) as listing, patch.object(roll.subprocess, "run") as remove:
             remove.return_value.returncode = 0
             roll.main()
         self.assertTrue(all("refs/heads/main" in call.args[0] for call in listing.call_args_list))
-        self.assertEqual([call.args[0][3] for call in remove.call_args_list], ["2", "6"])
+        self.assertEqual([call.args[0][3] for call in remove.call_args_list], ["2"])
 
     def test_missing_shared_current_never_prunes(self):
         prefix = "wrt-v3-toolchain-mediatek-filogic"

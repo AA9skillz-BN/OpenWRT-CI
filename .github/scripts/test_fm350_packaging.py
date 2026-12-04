@@ -28,9 +28,23 @@ fix = module("fix-packaging")
 pdp = module("fix-pdp-dns")
 
 
-def download(url):
+def download(url, *, cache_name=None, expected_sha256=None):
+    cache_root = os.environ.get("CI_TEST_CACHE_DIR")
+    if cache_root and cache_name:
+        path = Path(cache_root) / cache_name
+        if path.is_file():
+            data = path.read_bytes()
+            if expected_sha256 is None or hashlib.sha256(data).hexdigest() == expected_sha256:
+                return data
     with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read()
+        data = response.read()
+    if expected_sha256 is not None and hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError(f"SHA-256 mismatch for {url}")
+    if cache_root and cache_name:
+        path = Path(cache_root) / cache_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return data
 
 
 def unpack(data, destination):
@@ -52,7 +66,10 @@ class Fm350PackagingTests(unittest.TestCase):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["fm350"]
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review FM350 packaging for a changed source")
-        cls.archive = download("https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"])
+        cls.archive = download(
+            "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"],
+            cache_name=f"luci-app-fm350-{lock['commit']}.tar.gz",
+        )
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             recipe = next(m for m in archive.getmembers() if m.name.count("/") == 1 and m.name.endswith("/Makefile"))
             cls.recipe = archive.extractfile(recipe).read()
@@ -82,22 +99,33 @@ class Fm350PackagingTests(unittest.TestCase):
         # Use the upstream strip macro, rather than reproducing its options.
         strip_rules = rules.split("# strip an entire directory\n", 1)[1].split("\nNINJA =", 1)[0]
         rstrip = download(raw + "scripts/rstrip.sh")
-        sstrip = download("https://sources.openwrt.org/ELFkickers-3.2.tar.gz")
-        self.assertEqual(hashlib.sha256(sstrip).hexdigest(),
-                         "9b81e6c53e0c94fc198d9882eb737156f36d565152dc32118897c77b06a2687c")
+        sstrip_sha = "9b81e6c53e0c94fc198d9882eb737156f36d565152dc32118897c77b06a2687c"
+        cache_root = os.environ.get("CI_TEST_CACHE_DIR")
+        cached_sstrip = Path(cache_root) / "bin/sstrip" if cache_root else None
         with tempfile.TemporaryDirectory() as directory:
             top = Path(directory)
             tree = top / "package/luci-app-fm350"
             unpack(self.archive, tree)
             pdp_file = tree / pdp.SOURCE
             pdp_file.write_bytes(pdp.patch_pdp(pdp_file.read_bytes()))
-            tools = top / "elfkickers"
-            unpack(sstrip, tools)
-            build = subprocess.run(["make", "-C", str(tools), "bin/sstrip"],
-                                   capture_output=True, text=True, timeout=60)
-            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             (top / "host/bin").mkdir(parents=True)
-            shutil.copy2(tools / "bin/sstrip", top / "host/bin/sstrip")
+            if cached_sstrip and cached_sstrip.is_file():
+                shutil.copy2(cached_sstrip, top / "host/bin/sstrip")
+            else:
+                sstrip = download(
+                    "https://sources.openwrt.org/ELFkickers-3.2.tar.gz",
+                    cache_name="ELFkickers-3.2.tar.gz",
+                    expected_sha256=sstrip_sha,
+                )
+                tools = top / "elfkickers"
+                unpack(sstrip, tools)
+                build = subprocess.run(["make", "-C", str(tools), "bin/sstrip"],
+                                       capture_output=True, text=True, timeout=60)
+                self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+                shutil.copy2(tools / "bin/sstrip", top / "host/bin/sstrip")
+                if cached_sstrip:
+                    cached_sstrip.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(tools / "bin/sstrip", cached_sstrip)
             (top / "host/bin/patchelf").symlink_to(shutil.which("patchelf"))
             (top / "scripts").mkdir()
             (top / "scripts/rstrip.sh").write_bytes(rstrip)

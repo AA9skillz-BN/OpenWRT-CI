@@ -19,6 +19,21 @@ fix = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fix)
 
 
+def cached_download(cache_name, url):
+    cache_root = os.environ.get("CI_TEST_CACHE_DIR")
+    if cache_root:
+        path = Path(cache_root) / cache_name
+        if path.is_file():
+            return path.read_bytes()
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return data
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
+
+
 class Fm350PdpTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -26,8 +41,7 @@ class Fm350PdpTests(unittest.TestCase):
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review the FM350 patch for a changed package source")
         url = "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"]
-        with urllib.request.urlopen(url, timeout=60) as response:
-            cls.archive = response.read()
+        cls.archive = cached_download(f"luci-app-fm350-{lock['commit']}.tar.gz", url)
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             member = next(m for m in archive.getmembers() if m.name.endswith("/rust/" + fix.SOURCE.removeprefix("rust/")))
             cls.original = archive.extractfile(member).read()

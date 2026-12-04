@@ -42,7 +42,7 @@ jobs:
       repack_tag: ${{ steps.base.outputs.repack_tag }}
       repack_artifact: firmware-AP3000M-repack-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -140,7 +140,7 @@ jobs:
           ls -lh /mnt/repack_stage/wrt/upload/
 
       - name: Upload Repacked Firmware Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-AP3000M-repack-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -166,7 +166,7 @@ jobs:
       RELEASE_TAG: ${{ needs.repack.outputs.repack_tag }}
     steps:
       - name: Checkout trusted release verification
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -176,7 +176,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/scripts/release-evidence.py logic
       - name: Download verified repack artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.repack.outputs.repack_artifact }}
           path: ./release

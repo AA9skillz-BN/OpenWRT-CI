@@ -11,14 +11,6 @@
       "luci": {
         "url": "https://github.com/immortalwrt/luci.git",
         "commit": "6839c87b4da0e8274ab6c0948e688c26447c1547"
-      },
-      "routing": {
-        "url": "https://github.com/openwrt/routing.git",
-        "commit": "ea8633da9c461a9bdc62a0323439d31180762e03"
-      },
-      "telephony": {
-        "url": "https://github.com/openwrt/telephony.git",
-        "commit": "06feffc2c154993f555b43756ef7db6dd7e58225"
       }
     }
   }
