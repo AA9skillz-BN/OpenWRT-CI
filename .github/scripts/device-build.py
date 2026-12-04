@@ -53,19 +53,28 @@ def merge_config(repo, tree, name, data):
     values = {}
     for item in [*data["config_fragments"], f"Config/{name}.txt"]:
         values.update(read_config(repo / item))
-    requested = dict(values)
     private = repo / "Config/PRIVATE.txt"
     if private.exists():
-        requested.update(read_config(private))
-    for line in os.environ.get("WRT_PACKAGE", "").replace("\\n", "\n").splitlines():
+        values.update(read_config(private))
+    extra_lines = []
+    for raw in os.environ.get("WRT_PACKAGE", "").replace("\\n", "\n").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            if line.startswith("# CONFIG_") and line.endswith(" is not set"):
+                values[line[2:-11]] = "n"
+            continue
         if line.startswith("CONFIG_") and "=" in line:
             key, value = line.split("=", 1)
-            requested[key] = value
+            values[key] = value
+        else:
+            extra_lines.append(line)
     for names in data.get("excluded_feed_packages", {}).values():
         for package in names:
-            if requested.get(f"CONFIG_PACKAGE_{package}") in ("y", "m"):
+            if values.get(f"CONFIG_PACKAGE_{package}") in ("y", "m"):
                 raise ValueError(f"{package}: excluded due to upstream Kconfig recursion; review profile before enabling")
-    write(tree / ".config", "".join(f"{k}={v}\n" for k, v in values.items()))
+    lines = [f"{k}={v}\n" for k, v in values.items()]
+    lines.extend(f"{line}\n" for line in extra_lines)
+    write(tree / ".config", "".join(lines))
 
 
 def remove_package(path):

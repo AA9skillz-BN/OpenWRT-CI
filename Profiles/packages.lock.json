@@ -3,17 +3,17 @@
     "url": "https://github.com/VIKINGYFY/packages.git",
     "commit": "de89107a92c4e24abc64d7e7697b380688202d8b",
     "directory": "packages",
-    "replaces": [
-      "axonhub",
+    "subdirectories": [
       "gecoosac",
-      "sing-box",
       "luci-app-diskmanager",
-      "luci-app-homeproxy",
-      "luci-app-timewol",
-      "luci-app-wolplus",
-      "luci-app-wolultra",
       "luci-app-gecoosac",
-      "luci-app-axonhub"
+      "luci-app-wolultra"
+    ],
+    "replaces": [
+      "gecoosac",
+      "luci-app-diskmanager",
+      "luci-app-gecoosac",
+      "luci-app-wolultra"
     ]
   },
   "natmapt": {

@@ -15,9 +15,9 @@
 #
 # 用法：
 #     ap3000m-rdnis-guard --check     # 只检查并打印
-#     ap3000m-rdnis-guard --force     # 立即自愈（跳过采样）
-#     ap3000m-rdnis-guard --watch     # 运行期巡检（cron 每 5 分钟调用）
-#     ap3000m-rdnis-guard --delay 180 # 自定义开机延迟
+#     ap3000m-rdnis-guard --force     # 立即自愈（跳过采样，带 15 分钟冷却）
+#     ap3000m-rdnis-guard --watch     # 手工/兼容巡检入口（日常自愈已由 fm350d 接管）
+#     ap3000m-rdnis-guard --delay 180 # 自定义延迟（仅兼容模式）
 #
 # 2026-10-26 真机教训：旧版自愈只等 90+40 秒就判定，而"重新注网 + 激活 PDP + 重建接口"
 # 常要 2 分钟以上，于是在还没拨完时就判失败、白丢一次机会。现在改为等"真的有 IPv4

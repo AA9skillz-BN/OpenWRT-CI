@@ -1,6 +1,5 @@
-# Shared single-device feature fragment. Selected explicitly by Profiles/*.json.
+# Shared single-device USB fragment (5G/LTE modems, USB Ethernet, USB storage/UAS; USB audio removed).
 CONFIG_PACKAGE_kmod-usb3=y
-CONFIG_PACKAGE_kmod-usb-audio=y
 CONFIG_PACKAGE_kmod-usb-core=y
 CONFIG_PACKAGE_kmod-usb-dwc3=y
 CONFIG_PACKAGE_kmod-usb-net=y

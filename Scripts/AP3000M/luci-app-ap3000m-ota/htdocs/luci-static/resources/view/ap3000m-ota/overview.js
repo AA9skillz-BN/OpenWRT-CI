@@ -367,7 +367,6 @@ return view.extend({
 		var customMsg = '';
 		var customMsgErr = false;
 		var currentKeepMode = st.keep_mode || (st.keep_config === false ? 'wipe' : 'custom');
-		var activeCfgTab = 'manual';
 
 		/* 1. Hero elements */
 		var heroOrb = E('div', { 'class': 'ota-orb' }, '⟳');
@@ -555,7 +554,6 @@ return view.extend({
 		});
 
 		function switchCfgTab(tab) {
-			activeCfgTab = tab;
 			tabBtnManual.className = 'ota-seg-btn' + (tab === 'manual' ? ' is-active' : '');
 			tabBtnAdvanced.className = 'ota-seg-btn' + (tab === 'advanced' ? ' is-active' : '');
 			manualPane.style.display = tab === 'manual' ? '' : 'none';

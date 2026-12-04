@@ -90,8 +90,6 @@ def main():
         if pinned is not None and actual != pinned["commit"]:
             raise ValueError("source revision mismatch")
         (reports / "source-commit.txt").write_text(actual + "\n")
-        with Path(os.environ["GITHUB_ENV"]).open("a") as stream:
-            stream.write("WRT_HASH=" + actual + "\n")
     elif args.command == "feeds":
         source = tree / "feeds.conf"
         if not source.exists():

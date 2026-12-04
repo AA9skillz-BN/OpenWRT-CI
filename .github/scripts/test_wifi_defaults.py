@@ -132,7 +132,6 @@ class WifiPatchTests(unittest.TestCase):
                            WRT_SSID=options["WRT_SSID"], WRT_WORD=str(options["WRT_WORD"]),
                            WRT_IP=options["WRT_IP"], WRT_NAME=options["WRT_NAME"],
                            WRT_THEME=options["WRT_THEME"], WRT_MARK="fixture", WRT_DATE="fixture",
-                           WRT_PACKAGE="", WRT_TARGET="mediatek", WRT_WIFI="none",
                            WIFI_TEST_PYTHON=Path(sys.executable).as_posix(),
                            WIFI_TEST_SETTINGS=(REPO / "Scripts/Settings.sh").as_posix())
                 command = 'python3() { "$WIFI_TEST_PYTHON" "$@"; }; source "$WIFI_TEST_SETTINGS"'

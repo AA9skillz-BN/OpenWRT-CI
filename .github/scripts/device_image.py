@@ -15,9 +15,6 @@ def check_dtb(dtb, data):
     def prop(node, name, kind="s"):
         return output("fdtget", "-t", kind, str(dtb), node, name).split()
 
-    def cells(node, name):
-        return [int(cell, 16) for cell in prop(node, name, "x")]
-
     compatible = prop("/", "compatible")
     if data["supported_device"] not in compatible:
         raise ValueError(f"kernel DTB has wrong compatible: {compatible}")

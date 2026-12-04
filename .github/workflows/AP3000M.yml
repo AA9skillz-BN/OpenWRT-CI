@@ -15,7 +15,6 @@
 name: AP3000M
 
 on:
-  # 手动编译
   workflow_dispatch:
     inputs:
       SOURCE:
@@ -57,55 +56,31 @@ on:
         required: false
         type: boolean
 
-#CI权限
 permissions:
   contents: write
   actions: write
 
-#同一时间只跑一个 AP3000M 构建，避免重复占用缓存与 Actions 额度
+# 同一时间只跑一个 AP3000M 构建，避免重复占用缓存与 Actions 额度
 concurrency:
   group: ap3000m-${{ github.ref }}
   cancel-in-progress: false
 
-#CI任务
 jobs:
   ap3000m:
-    name: AP3000M-${{ inputs.SOURCE }}-${{ inputs.BRANCH }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # 只编 AP3000M 一款，变体在 Config/AP3000M.txt 内调整
-        CONFIG: [AP3000M]
-
-    #调用公用编译核心 DEVICE-CORE.yml
+    name: AP3000M-${{ inputs.SOURCE || 'immortalwrt/immortalwrt' }}-${{ inputs.BRANCH || 'master' }}
     uses: ./.github/workflows/DEVICE-CORE.yml
     with:
-      #编译配置
-      WRT_CONFIG: ${{ matrix.CONFIG }}
+      WRT_PROFILE: AP3000M
       WRT_SOURCE_MODE: ${{ inputs.SOURCE_MODE || 'latest' }}
       WRT_PLUGIN_MODE: ${{ inputs.PLUGIN_MODE || 'auto' }}
       WRT_PUBLISH: ${{ !inputs.BUILD_ONLY }}
-      WRT_PROFILE: AP3000M
-      #默认主题
       WRT_THEME: aurora
-      #默认主机名
       WRT_NAME: AP3000M
-      #默认WIFI名称
       WRT_SSID: AP3000M
-      #默认WIFI密码
       WRT_WORD: 12345678
-      #默认地址
       WRT_IP: 192.168.10.1
-      #默认密码，仅作提示，修改无用
-      WRT_PW: 无
-      #源码链接
-      WRT_REPO: https://github.com/${{ inputs.SOURCE || 'immortalwrt/immortalwrt' }}.git
-      #源码分支
-      WRT_BRANCH: ${{ inputs.BRANCH || 'master' }}
-      #源码名称
       WRT_SOURCE: ${{ inputs.SOURCE || 'immortalwrt/immortalwrt' }}
-      #插件调整
+      WRT_BRANCH: ${{ inputs.BRANCH || 'master' }}
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      #仅输出配置文件
       WRT_PREVIEW_RUN_ID: ${{ inputs.PREVIEW_RUN_ID }}
       WRT_TEST: ${{ inputs.TEST || false }}

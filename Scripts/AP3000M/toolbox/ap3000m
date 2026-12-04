@@ -24,7 +24,6 @@ UBUS_BIN="${AP3000M_UBUS_BIN:-ubus}"
 INIT_DIR="${AP3000M_INIT_DIR:-/etc/init.d}"
 NET_TUNE_BIN="${AP3000M_NET_TUNE_BIN:-/usr/sbin/ap3000m-net-tune}"
 OTA_BIN="${AP3000M_OTA_BIN:-/usr/sbin/ap3000m-ota}"
-SELF_BIN="${AP3000M_SELF_BIN:-/usr/sbin/ap3000m}"
 
 say() { printf '%s\n' "$*"; }
 step() { printf '==> %s\n' "$*"; }

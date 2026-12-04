@@ -13,9 +13,6 @@ name: DEVICE-CORE
         required: false
         default: true
         type: boolean
-      WRT_CONFIG:
-        required: true
-        type: string
       WRT_THEME:
         required: true
         type: string
@@ -29,12 +26,6 @@ name: DEVICE-CORE
         required: true
         type: string
       WRT_IP:
-        required: true
-        type: string
-      WRT_PW:
-        required: true
-        type: string
-      WRT_REPO:
         required: true
         type: string
       WRT_BRANCH:
@@ -66,14 +57,12 @@ name: DEVICE-CORE
         type: string
 env:
   WRT_PROFILE: ${{inputs.WRT_PROFILE}}
-  WRT_CONFIG: ${{inputs.WRT_CONFIG}}
   WRT_THEME: ${{inputs.WRT_THEME}}
   WRT_NAME: ${{inputs.WRT_NAME}}
   WRT_SSID: ${{inputs.WRT_SSID}}
   WRT_WORD: ${{inputs.WRT_WORD}}
   WRT_IP: ${{inputs.WRT_IP}}
-  WRT_PW: ${{inputs.WRT_PW}}
-  WRT_REPO: ${{inputs.WRT_REPO}}
+  WRT_REPO: https://github.com/${{inputs.WRT_SOURCE}}.git
   WRT_BRANCH: ${{inputs.WRT_BRANCH}}
   WRT_SOURCE: ${{inputs.WRT_SOURCE}}
   WRT_PREVIEW_RUN_ID: ${{inputs.WRT_PREVIEW_RUN_ID}}
@@ -149,7 +138,7 @@ jobs:
       run: |
         WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")
         WRT_SAFE_BRANCH=${WRT_BRANCH//\//-}
-        WRT_RELEASE_TAG="$WRT_CONFIG-${WRT_SOURCE%%/*}-$WRT_SAFE_BRANCH-$WRT_DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        WRT_RELEASE_TAG="$WRT_PROFILE-${WRT_SOURCE%%/*}-$WRT_SAFE_BRANCH-$WRT_DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
         # Older deployed OTA clients do not filter GitHub prerelease flags.
         if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
           WRT_RELEASE_TAG="preview-$WRT_RELEASE_TAG"
@@ -243,28 +232,18 @@ jobs:
         PREPARED_DATE: ${{needs.prepare-release.outputs.date}}
         PREPARED_TAG: ${{needs.prepare-release.outputs.tag}}
       run: |
-        WRT_TARGET=$(grep -m 1 -oP '^CONFIG_TARGET_\K[^=_]+(?=\=y)' "./Config/$WRT_CONFIG.txt")
-        WRT_SUBTARGET=$(grep -m 1 -oP "^CONFIG_TARGET_${WRT_TARGET}_\K[^=_]+(?=\=y)" "./Config/$WRT_CONFIG.txt")
         WRT_DATE=$PREPARED_DATE
-        WRT_WIFI=$(grep -oE 'WIFI-(YES|NO)$' <<< "${WRT_CONFIG^^}" || true); WRT_WIFI=${WRT_WIFI:-none}
-
+        WRT_RELEASE_TAG=$PREPARED_TAG
         {
           echo "WRT_INFO=${WRT_SOURCE%%/*}"
           echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}"
           echo "WRT_DATE=$WRT_DATE"
-          echo "WRT_SUBTARGET=$WRT_SUBTARGET"
-          echo "WRT_TARGET=$WRT_TARGET"
-          echo "WRT_WIFI=$WRT_WIFI"
-          echo "WRT_KVER=none"
-          echo "WRT_LIST=none"
+          echo "WRT_RELEASE_TAG=$WRT_RELEASE_TAG"
         } >> "$GITHUB_ENV"
-        # Reuse the same tag for device labels, packaging and publication.
-        WRT_RELEASE_TAG=$PREPARED_TAG
-        echo "WRT_RELEASE_TAG=$WRT_RELEASE_TAG" >> "$GITHUB_ENV"
         echo "release_tag=$WRT_RELEASE_TAG" >> "$GITHUB_OUTPUT"
         echo "firmware_artifact=firmware-$WRT_PROFILE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-        test "$WRT_PROFILE" = "$WRT_CONFIG"
         test -f "Profiles/$WRT_PROFILE.json"
+        test -f "Config/$WRT_PROFILE.txt"
     - name: Clone Code
       id: clone-code
       run: |
@@ -484,7 +463,7 @@ jobs:
       continue-on-error: true
       uses: actions/upload-artifact@v7
       with:
-        name: build-reports-${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{github.run_attempt}}
+        name: build-reports-${{env.WRT_PROFILE}}-${{env.WRT_INFO}}-${{github.run_attempt}}
         path: ./build-reports/
         retention-days: 7
     - name: Machine Information
