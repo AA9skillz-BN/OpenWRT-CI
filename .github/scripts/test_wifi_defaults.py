@@ -1,39 +1,28 @@
 """Run the actual locked Wi-Fi generators and the shared Settings.sh entry point."""
 from functools import lru_cache
-import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.request
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("wifi_defaults", Path(__file__).with_name("wifi-defaults.py"))
-wifi = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(wifi)
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
-UCODE = os.environ.get("UCODE_TEST_BIN") or shutil.which("ucode")
+from _test_helpers import BASH, REPO, UCODE, cached_download, load_module, write_lf
+
+wifi = load_module("wifi-defaults.py")
 
 
 @lru_cache(maxsize=1)
 def upstreams():
-    locks = json.loads((REPO / "Profiles/sources.lock.json").read_text(encoding="utf-8"))
-    sources = {}
-    for name in ("AP3000M",):
-        item = locks[name]
-        slug = item["url"].removeprefix("https://github.com/").removesuffix(".git")
-        url = f"https://raw.githubusercontent.com/{slug}/{item['commit']}/{wifi.GENERATOR.as_posix()}"
-        with urllib.request.urlopen(url, timeout=60) as response:
-            sources[name] = response.read().decode("utf-8")
-    return sources
+    item = json.loads((REPO / "Profiles/sources.lock.json").read_text(encoding="utf-8"))["AP3000M"]
+    slug = item["url"].removeprefix("https://github.com/").removesuffix(".git")
+    url = f"https://raw.githubusercontent.com/{slug}/{item['commit']}/{wifi.GENERATOR.as_posix()}"
+    return {"AP3000M": cached_download(url, cache_name=f"mac80211-uc-{item['commit']}").decode("utf-8")}
 
 
 def board():
@@ -106,52 +95,48 @@ class WifiPatchTests(unittest.TestCase):
                 wifi.patch_generator(broken, "AP3000M", "12345678", ap3000m_radio_defaults=True)
 
     def test_every_device_image_checks_the_installed_generator_bytes(self):
-        for name in ("AP3000M",):
-            data = json.loads((REPO / f"Profiles/{name}.json").read_text(encoding="utf-8"))
-            items = [item for item in data["required_files"] if item["path"] == "/lib/wifi/mac80211.uc"]
-            self.assertEqual(items, [{"path": "/lib/wifi/mac80211.uc", "build_source": wifi.GENERATOR.as_posix()}])
+        data = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        items = [item for item in data["required_files"] if item["path"] == "/lib/wifi/mac80211.uc"]
+        self.assertEqual(items, [{"path": "/lib/wifi/mac80211.uc", "build_source": wifi.GENERATOR.as_posix()}])
 
     @unittest.skipUnless(BASH, "Bash required")
     def test_settings_entry_point_uses_each_workflows_credentials_and_propagates_failure(self):
-        for workflow in ("AP3000M",):
-            data = yaml.safe_load((REPO / f".github/workflows/{workflow}.yml").read_text(encoding="utf-8"))
-            options = next(iter(data["jobs"].values()))["with"]
-            profile = options["WRT_PROFILE"]
-            source = upstreams()["AP3000M"]
-            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
-                tree = Path(directory)
-                generator = tree / wifi.GENERATOR
-                generator.parent.mkdir(parents=True)
-                generator.write_text(source, encoding="utf-8", newline="\n")
-                for folder in ("feeds/luci/collections", "feeds/luci/modules/luci-mod-system",
-                               "feeds/luci/modules/luci-mod-status", "package/base-files/files/bin"):
-                    (tree / folder).mkdir(parents=True)
-                (tree / "package/base-files/files/bin/config_generate").write_text("hostname='OpenWrt'\n192.168.1.1\n")
-                (tree / ".config").touch()
-                env = dict(os.environ, GITHUB_WORKSPACE=REPO.as_posix(), WRT_PROFILE=profile,
-                           WRT_SSID=options["WRT_SSID"], WRT_WORD=str(options["WRT_WORD"]),
-                           WRT_IP=options["WRT_IP"], WRT_NAME=options["WRT_NAME"],
-                           WRT_THEME=options["WRT_THEME"], WRT_MARK="fixture", WRT_DATE="fixture",
-                           WIFI_TEST_PYTHON=Path(sys.executable).as_posix(),
-                           WIFI_TEST_SETTINGS=(REPO / "Scripts/Settings.sh").as_posix())
-                command = 'python3() { "$WIFI_TEST_PYTHON" "$@"; }; source "$WIFI_TEST_SETTINGS"'
-                result = subprocess.run([BASH, "-ec", command], cwd=tree, env=env,
-                                        text=True, capture_output=True, encoding="utf-8")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                expected = wifi.patch_generator(
-                    source,
-                    options["WRT_SSID"],
-                    str(options["WRT_WORD"]),
-                    ap3000m_radio_defaults=(profile == "AP3000M"),
-                )
-                self.assertEqual(generator.read_text(encoding="utf-8"), expected)
-                # Settings.sh must not hide a missing/changed upstream generator.
-                config_before_failure = (tree / ".config").read_bytes()
-                generator.write_text("unknown upstream layout\n")
-                result = subprocess.run([BASH, "-ec", command], cwd=tree, env=env,
-                                        text=True, capture_output=True, encoding="utf-8")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual((tree / ".config").read_bytes(), config_before_failure)
+        data = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
+        options = next(iter(data["jobs"].values()))["with"]
+        profile = options["WRT_PROFILE"]
+        source = upstreams()["AP3000M"]
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            generator = write_lf(tree / wifi.GENERATOR, source)
+            for folder in ("feeds/luci/collections", "feeds/luci/modules/luci-mod-system",
+                           "feeds/luci/modules/luci-mod-status", "package/base-files/files/bin"):
+                (tree / folder).mkdir(parents=True)
+            (tree / "package/base-files/files/bin/config_generate").write_text("hostname='OpenWrt'\n192.168.1.1\n")
+            (tree / ".config").touch()
+            env = dict(os.environ, GITHUB_WORKSPACE=REPO.as_posix(), WRT_PROFILE=profile,
+                       WRT_SSID=options["WRT_SSID"], WRT_WORD=str(options["WRT_WORD"]),
+                       WRT_IP=options["WRT_IP"], WRT_NAME=options["WRT_NAME"],
+                       WRT_THEME=options["WRT_THEME"], WRT_MARK="fixture", WRT_DATE="fixture",
+                       WIFI_TEST_PYTHON=Path(sys.executable).as_posix(),
+                       WIFI_TEST_SETTINGS=(REPO / "Scripts/Settings.sh").as_posix())
+            command = 'python3() { "$WIFI_TEST_PYTHON" "$@"; }; source "$WIFI_TEST_SETTINGS"'
+            result = subprocess.run([BASH, "-ec", command], cwd=tree, env=env,
+                                    text=True, capture_output=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected = wifi.patch_generator(
+                source,
+                options["WRT_SSID"],
+                str(options["WRT_WORD"]),
+                ap3000m_radio_defaults=(profile == "AP3000M"),
+            )
+            self.assertEqual(generator.read_text(encoding="utf-8"), expected)
+            # Settings.sh must not hide a missing/changed upstream generator.
+            config_before_failure = (tree / ".config").read_bytes()
+            generator.write_text("unknown upstream layout\n")
+            result = subprocess.run([BASH, "-ec", command], cwd=tree, env=env,
+                                    text=True, capture_output=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((tree / ".config").read_bytes(), config_before_failure)
 
 
 @unittest.skipUnless(UCODE, "ucode runtime required (installed by Linux CI)")
@@ -197,16 +182,14 @@ const uci = { cursor: function() { return { get_all: function() { return SAVED; 
             self.assertEqual(generated[f"wireless.default_radio{index}.key"], "")
 
     def test_new_24_and_5ghz_networks_use_the_requested_credentials(self):
-        for name in ("AP3000M",):
-            source = upstreams()["AP3000M"]
-            with self.subTest(profile=name):
-                generated = assignments(self.execute(wifi.patch_generator(source, name, "12345678")))
-                for index, band in ((0, "2g"), (1, "5g")):
-                    self.assertEqual(generated[f"wireless.default_radio{index}.ssid"], name)
-                    self.assertEqual(generated[f"wireless.default_radio{index}.key"], "12345678")
-                    self.assertEqual(generated[f"wireless.default_radio{index}.encryption"], "psk2+ccmp")
-                    self.assertEqual(generated[f"wireless.radio{index}.band"], band)
-                    self.assertEqual(generated[f"wireless.default_radio{index}.disabled"], "0")
+        source = upstreams()["AP3000M"]
+        generated = assignments(self.execute(wifi.patch_generator(source, "AP3000M", "12345678")))
+        for index, band in ((0, "2g"), (1, "5g")):
+            self.assertEqual(generated[f"wireless.default_radio{index}.ssid"], "AP3000M")
+            self.assertEqual(generated[f"wireless.default_radio{index}.key"], "12345678")
+            self.assertEqual(generated[f"wireless.default_radio{index}.encryption"], "psk2+ccmp")
+            self.assertEqual(generated[f"wireless.radio{index}.band"], band)
+            self.assertEqual(generated[f"wireless.default_radio{index}.disabled"], "0")
 
     def test_quoted_values_are_data_not_ucode_or_uci_commands(self):
         ssid = "路由器 ' \\ ${1} `test`"

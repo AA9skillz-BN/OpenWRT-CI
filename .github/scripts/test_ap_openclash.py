@@ -3,7 +3,6 @@ import concurrent.futures
 import functools
 import gzip
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -17,10 +16,9 @@ import unittest
 from unittest.mock import patch
 import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("ap_openclash_core", Path(__file__).with_name("ap3000m-openclash-core.py"))
-core = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(core)
+from _test_helpers import REPO, load_module
+
+core = load_module("ap3000m-openclash-core.py", "ap_openclash_core")
 
 
 def fixture_binary(machine=183, loader=False):

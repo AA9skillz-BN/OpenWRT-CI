@@ -1,29 +1,15 @@
-"""Run actual device scripts with isolated sysfs/UCI and no real upgrades."""
-import importlib.util
-import io
-import json
+"""Run actual device runtime scripts (FM350 shared lib, first-boot, RNDIS guard, cron) in isolation."""
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import sys
-import tarfile
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[2]
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
+from _test_helpers import BASH, FM350_COMMON, REPO, run_bash
 
 
 def read(name):
     return (REPO / name).read_text(encoding="utf-8")
-
-
-def module(path):
-    spec = importlib.util.spec_from_file_location("fixture_module", REPO / path)
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
-    return result
 
 
 @unittest.skipUnless(BASH, "bash required")
@@ -34,15 +20,124 @@ class RuntimeTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def shell(self, source, body="", args=()):
-        script = self.root / "run.sh"
-        script.write_text(('TASK_TMP=$(cygpath -u "$TASK_TMP")\n' if os.name == "nt" else "") + source + "\n" + body, encoding="utf-8", newline="\n")
-        return subprocess.run([BASH, script.as_posix(), *args], text=True, capture_output=True,
-                              encoding="utf-8", env=dict(os.environ, TASK_TMP=self.root.as_posix(),
-                                                        TASK_PYTHON=Path(sys.executable).as_posix()))
+        return run_bash(self.root, source + "\n" + body, args=args, filename="run.sh")
 
     def guard(self, body):
         source = read("Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
         return self.shell(source, 'sleep() { :; }\nlog() { :; }\n' + body)
+
+    def test_fm350_common_identity_at_port_and_carrier_apn_helpers(self):
+        result = self.shell(f'. "{FM350_COMMON.as_posix()}"', r'''
+set -eu
+export MSYS=winsymlinks:nativestrict
+bus="$TASK_TMP/bus/usb/devices"
+fm350="$TASK_TMP/devices/2-1"
+other="$TASK_TMP/devices/1-1"
+mkdir -p "$bus" "$fm350/2-1:1.6/ttyUSB3" "$other/1-1:1.6/ttyUSB0"
+printf '0e8d\n' > "$fm350/idVendor"
+printf '7127\n' > "$fm350/idProduct"
+printf '0e8d\n' > "$other/idVendor"
+printf '1234\n' > "$other/idProduct"
+ln -s "$fm350/2-1:1.6" "$bus/2-1:1.6"
+ln -s "$other/1-1:1.6" "$bus/1-1:1.6"
+ln -s "$fm350" "$bus/2-1"
+ln -s "$other" "$bus/1-1"
+
+fm350_is_ifc "$bus/2-1:1.6" || exit 90
+if fm350_is_ifc "$bus/1-1:1.6"; then exit 91; fi
+if fm350_is_ifc "$bus/missing"; then exit 92; fi
+fm350_usb_present "$bus" || exit 93
+[ "$(fm350_find_at_port "$bus")" = "/dev/ttyUSB3" ] || exit 94
+[ "$(fm350_apn_for_imsi 460022891828267)" = "CMNET" ] || exit 95
+[ "$(fm350_apn_for_imsi 460115674800448)" = "CTNET" ] || exit 96
+[ "$(fm350_apn_for_imsi 460011234567890)" = "3GNET" ] || exit 97
+[ "$(fm350_apn_for_imsi 460151234567890)" = "CBNET" ] || exit 98
+if fm350_apn_for_imsi 999991234567890 >/dev/null; then exit 99; fi
+fm350_is_default_apn "ctnet" || exit 100
+fm350_is_default_apn "" || exit 101
+if fm350_is_default_apn "custom.vpdn.apn"; then exit 102; fi
+''')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_first_boot_fm350_sets_legacy_unbound_policy_for_stock_17_firmware(self):
+        source = read("Scripts/AP3000M/fm350-ap3000m")
+        adapted = (
+            source.replace("$(fm350_find_at_port)", "$(mock_find_at_port)")
+            .replace("/etc/init.d/fm350d", "mock_init")
+            .replace("exit 0", "return 0")
+            .replace("exit 1", "return 1")
+        )
+        harness = f"""
+run_first_boot() {{
+{adapted}
+}}
+mock_find_at_port() {{ printf '/dev/ttyUSB3'; }}
+mock_init() {{ return 1; }}
+logger() {{ :; }}
+
+fm350d() {{
+  case "$1" in
+    info) printf '{{"info":{{"imsi":"460022891828267","firmware":"81600.0000.00.29.23.17"}},"ok":true}}\\n' ;;
+    at) printf '{{"result":"+CGDCONT: 1,\\"IPV4V6\\",\\"ims\\"\\\\n+CGDCONT: 2,\\"IPV4V6\\",\\"CMNET\\"\\\\nOK"}}\\n' ;;
+  esac
+}}
+uci() {{
+  case "$*" in
+    "-q get fm350.main.at_port") printf '/dev/ttyUSB1' ;;
+    "-q get fm350.main.unbound_policy") printf 'auto' ;;
+    "-q get fm350.main.apn") printf 'ctnet' ;;
+    "-q get fm350.main.cid") printf '1' ;;
+    set*) printf '%s\\n' "$*" >> "$TASK_TMP/uci_sets" ;;
+  esac
+}}
+run_first_boot > "$TASK_TMP/out" || exit 90
+grep -qx 'set fm350.main.at_port=/dev/ttyUSB3' "$TASK_TMP/uci_sets" || exit 91
+grep -qx 'set fm350.main.unbound_policy=legacy' "$TASK_TMP/uci_sets" || exit 92
+grep -qx 'set fm350.main.apn=CMNET' "$TASK_TMP/uci_sets" || exit 93
+grep -qx 'set fm350.main.cid=2' "$TASK_TMP/uci_sets" || exit 94
+grep -q '460022\\*\\*\\*\\*' "$TASK_TMP/out" || exit 95
+! grep -q '460022891828267' "$TASK_TMP/out" || exit 96
+"""
+        result = self.shell(harness)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_rdnis_guard_stops_daemon_before_cfun_and_filters_usb_vid_pid(self):
+        source = read("Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
+        adapted = source.replace("/etc/init.d/fm350d", "fm350d_init")
+        harness = f"""
+{adapted}
+sleep() {{ :; }}
+log() {{ printf '%s\\n' "$*" >> "$TASK_TMP/logs"; }}
+timeout() {{ shift; "$@"; }}
+mkdir -p "$TASK_TMP/devices/1-1/1-1:1.6/ttyUSB0" "$TASK_TMP/devices/2-1/2-1:1.6/ttyUSB3" "$TASK_TMP/bus"
+printf '1a86\\n' > "$TASK_TMP/devices/1-1/idVendor"
+printf '7523\\n' > "$TASK_TMP/devices/1-1/idProduct"
+printf '0e8d\\n' > "$TASK_TMP/devices/2-1/idVendor"
+printf '7127\\n' > "$TASK_TMP/devices/2-1/idProduct"
+ln -s "$TASK_TMP/devices/1-1/1-1:1.6" "$TASK_TMP/bus/1-1:1.6"
+ln -s "$TASK_TMP/devices/2-1/2-1:1.6" "$TASK_TMP/bus/2-1:1.6"
+FM350_USB_DEVICES_DIR="$TASK_TMP/bus"
+
+[ "$(at_port_from_usb)" = "/dev/ttyUSB3" ] || exit 90
+
+# Verify watch_once is silent when offline
+uci() {{ printf '1'; }}
+fm350d_init() {{ printf 'init:%s\\n' "$1" >> "$TASK_TMP/events"; [ "$1" != running ]; }}
+fm350d() {{ printf 'at:%s\\n' "$*" >> "$TASK_TMP/events"; printf '{{"ok":false}}'; }}
+jsonfilter() {{ cat >/dev/null; printf 'false'; }}
+verify_healed() {{ return 0; }}
+watch_once
+[ ! -e "$TASK_TMP/logs" ] || exit 91
+
+# Verify level1 stops fm350d BEFORE sending AT+CFUN=1,1
+rm -f "$TASK_TMP/events"
+uci() {{ if [ "$1" = "-q" ]; then printf '/dev/ttyUSB3'; fi; }}
+level1
+head -n 3 "$TASK_TMP/events" | tr '\\n' ',' | grep -q '^init:stop,init:running,at:at AT+CFUN=1,1,' || exit 92
+grep -q '未收到 AT 复位确认' "$TASK_TMP/logs" || exit 93
+"""
+        result = self.shell(harness)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_disappeared_modem_and_timeout_never_report_recovery(self):
         result = self.guard('''
@@ -182,27 +277,6 @@ exit 0
             "0 0 * * * other-job",
             "15 4 * * * /usr/sbin/ap3000m-ota check --cache >/dev/null 2>&1",
         ])
-
-
-class ReleaseRetentionTests(unittest.TestCase):
-    def test_previews_cannot_evict_stable_and_other_devices_are_untouched(self):
-        cleaner = module(".github/scripts/release-cleanup.py")
-        releases = [{"id": i, "tag_name": f"AP3000M-build-{i}", "published_at": str(i),
-                     "draft": False, "prerelease": False} for i in range(1, 5)]
-        releases += [{"id": i, "tag_name": f"preview-AP3000M-build-{i}", "published_at": str(i),
-                      "draft": False, "prerelease": True} for i in range(5, 9)]
-        releases += [{"id": 99, "tag_name": "AIROHA-build", "draft": False}]
-        plan = cleaner.plan(releases)
-        self.assertEqual([(channel, r["id"]) for _, channel, delete, r in plan if delete],
-                         [("stable", 1), ("preview", 5)])
-        self.assertEqual(len(plan), 8)
-
-    def test_drafts_and_unknown_markers_are_preserved(self):
-        cleaner = module(".github/scripts/release-cleanup.py")
-        self.assertEqual(cleaner.plan([{"draft": True}]), [])
-        self.assertIsNone(cleaner.model_of({"tag_name": "AP3000M-test", "body": "<!-- firmware-model: other -->"}))
-        with self.assertRaises(ValueError):
-            cleaner.plan([], keep=0)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """Regression tests for config and publication gates; no OpenWrt SDK required."""
-import importlib.util
 import io
 import json
 import os
@@ -9,13 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("device_build", Path(__file__).with_name("device-build.py"))
-build = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(build)
-REPO = Path(__file__).resolve().parents[2]
-ROLL_SPEC = importlib.util.spec_from_file_location("roll_device_cache", Path(__file__).with_name("roll-device-cache.py"))
-roll = importlib.util.module_from_spec(ROLL_SPEC)
-ROLL_SPEC.loader.exec_module(roll)
+from _test_helpers import REPO, load_module
+
+build = load_module("device-build.py")
+roll = load_module("roll-device-cache.py")
 
 
 class DeviceContractTests(unittest.TestCase):
@@ -105,14 +101,13 @@ class DeviceContractTests(unittest.TestCase):
             build.merge_config(REPO, self.tree, "AP3000M", self.data)
 
     def test_every_device_critical_package_is_explicitly_configured(self):
-        for name in ("AP3000M",):
-            data = build.profile(REPO, name)
-            build.merge_config(REPO, self.tree, name, data)
-            # Settings.sh adds the workflow theme after fragment merging.
-            theme = "aurora"
-            with (self.tree / ".config").open("a") as stream:
-                stream.write(f"CONFIG_PACKAGE_luci-theme-{theme}=y\nCONFIG_PACKAGE_luci-app-{theme}-config=y\n")
-            build.check_config(self.tree, data)
+        data = build.profile(REPO, "AP3000M")
+        build.merge_config(REPO, self.tree, "AP3000M", data)
+        # Settings.sh adds the workflow theme after fragment merging.
+        theme = "aurora"
+        with (self.tree / ".config").open("a") as stream:
+            stream.write(f"CONFIG_PACKAGE_luci-theme-{theme}=y\nCONFIG_PACKAGE_luci-app-{theme}-config=y\n")
+        build.check_config(self.tree, data)
 
     def test_config_gate_rejects_dropped_package(self):
         with (self.tree / ".config").open("a") as stream:
@@ -166,7 +161,7 @@ class DeviceContractTests(unittest.TestCase):
             self.verify()
 
     def test_wrong_device_cannot_publish(self):
-        self.metadata["supported_devices"] = ["cudy,tr3000-v1"]
+        self.metadata["supported_devices"] = ["example,other-board"]
         with self.assertRaisesRegex(ValueError, "wrong supported_devices"):
             self.verify()
 
@@ -296,7 +291,7 @@ class CacheRetentionTests(unittest.TestCase):
         return [call.args[0][3] for call in deleting.call_args_list]
 
     def test_unrelated_model_cache_is_never_deleted(self):
-        entries = [{"id": 1, "key": "wrt-v2-tr3000-512-linux-x64-dl-old", "createdAt": "1"}]
+        entries = [{"id": 1, "key": "wrt-v2-other-model-linux-x64-dl-old", "createdAt": "1"}]
         self.assertEqual(self.plan(entries), [])
 
     def test_missing_current_cache_keeps_fallback(self):

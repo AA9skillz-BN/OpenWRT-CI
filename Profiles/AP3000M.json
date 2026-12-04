@@ -166,6 +166,10 @@
       "executable": true
     },
     {
+      "path": "/usr/share/ap3000m/fm350-common.sh",
+      "source": "Scripts/AP3000M/fm350/fm350-common.sh"
+    },
+    {
       "path": "/usr/sbin/ap3000m-fm350-prepare",
       "source": "Scripts/AP3000M/fm350/ap3000m-fm350-prepare",
       "executable": true
@@ -269,6 +273,10 @@
     {
       "path": "/www/luci-static/resources/view/ap3000m-ota/overview.js",
       "source": "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/ap3000m-ota/overview.css",
+      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css"
     },
     {
       "path": "/lib/wifi/mac80211.uc",

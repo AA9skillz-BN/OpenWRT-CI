@@ -5,23 +5,21 @@ START=90
 STOP=09
 
 start() {
+	. "${AP3000M_FM350_COMMON:-/usr/share/ap3000m/fm350-common.sh}"
 	[ "$(uci -q get fm350.main.usb2_compat)" = 1 ] || return 0
 	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = airpi,ap3000m ] || return 1
-	local port vendor product
-	port=/sys/bus/usb/devices/usb2/2-0:1.0/usb2-port1
-	case "$(readlink -f "$port" 2>/dev/null)" in
-		/sys/devices/platform/soc/11200000.usb/usb2/2-0:1.0/usb2-port1) ;;
-		*) logger -t fm350-usb-compat 'Unexpected USB topology; leaving USB unchanged'; return 1 ;;
-	esac
+	local port dev
+	port="$FM350_USB_DEVICES_DIR/usb2/2-0:1.0/usb2-port1"
+	dev="$FM350_USB_DEVICES_DIR/2-1"
+	fm350_usb3_port_is_reviewed "$port" || {
+		logger -t fm350-usb-compat 'Unexpected USB topology; leaving USB unchanged'
+		return 1
+	}
 	[ -w "$port/disable" ] || return 1
 	[ "$(cat "$port/disable")" != 1 ] || return 0
-	if [ -f /sys/bus/usb/devices/2-1/idVendor ]; then
-		vendor=$(cat /sys/bus/usb/devices/2-1/idVendor)
-		product=$(cat /sys/bus/usb/devices/2-1/idProduct)
-		case "$vendor:$product" in
-			0e8d:7126|0e8d:7127) ;;
-			*) logger -t fm350-usb-compat 'Different USB device present; leaving USB unchanged'; return 1 ;;
-		esac
+	if [ -f "$dev/idVendor" ] && ! fm350_dev_is_reviewed "$dev"; then
+		logger -t fm350-usb-compat 'Different USB device present; leaving USB unchanged'
+		return 1
 	fi
 	if /etc/init.d/fm350d status >/dev/null 2>&1; then
 		logger -t fm350-usb-compat 'Dial daemon already running; apply at next boot'

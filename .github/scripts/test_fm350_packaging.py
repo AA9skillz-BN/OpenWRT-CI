@@ -1,6 +1,5 @@
 """Reproduce the FM350 image mismatch with its real recipe, ELF and sstrip."""
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -13,19 +12,10 @@ import tempfile
 import unittest
 import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
+from _test_helpers import REPO, load_module
 
-
-def module(name):
-    spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), REPO / "Scripts/AP3000M/fm350" / (name + ".py"))
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
-    return result
-
-
-fix = module("fix-packaging")
-pdp = module("fix-pdp-dns")
+fix = load_module("Scripts/AP3000M/fm350/fix-packaging.py")
+pdp = load_module("Scripts/AP3000M/fm350/fix-pdp-dns.py")
 
 
 def download(url, *, cache_name=None, expected_sha256=None):

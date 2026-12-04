@@ -24,7 +24,7 @@ AP3000M.yml
 | 设备选择与专属软件包 | `Config/<机型>.txt` |
 | 配置片段、插件选择、必需包和镜像校验要求 | `Profiles/<机型>.json` |
 | 机型补丁及投放入口 | `Scripts/<机型>/private.sh` + `.github/scripts/ap3000m_assets.py` |
-| 要放进固件的运行时文件与 LuCI OTA 应用 | `Scripts/<机型>/` |
+| 要放进固件的运行时文件与 LuCI OTA 应用 | `Scripts/<机型>/`（含共享 FM350 函数库 `fm350/fm350-common.sh`、独立样式 `overview.css`） |
 | 共享 OTA 模板函数（供多机型复用） | `Scripts/ota/common.sh.in`（改后运行 `render-ota.py`） |
 | 公共配置 / 上游修复脚本 | `Scripts/Settings.sh`、`Scripts/Handles.sh`（fail-fast） |
 | 构建入口和默认参数 | `.github/workflows/<机型入口>.yml` |

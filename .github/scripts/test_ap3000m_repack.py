@@ -1,5 +1,4 @@
 """Unit tests for AP3000M fast ImageBuilder repack overlay, patches, manifest, assets, and verification helpers."""
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -8,10 +7,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("ap3000m_repack", REPO / ".github/scripts/ap3000m-repack.py")
-mod = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(mod)
+from _test_helpers import REPO, load_module
+
+mod = load_module("ap3000m-repack.py")
 
 
 class Ap3000mRepackTests(unittest.TestCase):
@@ -67,7 +65,9 @@ class Ap3000mRepackTests(unittest.TestCase):
             self.assertTrue(staged)
             # LuCI OTA files belong in package/luci-app-ap3000m-ota, not package/base-files/files.
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.js").exists())
+            self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.css").exists())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/Makefile").is_file())
+            self.assertTrue((tree / "package/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
             for entry in mod.SYSUPGRADE_KEEP:

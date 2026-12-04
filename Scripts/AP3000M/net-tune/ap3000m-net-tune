@@ -20,6 +20,8 @@
 
 set -u
 
+. "${AP3000M_FM350_COMMON:-/usr/share/ap3000m/fm350-common.sh}"
+
 MTU_CACHE=/etc/ap3000m-mtu
 PING_HOST4=223.5.5.5
 PING_HOST6=2400:3200::1
@@ -50,17 +52,7 @@ rps_mask() {
 }
 
 is_reviewed_fm350_usb() {
-	case "$(readlink -f "$USB3_PORT" 2>/dev/null)" in
-		/sys/devices/platform/soc/11200000.usb/usb2/2-0:1.0/usb2-port1) ;;
-		*) return 1 ;;
-	esac
-	[ -f "$USB3_DEV/idVendor" ] && [ -f "$USB3_DEV/idProduct" ] || return 1
-	v=$(cat "$USB3_DEV/idVendor" 2>/dev/null)
-	p=$(cat "$USB3_DEV/idProduct" 2>/dev/null)
-	case "$v:$p" in
-		0e8d:7126|0e8d:7127) return 0 ;;
-		*) return 1 ;;
-	esac
+	fm350_usb3_port_is_reviewed "$USB3_PORT" && fm350_dev_is_reviewed "$USB3_DEV"
 }
 
 lock_usb3_power_u0() {
@@ -199,7 +191,7 @@ probe_mtu() {
 				uci -q set network.fm350.mtu="$mtu" 2>/dev/null
 				uci -q commit network 2>/dev/null
 			fi
-			log "MTU 实测结果：$mtu（v4_payload=$payload4 v6_checked=$has_v6，经 $ip4）"
+			log "MTU 实测结果：${mtu}（v4_payload=${payload4} v6_checked=${has_v6}，经 ${ip4}）"
 			return 0
 		fi
 	done

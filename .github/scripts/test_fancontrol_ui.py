@@ -1,6 +1,5 @@
 """Exercise the anchor-based latest fan hook (v7.0.5+) and behavioral UI gate."""
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -11,15 +10,11 @@ import sys
 import tarfile
 import tempfile
 import unittest
-import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
-LATEST_COMMIT = "27e9c67f85fde1850db6e265d1b4273786eb075a"
+from _test_helpers import REPO, cached_download, load_module
 
-spec = importlib.util.spec_from_file_location(
-    "fan_ui_fix", REPO / "Scripts/AP3000M/fancontrol/fix-confirm.py")
-fix = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(fix)
+FIX_SCRIPT = REPO / "Scripts/AP3000M/fancontrol/fix-confirm.py"
+fix = load_module(FIX_SCRIPT, "fan_ui_fix")
 
 
 class FanUiTests(unittest.TestCase):
@@ -28,8 +23,7 @@ class FanUiTests(unittest.TestCase):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_text(encoding="utf-8"))["fancontrol"]
         url = ("https://codeload.github.com/LianXia233/luci-app-airpi3000m-fancontrol/tar.gz/" +
                lock["commit"])
-        with urllib.request.urlopen(url, timeout=60) as response:
-            cls.archive = response.read()
+        cls.archive = cached_download(url, cache_name=f"fancontrol-{lock['commit']}.tar.gz")
         files = {}
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             for member in archive.getmembers():
@@ -55,7 +49,7 @@ class FanUiTests(unittest.TestCase):
             # Simulate a benign upstream PKG_VERSION bump and comment update.
             bumped_recipe = self.recipe.replace(b"PKG_VERSION:=7.0.5", b"PKG_VERSION:=7.0.6\n# harmless comment")
             (root / fix.RECIPE).write_bytes(bumped_recipe)
-            subprocess.run([sys.executable, str(spec.origin), str(root)],
+            subprocess.run([sys.executable, str(FIX_SCRIPT), str(root)],
                            capture_output=True, check=True, timeout=30)
             menu = json.loads((root / fix.MENU).read_bytes())
             view_name = menu["admin/status/airpi-fancontrol"]["action"]["path"]
@@ -141,7 +135,7 @@ class FanUiTests(unittest.TestCase):
                           repaired.replace(b"res.code !== 0", b"res.rc !== 0")):
             with self.subTest(candidate=candidate[:30]), self.assertRaises(ValueError):
                 fix.patch_view(candidate)
-        self.assertNotIn("LEGACY_HELPER", Path(spec.origin).read_text(encoding="utf-8"))
+        self.assertNotIn("LEGACY_HELPER", FIX_SCRIPT.read_text(encoding="utf-8"))
 
     @unittest.skipIf(os.name == "nt", "actual package install regression runs on Linux")
     def test_actual_latest_install_packages_the_view_selected_by_menu(self):

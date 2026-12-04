@@ -11,11 +11,9 @@ import unittest
 from unittest.mock import patch
 
 import toolchain_cache as cache
-import importlib.util
+from _test_helpers import load_module
 
-ROLL_SPEC = importlib.util.spec_from_file_location("roll_shared_cache", Path(__file__).with_name("roll-device-cache.py"))
-roll = importlib.util.module_from_spec(ROLL_SPEC)
-ROLL_SPEC.loader.exec_module(roll)
+roll = load_module("roll-device-cache.py", "roll_shared_cache")
 
 
 class ToolchainCacheTests(unittest.TestCase):

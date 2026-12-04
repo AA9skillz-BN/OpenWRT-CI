@@ -1,5 +1,4 @@
 """Regression checks for credentials, source snapshots and final image content."""
-import importlib.util
 import io
 import json
 import os
@@ -11,17 +10,9 @@ from unittest.mock import patch
 import yaml
 import device_image
 
-REPO = Path(__file__).resolve().parents[2]
+from _test_helpers import REPO, load_module
 
-
-def module(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name + ".py"))
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
-    return result
-
-
-sources = module("device-sources")
+sources = load_module("device-sources.py")
 
 
 class PipelineTests(unittest.TestCase):
@@ -67,9 +58,8 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("inputs.WRT_PUBLISH", publisher["if"])
 
     def test_every_device_uses_isolated_core(self):
-        for name in ("AP3000M",):
-            data = yaml.safe_load((REPO / f".github/workflows/{name}.yml").read_text(encoding="utf-8"))
-            self.assertTrue(all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()))
+        data = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
+        self.assertTrue(all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()))
 
     def test_version_lock_does_not_follow_a_different_source_silently(self):
         with self.assertRaisesRegex(ValueError, "source differs"):
@@ -95,24 +85,24 @@ class PipelineTests(unittest.TestCase):
                 sources.sha(feed["commit"])
 
     def test_wrong_final_ubi_partition_is_rejected(self):
-        data = {"supported_device": "cudy,tr3000-v1", "ubi_reg": [0x5c0000, 0x1da40000]}
+        data = {"supported_device": "example,nand-board", "ubi_reg": [0x5c0000, 0x1da40000]}
         def fdt(*args):
             if "-l" in args:
                 return "partition@5c0000" if args[-1] == "/" else ""
-            return {"compatible": "cudy,tr3000-v1 mediatek,mt7981", "label": "ubi",
+            return {"compatible": "example,nand-board mediatek,mt7981", "label": "ubi",
                     "reg": "5c0000 4000000"}[args[-1]]
         with patch.object(device_image, "output", side_effect=fdt), self.assertRaisesRegex(ValueError, "wrong UBI"):
             device_image.check_dtb(Path("fixture.dtb"), data)
 
     def test_correct_final_ubi_partition_is_accepted(self):
-        data = {"supported_device": "cudy,tr3000-v1", "ubi_reg": [0x5c0000, 0x1da40000]}
+        data = {"supported_device": "example,nand-board", "ubi_reg": [0x5c0000, 0x1da40000]}
         def fdt(*args):
             if "-l" in args:
                 return "partition@5c0000" if args[-1] == "/" else ""
-            return {"compatible": "cudy,tr3000-v1 mediatek,mt7981", "label": "ubi",
+            return {"compatible": "example,nand-board mediatek,mt7981", "label": "ubi",
                     "reg": "5c0000 1da40000"}[args[-1]]
         with patch.object(device_image, "output", side_effect=fdt):
-            self.assertIn("cudy,tr3000-v1", device_image.check_dtb(Path("fixture.dtb"), data))
+            self.assertIn("example,nand-board", device_image.check_dtb(Path("fixture.dtb"), data))
 
 
     def test_missing_script_in_final_rootfs_is_rejected(self):

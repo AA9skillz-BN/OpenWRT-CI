@@ -1,24 +1,18 @@
 """AP-specific migration, old-file cleanup and real locked LuCI installation."""
-import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 import re
 import shlex
-import shutil
 import subprocess
 import tarfile
 import tempfile
 import unittest
-import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("ap_turboacc", Path(__file__).with_name("ap3000m-turboacc.py"))
-adapt = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(adapt)
-UCODE = os.environ.get("UCODE_TEST_BIN") or shutil.which("ucode")
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
+from _test_helpers import BASH, REPO, UCODE, cached_download, load_module, write_lf
+
+adapt = load_module("ap3000m-turboacc.py", "ap_turboacc")
 LEGACY = {"sw_flow": "1", "hw_flow": "1", "sfe_flow": "0", "hw_wed": "1", "bbr_cca": "1", "fullcone_nat": "1", "fullcone6": "0"}
 
 
@@ -26,17 +20,22 @@ class ApTurboAccTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["turboacc"]
-        with urllib.request.urlopen("https://codeload.github.com/Arthur97172/luci-app-turboacc/tar.gz/" + lock["commit"], timeout=60) as response:
-            cls.archive = response.read()
+        cls.archive = cached_download(
+            "https://codeload.github.com/Arthur97172/luci-app-turboacc/tar.gz/" + lock["commit"],
+            cache_name=f"turboacc-{lock['commit']}.tar.gz",
+        )
         source = json.loads((REPO / "Profiles/sources.lock.json").read_bytes())["AP3000M"]
         raw = source["url"].removesuffix(".git").replace("https://github.com/", "https://raw.githubusercontent.com/") + "/" + source["commit"] + "/package/network/config/firewall4/"
-        with urllib.request.urlopen(raw + "Makefile", timeout=60) as response:
-            recipe = response.read().decode("utf8")
+        recipe = cached_download(raw + "Makefile", cache_name=f"fw4-Makefile-{source['commit']}").decode("utf8")
         revision = re.search(r"^PKG_SOURCE_VERSION:=(\w+)$", recipe, re.M)[1]
-        with urllib.request.urlopen("https://raw.githubusercontent.com/openwrt/firewall4/" + revision + "/root/usr/share/ucode/fw4.uc", timeout=60) as response:
-            original = response.read()
-        with urllib.request.urlopen(raw + "patches/001-firewall4-add-support-for-fullcone-nat.patch", timeout=60) as response:
-            patch = response.read()
+        original = cached_download(
+            "https://raw.githubusercontent.com/openwrt/firewall4/" + revision + "/root/usr/share/ucode/fw4.uc",
+            cache_name=f"fw4-uc-{revision}",
+        )
+        patch = cached_download(
+            raw + "patches/001-firewall4-add-support-for-fullcone-nat.patch",
+            cache_name=f"fw4-fullcone-{source['commit']}.patch",
+        )
         with tempfile.TemporaryDirectory() as directory:
             tree = Path(directory)
             file = tree / "root/usr/share/ucode/fw4.uc"
@@ -64,23 +63,19 @@ class ApTurboAccTests(unittest.TestCase):
                 file.write_bytes(archive.extractfile(member).read())
                 file.chmod(member.mode)
 
-    def run_core(self, settings, actions="defaults(); apply();", original=False, modules=True, stale_hw="1", sonic=False):
+    def run_core(self, settings, actions="defaults(); apply();"):
         if not UCODE:
             self.skipTest("real ucode runtime installed by Linux CI")
         core = (self.package / adapt.CORE).read_text(encoding="utf8")
-        if not original:
-            adapt.configure(self.package)
-            core = (self.package / adapt.CORE).read_text(encoding="utf8")
         files = {"/proc/sys/kernel/osrelease": "6.18.55", "/usr/share/ucode/fw4.uc": self.fw4,
                  "/usr/sbin/nft": "executable provided by required nftables-json package",
                  "/proc/device-tree/compatible": "airpi,ap3000m\u0000mediatek,mt7981\u0000",
                  "/proc/sys/net/ipv4/tcp_available_congestion_control": "cubic reno",
                  "/proc/sys/net/ipv4/tcp_congestion_control": "cubic",
-                 "/sys/module/mt7915e/parameters/wed_enable": "Y", "/var/run/fw4.state": "1"}
-        if modules:
-            files["/lib/modules/6.18.55/nft_fullcone.ko"] = "module"
+                 "/sys/module/mt7915e/parameters/wed_enable": "Y", "/var/run/fw4.state": "1",
+                 "/lib/modules/6.18.55/nft_fullcone.ko": "module"}
         store = {"turboacc": {"config": settings},
-                 "firewall": {"@defaults[0]": {"flow_offloading": "1", "flow_offloading_hw": stale_hw},
+                 "firewall": {"@defaults[0]": {"flow_offloading": "1", "flow_offloading_hw": "1"},
                               "wan": {".type": "zone", "name": "wan", "masq": "1", "network": ["wan"], "custom": "keep"}},
                  "ucitrack": {"old": {".type": "turboacc", "init": "turboacc"},
                               "custom": {".type": "turboacc", "init": "turboacc", "exec": "/keep"},
@@ -108,14 +103,13 @@ const uci = { cursor: function() { return cursor; } };
 function simulate_system(p) {
  push(commands,p);
  if (p == 'modprobe tcp_bbr 2>/dev/null') files['/proc/sys/net/ipv4/tcp_available_congestion_control']='cubic reno bbr';
- if (index(p, 'turboacc_probe') >= 0) return SONIC && index(p, 'masquerade fullcone') >= 0 ? 0 : 1;
+ if (index(p, 'turboacc_probe') >= 0) return 1;
  return 0;
 }
-'''.replace("STORE", json.dumps(store)).replace("FILES", json.dumps(files)).replace("SONIC", "true" if sonic else "false")
+'''.replace("STORE", json.dumps(store)).replace("FILES", json.dumps(files))
         core = core.replace("import * as fs from 'fs';", "").replace("import * as uci from 'uci';", "")
         core = core.replace("export { detect, apply, stop, defaults, status };", "").replace("system(", "simulate_system(")
-        script = self.top / "runtime.uc"
-        script.write_text(harness + core + "\n" + actions + "\nprintf('%J', {store,files,commands,writes,commits});\n", encoding="utf8", newline="\n")
+        script = write_lf(self.top / "runtime.uc", harness + core + "\n" + actions + "\nprintf('%J', {store,files,commands,writes,commits});\n")
         result = subprocess.run([UCODE, str(script)], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -125,7 +119,7 @@ function simulate_system(p) {
         setup = "files['/proc/device-tree/compatible'] = 'airpi,ap3000m\\u0000mediatek,mt7981\\u0000';\n"
         setup += "files['/sys/module/mt7915e/parameters/wed_enable'] = " + json.dumps(wed) + ";\n"
         setup += "store.firewall['@defaults[0]'] = " + json.dumps(firewall or {"flow_offloading": "1", "flow_offloading_hw": "1", "fullcone": "1", "fullcone6": "0"}) + ";\n"
-        return self.run_core(settings, setup + actions, original=True)
+        return self.run_core(settings, setup + actions)
 
     def template(self):
         adapt.configure(self.package)
@@ -222,8 +216,7 @@ function simulate_system(p) {
             prefix = "/" + prefix[0].lower() + prefix[2:]
         source = (REPO / "Scripts/AP3000M/turboacc/cleanup-legacy.sh").read_text(encoding="utf8")
         source = re.sub(r"(?<![\w/])/(etc|usr|tmp)/", lambda m: shlex.quote(prefix) + "/" + m[1] + "/", source)
-        script = self.top / "cleanup.sh"
-        script.write_text(source, encoding="utf8", newline="\n")
+        script = write_lf(self.top / "cleanup.sh", source)
         for _ in range(2):
             result = subprocess.run([BASH, str(script)], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -238,8 +231,7 @@ function simulate_system(p) {
         adapt.configure(self.package)
         lock = json.loads((REPO / "Profiles/sources.lock.json").read_bytes())["AP3000M"]["feeds"]["luci"]
         raw = lock["url"].removesuffix(".git").replace("https://github.com/", "https://raw.githubusercontent.com/") + "/" + lock["commit"] + "/luci.mk"
-        with urllib.request.urlopen(raw, timeout=60) as response:
-            luci = response.read()
+        luci = cached_download(raw, cache_name=f"luci-mk-{lock['commit']}")
         (self.top / "feeds/luci").mkdir(parents=True)
         (self.top / "feeds/luci/luci.mk").write_bytes(luci)
         (self.top / "include").mkdir()

@@ -2,6 +2,8 @@
 # Recover the observed registered-but-inactive FM350 context before its daemon.
 set -u
 
+. "${AP3000M_FM350_COMMON:-/usr/share/ap3000m/fm350-common.sh}"
+
 log() { logger -t fm350-prepare "$*"; }
 enabled() {
 	[ "$(uci -q get fm350.main.enabled)" != 0 ] &&
@@ -46,38 +48,16 @@ restore_radio() {
 sync_carrier_apn() {
 	local cur_apn cur_upper imsi imsi_masked target="" cimi
 	cur_apn=$(uci -q get fm350.main.apn || true)
-	case "$cur_apn" in
-		""|ctnet|CTNET|cmnet|CMNET|3gnet|3GNET|cbnet|CBNET|ims|IMS) ;;
-		*) return 0 ;;
-	esac
+	fm350_is_default_apn "$cur_apn" || return 0
 	cimi=$(at 'AT+CIMI') || return 0
 	imsi=$(printf '%s\n' "$cimi" | grep -oE '^[0-9]{6,}$' | head -n 1)
-	case "$imsi" in
-		46000*|46002*|46004*|46007*|46008*|46020*) target="CMNET" ;;
-		46003*|46005*|46011*|46012*|46013*) target="CTNET" ;;
-		46001*|46006*|46009*|46010*) target="3GNET" ;;
-		46015*) target="CBNET" ;;
-		*) return 0 ;;
-	esac
+	target=$(fm350_apn_for_imsi "$imsi") || return 0
 	cur_upper=$(printf '%s' "$cur_apn" | tr '[:lower:]' '[:upper:]')
 	if [ "$cur_upper" != "$target" ]; then
 		uci set fm350.main.apn="$target" && uci commit fm350 || return 0
 		imsi_masked=$(printf '%.6s****' "$imsi")
 		log "Corrected default APN from ${cur_apn:-empty} to $target for IMSI $imsi_masked"
 	fi
-}
-
-fm350_usb_present() {
-	local dev v p
-	for dev in /sys/bus/usb/devices/*; do
-		[ -f "$dev/idVendor" ] && [ -f "$dev/idProduct" ] || continue
-		v=$(cat "$dev/idVendor" 2>/dev/null)
-		p=$(cat "$dev/idProduct" 2>/dev/null)
-		case "$v:$p" in
-			0e8d:7126|0e8d:7127) return 0 ;;
-		esac
-	done
-	return 1
 }
 
 main() {
@@ -94,7 +74,7 @@ main() {
 		return 0
 	fi
 	log 'Checking modem readiness before normal dial service'
-	local port cid n usb vendor product response
+	local port cid n usb response
 	port=$(uci -q get fm350.main.at_port) || return 1
 	cid=$(uci -q get fm350.main.cid) || return 1
 	case "$port" in /dev/ttyUSB[0-9]|/dev/ttyUSB[0-9][0-9]) ;; *) return 1 ;; esac
@@ -111,9 +91,7 @@ main() {
 	[ -c "$port" ] || { log 'AT port did not enumerate; leaving retry to dial daemon'; return 1; }
 	usb=$(readlink -f "/sys/class/tty/${port##*/}/device")
 	while [ "$usb" != / ] && [ ! -f "$usb/idVendor" ]; do usb=${usb%/*}; [ -n "$usb" ] || usb=/; done
-	[ -f "$usb/idVendor" ] || return 1
-	vendor=$(cat "$usb/idVendor") product=$(cat "$usb/idProduct")
-	case "$vendor:$product" in 0e8d:7126|0e8d:7127) ;; *) log 'Unreviewed modem; leaving it unchanged'; return 1 ;; esac
+	fm350_dev_is_reviewed "$usb" || { log 'Unreviewed modem; leaving it unchanged'; return 1; }
 	response=$(at 'AT+CPIN?') || return 1
 	printf '%s\n' "$response" | grep -q '^+CPIN: READY$' || { log 'SIM not ready; leaving normal dial retry enabled'; return 1; }
 	sync_carrier_apn

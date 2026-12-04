@@ -1,25 +1,21 @@
-"""Draft cleanup must prove ownership, terminal failure and a full grace day."""
+"""Draft cleanup and release retention must prove ownership, terminal failure and grace day."""
 import copy
 from datetime import datetime, timezone
-import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 import yaml
 
-SPEC = importlib.util.spec_from_file_location("cleanup", Path(__file__).with_name("release-cleanup.py"))
-cleanup = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(cleanup)
+from _test_helpers import BASH, JQ, REPO as REPO_PATH, load_module, write_lf
+
+cleanup = load_module("release-cleanup.py", "cleanup")
 REPO = "owner/repo"
 SHA = "a" * 40
 NOW = datetime(2026, 10, 28, 12, tzinfo=timezone.utc)
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
-JQ = os.environ.get("OTA_TEST_JQ") or shutil.which("jq")
 
 
 class DraftTests(unittest.TestCase):
@@ -76,7 +72,7 @@ class DraftTests(unittest.TestCase):
 
     def test_running_successful_wrong_attempt_source_or_workflow_is_preserved(self):
         for change in ({"status": "in_progress"}, {"conclusion": "success"}, {"run_attempt": 2},
-                       {"id": 124}, {"head_sha": "b" * 40}, {"path": ".github/workflows/WRT-CORE.yml"},
+                       {"id": 124}, {"head_sha": "b" * 40}, {"path": ".github/workflows/OTHER-WORKFLOW.yml"},
                        {"head_repository": {"full_name": "other/repo"}}, {"updated_at": "invalid"}):
             with self.subTest(change=change):
                 self.assertFalse(cleanup.stale_draft(self.release, REPO, dict(self.run, **change), NOW))
@@ -114,9 +110,8 @@ class DraftTests(unittest.TestCase):
 
     @unittest.skipUnless(BASH and JQ, "bash and jq required")
     def test_publication_failure_cleanup_executes_only_for_its_own_unpublished_draft(self):
-        repo = Path(__file__).resolve().parents[2]
         for wf_name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "AP3000M-Fast-Repack.yml"):
-            workflow = yaml.safe_load((repo / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
+            workflow = yaml.safe_load((REPO_PATH / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
             steps = workflow["jobs"]["publish"]["steps"]
             mark = next(step for step in steps if step["name"] == "Mark pipeline draft ownership")
             self.assertIn('"$GITHUB_SHA"', mark["run"], wf_name)
@@ -137,8 +132,7 @@ class DraftTests(unittest.TestCase):
                         draft["draft"] = False
                     pages = [[draft, draft] if case == "ambiguous" else [draft]]
                     current = dict(draft, draft=False) if case == "published-during-check" else draft
-                    path = Path(directory) / "test.sh"
-                    path.write_text('''
+                    path = write_lf(Path(directory) / "test.sh", '''
 set -eu
 jq() { "$OTA_TEST_JQ" "$@"; }
 gh() {
@@ -148,7 +142,7 @@ gh() {
         *) printf '%s' "$DETAIL";;
     esac
 }
-''' + script["run"], encoding="utf-8", newline="\n")
+''' + script["run"])
                     env = dict(os.environ, GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
                                GITHUB_SHA=SHA, BUILD_SHA="b" * 40, RELEASE_TAG=draft["tag_name"],
                                OTA_TEST_JQ=Path(JQ).as_posix(), PAGES=json.dumps(pages), DETAIL=json.dumps(current))
@@ -158,6 +152,25 @@ gh() {
                     self.assertEqual(deleted.exists(), case == "owned")
                     if deleted.exists():
                         self.assertEqual(deleted.read_text(), "api --method DELETE repos/owner/repo/releases/10")
+
+
+class ReleaseRetentionTests(unittest.TestCase):
+    def test_previews_cannot_evict_stable_and_other_devices_are_untouched(self):
+        releases = [{"id": i, "tag_name": f"AP3000M-build-{i}", "published_at": str(i),
+                     "draft": False, "prerelease": False} for i in range(1, 5)]
+        releases += [{"id": i, "tag_name": f"preview-AP3000M-build-{i}", "published_at": str(i),
+                      "draft": False, "prerelease": True} for i in range(5, 9)]
+        releases += [{"id": 99, "tag_name": "OTHER-MODEL-build", "draft": False}]
+        plan = cleanup.plan(releases)
+        self.assertEqual([(channel, r["id"]) for _, channel, delete, r in plan if delete],
+                         [("stable", 1), ("preview", 5)])
+        self.assertEqual(len(plan), 8)
+
+    def test_drafts_and_unknown_markers_are_preserved(self):
+        self.assertEqual(cleanup.plan([{"draft": True}]), [])
+        self.assertIsNone(cleanup.model_of({"tag_name": "AP3000M-test", "body": "<!-- firmware-model: other -->"}))
+        with self.assertRaises(ValueError):
+            cleanup.plan([], keep=0)
 
 
 if __name__ == "__main__":

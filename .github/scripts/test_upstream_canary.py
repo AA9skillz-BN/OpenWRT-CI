@@ -1,12 +1,10 @@
 """Unit tests for upstream canary reporting and markdown formatting."""
-import importlib.util
-from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("upstream_canary", Path(__file__).with_name("upstream-canary.py"))
-canary = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(canary)
+from _test_helpers import load_module
+
+canary = load_module("upstream-canary.py")
 
 
 class UpstreamCanaryFormatTests(unittest.TestCase):

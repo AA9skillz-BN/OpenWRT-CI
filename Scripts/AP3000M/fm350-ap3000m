@@ -20,39 +20,15 @@
 
 set -u
 
+. "${AP3000M_FM350_COMMON:-/usr/share/ap3000m/fm350-common.sh}"
+
 LOG() { logger -t ap3000m-fm350 "$*"; echo "[ap3000m-fm350] $*"; }
-
-is_fm350_ifc() {
-	local interface parent v p
-	# sysfs bus entries are symlinks to interfaces under their USB device.
-	interface=$(readlink -f "$1") || return 1
-	parent="${interface%/*}"
-	[ -f "$parent/idVendor" ] && [ -f "$parent/idProduct" ] || return 1
-	v=$(cat "$parent/idVendor" 2>/dev/null)
-	p=$(cat "$parent/idProduct" 2>/dev/null)
-	case "$v:$p" in
-		0e8d:7126|0e8d:7127) return 0 ;;
-		*) return 1 ;;
-	esac
-}
-
-find_at_port() {
-	for ifc in /sys/bus/usb/devices/*:1.6 /sys/bus/usb/devices/*:1.2; do
-		[ -d "$ifc" ] && is_fm350_ifc "$ifc" || continue
-		for node in "$ifc"/ttyUSB*; do
-			[ -e "$node" ] || continue
-			printf '/dev/%s' "${node##*/}"
-			return 0
-		done
-	done
-	return 1
-}
 
 # ---- 1 & 2. 等待已核对 VID:PID 的 FM350 AT 接口枚举（最多 40 秒）----
 AT_DEV=""
 i=0
 while [ "$i" -lt 40 ]; do
-	AT_DEV=$(find_at_port) && [ -n "$AT_DEV" ] && break
+	AT_DEV=$(fm350_find_at_port) && [ -n "$AT_DEV" ] && break
 	sleep 1
 	i=$((i + 1))
 done
@@ -89,7 +65,7 @@ if [ -z "$CUR_POLICY" ] || [ "$CUR_POLICY" = "auto" ]; then
 		*29.23.17*)
 			uci set fm350.main.unbound_policy="legacy"
 			CHANGED=1
-			LOG "检测到原厂模组固件 $FW_VER（无内置 atproxy），unbound_policy 设为 legacy 以免自愈空等 600 秒"
+			LOG "检测到原厂模组固件 ${FW_VER}（无内置 atproxy），unbound_policy 设为 legacy 以免自愈空等 600 秒"
 			;;
 		*)
 			CUR_FB=$(uci -q get fm350.main.unbound_fallback_secs)
@@ -102,26 +78,18 @@ if [ -z "$CUR_POLICY" ] || [ "$CUR_POLICY" = "auto" ]; then
 	esac
 fi
 
-APN=""
-case "$IMSI" in
-	46000* | 46002* | 46004* | 46007* | 46008* | 46020*) APN="CMNET" ;;
-	46003* | 46005* | 46011* | 46012* | 46013*) APN="CTNET" ;;
-	46001* | 46006* | 46009* | 46010*) APN="3GNET" ;;
-	46015*) APN="CBNET" ;;
-esac
-
+APN=$(fm350_apn_for_imsi "$IMSI" || true)
 CUR_APN=$(uci -q get fm350.main.apn)
-case "$CUR_APN" in
-	"" | ctnet | CTNET | cmnet | CMNET | 3gnet | 3GNET | cbnet | CBNET | ims | IMS)
-		if [ -n "$APN" ] && [ "$CUR_APN" != "$APN" ]; then
-			uci set fm350.main.apn="$APN"
-			CHANGED=1
-			IMSI_MASKED=$(printf '%.6s****' "$IMSI")
-			LOG "IMSI $IMSI_MASKED → APN $APN"
-		fi
-		;;
-	*) LOG "保留用户自定义 APN：$CUR_APN" ;;
-esac
+if fm350_is_default_apn "$CUR_APN"; then
+	if [ -n "$APN" ] && [ "$CUR_APN" != "$APN" ]; then
+		uci set fm350.main.apn="$APN"
+		CHANGED=1
+		IMSI_MASKED=$(printf '%.6s****' "$IMSI")
+		LOG "IMSI $IMSI_MASKED → APN $APN"
+	fi
+else
+	LOG "保留用户自定义 APN：$CUR_APN"
+fi
 
 # ---- 4. 选一个非 ims 的数据承载 CID ----
 CID=$(fm350d at 'AT+CGDCONT?' 2>/dev/null |
@@ -135,7 +103,7 @@ CID=$(fm350d at 'AT+CGDCONT?' 2>/dev/null |
 if [ "$(uci -q get fm350.main.cid)" != "$CID" ]; then
 	uci set fm350.main.cid="$CID"
 	CHANGED=1
-	LOG "数据承载 CID 设为 $CID（避开 ims 承载）"
+	LOG "数据承载 CID 设为 ${CID}（避开 ims 承载）"
 fi
 
 # ---- 5. 落盘并按需重启守护 ----

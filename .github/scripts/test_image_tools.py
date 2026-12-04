@@ -31,7 +31,7 @@ class ImageToolTests(unittest.TestCase):
             (root / "etc/device-build.tag").write_text("fixture-tag\n")
             (temp / "device.dts").write_text('''/dts-v1/;
 / {
- compatible = "cudy,tr3000-v1", "mediatek,mt7981";
+ compatible = "example,nand-board", "mediatek,mt7981";
  partitions {
   #address-cells = <1>;
   #size-cells = <1>;
@@ -71,14 +71,14 @@ class ImageToolTests(unittest.TestCase):
             with tarfile.open(image, "w") as archive:
                 archive.add(temp / "kernel.itb", arcname="sysupgrade-device/kernel")
                 archive.add(temp / "root.squashfs", arcname="sysupgrade-device/root")
-            data = {"supported_device": "cudy,tr3000-v1", "ubi_reg": [0x5c0000, 0x1da40000],
+            data = {"supported_device": "example,nand-board", "ubi_reg": [0x5c0000, 0x1da40000],
                     "build_tag_file": "/etc/device-build.tag", "required_files": [
                         {"path": "/usr/sbin/device-helper", "source": "helper.sh", "executable": True},
                         {"path": "/etc/rc.d/S99helper", "executable": True}]}
             with tarfile.open(image) as archive, patch.dict(os.environ, {"WRT_RELEASE_TAG": "fixture-tag"}):
                 verify_payload(archive, *archive.getmembers(), data, temp, temp)
             self.assertTrue((temp / "verified-payload.json").is_file())
-            data["forbidden_files"] = ["/etc/init.d/tr3000-bbr", "/old-turboacc.lua"]
+            data["forbidden_files"] = ["/etc/init.d/legacy-helper", "/old-turboacc.lua"]
             with tarfile.open(image) as archive, patch.dict(os.environ, {"WRT_RELEASE_TAG": "fixture-tag"}):
                 verify_payload(archive, *archive.getmembers(), data, temp, temp)
             self.assertEqual(json.loads((temp / "verified-payload.json").read_text())["verified_absent_files"],

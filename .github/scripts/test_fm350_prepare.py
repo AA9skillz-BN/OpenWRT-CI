@@ -3,15 +3,12 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import sys
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[2]
+from _test_helpers import BASH, JQ, REPO, run_bash
+
 SOURCE = REPO / "Scripts/AP3000M/fm350/ap3000m-fm350-prepare"
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
-JQ = os.environ.get("OTA_TEST_JQ") or shutil.which("jq")
 
 MODEM = r'''
 import json, os, sys
@@ -98,13 +95,14 @@ jq() { "$TASK_JQ" "$@"; }
 '''
         if not real_flock:
             mocks += 'flock() { [ "${TASK_LOCKED:-0}" != 1 ]; }\n'
-        prefix = 'TASK_TMP=$(cygpath -u "$TASK_TMP")\n' if os.name == "nt" else ""
-        script = self.root / "run.sh"
-        script.write_text(prefix + source + mocks + '\nmain "$@"\n', encoding="utf-8", newline="\n")
-        return subprocess.run(shell or [BASH, script.as_posix()], capture_output=True, text=True,
-                              timeout=40, env=dict(os.environ, TASK_TMP=self.root.as_posix(),
-                              TASK_TMP_NATIVE=str(self.root), TASK_PYTHON=Path(sys.executable).as_posix(),
-                              TASK_JQ=Path(JQ).as_posix(), **{"TASK_" + k.upper(): v for k, v in switches.items()}))
+        return run_bash(
+            self.root,
+            source + mocks + '\nmain "$@"\n',
+            env={"TASK_" + k.upper(): v for k, v in switches.items()},
+            shell=shell,
+            timeout=40,
+            filename="run.sh",
+        )
 
     def state(self):
         return json.loads((self.root / "state.json").read_text())
@@ -165,7 +163,7 @@ jq() { "$TASK_JQ" "$@"; }
         for switches in ({"port": "/dev/ttyUSB3;reboot"}, {"cid": "0"}, {"cid": "17"}):
             self.assertNotEqual(self.run_helper(**switches).returncode, 0)
             self.assertEqual(self.state(), {})
-        for path, value in (("board", "cudy,tr3000-v1"), ("usb/idVendor", "ffff"),
+        for path, value in (("board", "example,other-board"), ("usb/idVendor", "ffff"),
                             ("usb/idProduct", "ffff")):
             target = self.root / path
             original = target.read_text()
@@ -208,8 +206,7 @@ jq() { "$TASK_JQ" "$@"; }
         for terminated in ("0", "1"):
             (self.root / "done").unlink(missing_ok=True)
             (self.root / "state.json").write_text("{}")
-            script = self.root / "run.sh"
-            result = self.run_helper(term=terminated, shell=[busybox, "ash", str(script)], real_flock=True)
+            result = self.run_helper(term=terminated, shell=[busybox, "ash"], real_flock=True)
             self.assertEqual(result.returncode, int(terminated == "1"), result.stderr)
             self.assertFalse(self.state()["off"])
 

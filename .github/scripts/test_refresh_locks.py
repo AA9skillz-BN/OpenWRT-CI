@@ -1,15 +1,13 @@
 """Unit tests for refreshing Profiles/*.lock.json from verified green build evidence."""
-import importlib.util
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("refresh_locks", REPO / ".github/scripts/refresh-locks.py")
-mod = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(mod)
+from _test_helpers import REPO, load_module
+
+mod = load_module("refresh-locks.py")
 
 OLD_SHA = "1" * 40
 NEW_SHA = "a" * 40

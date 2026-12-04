@@ -8,17 +8,15 @@ import subprocess
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[2]
+from _test_helpers import BASH, JQ, NODE, REPO, run_bash, write_lf
+
 SOURCE = (REPO / "Scripts/AP3000M/ota/ap3000m-ota").read_text(encoding="utf-8").rsplit('\nmain "$@"', 1)[0]
-BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else None)
-JQ = os.environ.get("OTA_TEST_JQ") or shutil.which("jq")
 
 
 @unittest.skipUnless(BASH and JQ, "bash and jq are required")
 class OtaTests(unittest.TestCase):
     def test_legacy_broad_prefix_is_migrated_to_the_official_source(self):
-        script = self.root / "prefix.sh"
-        script.write_text(SOURCE + '\ncfg() { printf "AP3000M-"; }\ntag_prefix\n', encoding="utf-8", newline="\n")
+        script = write_lf(self.root / "prefix.sh", SOURCE + '\ncfg() { printf "AP3000M-"; }\ntag_prefix\n')
         result = subprocess.run([BASH, script.as_posix()],
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -30,8 +28,7 @@ class OtaTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def shell(self, body, **environment):
-        script = self.root / "test.sh"
-        script.write_text(SOURCE + '''
+        body_full = SOURCE + '''
 jq() { "$OTA_TEST_JQ" "$@"; }
 tag_prefix() { printf 'AP3000M-'; }
 work_dir() { printf '%s' "$TASK_TMP"; }
@@ -57,9 +54,8 @@ curl() {
     done
     return 1
 }
-''' + body, encoding="utf-8", newline="\n")
-        env = dict(os.environ, TASK_TMP=self.root.as_posix(), OTA_TEST_JQ=Path(JQ).as_posix(), **environment)
-        return subprocess.run([BASH, script.as_posix()], env=env, capture_output=True, text=True, encoding="utf-8")
+''' + body
+        return run_bash(self.root, body_full, env=environment)
 
     def release(self, tag="AP3000M-test", **overrides):
         release = {"id": 1, "tag_name": tag, "draft": False, "prerelease": False,
@@ -421,6 +417,49 @@ cmd_boot_hook
 grep -q '退出码: 0' "$POST_LOG_FILE" || exit 99
 ''', API_JSON="[]")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_ota_retains_latest_three_surviving_backups_and_uses_posix_df(self):
+        self.assertIn('df -Pk "$d"', SOURCE)
+        result = self.shell('''
+mkdir -p "$BACKUP_DIR"
+touch -t 202601010001 "$BACKUP_DIR/config-old1.tar.gz"
+touch -t 202601010002 "$BACKUP_DIR/config-old2.tar.gz"
+touch -t 202601010003 "$BACKUP_DIR/config-old3.tar.gz"
+printf 'good' > "$TASK_TMP/img.bin"
+sysupgrade() {
+  if [ "$1" = "-b" ]; then
+    printf 'bk' > "$2"
+    touch -t 202601010004 "$2"
+    return 0
+  fi
+  return 0
+}
+cmd_upgrade --image "$TASK_TMP/img.bin" --keep --yes >/dev/null 2>&1
+[ "$(ls -1 "$BACKUP_DIR"/config-*.tar.gz | wc -l)" -eq 3 ] || exit 90
+[ ! -e "$BACKUP_DIR/config-old1.tar.gz" ] || exit 91
+''', API_JSON="[]")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_ota_overview_uses_darkmode_safe_tokens_static_css_and_luci_modal(self):
+        view_dir = REPO / "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota"
+        js_path = view_dir / "overview.js"
+        css_path = view_dir / "overview.css"
+        js_text = js_path.read_text(encoding="utf-8")
+        css_text = css_path.read_text(encoding="utf-8")
+        self.assertIn("'require ui';", js_text)
+        self.assertIn("ui.showModal(", js_text)
+        self.assertIn("overview.css", js_text)
+        self.assertNotIn("confirm(", js_text)
+        for text in (js_text, css_text):
+            self.assertNotIn("#333", text)
+            self.assertNotIn("#e6e6e6", text)
+        self.assertIn(".ota-page", css_text)
+        self.assertIn("--ota-bg", css_text)
+        makefile = (REPO / "Scripts/AP3000M/luci-app-ap3000m-ota/Makefile").read_text(encoding="utf-8")
+        self.assertIn("overview.css", makefile)
+        if NODE:
+            res = subprocess.run([NODE, "--check", str(js_path)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """Exercise plugin snapshots with real local Git remotes, without changing locks."""
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,10 +9,9 @@ from unittest.mock import patch
 
 import yaml
 
-SPEC = importlib.util.spec_from_file_location("plugin_build", Path(__file__).with_name("device-build.py"))
-build = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(build)
-REPO = Path(__file__).resolve().parents[2]
+from _test_helpers import REPO, load_module
+
+build = load_module("device-build.py", "plugin_build")
 
 
 class PluginModeTests(unittest.TestCase):
@@ -205,25 +203,23 @@ class PluginWorkflowTests(unittest.TestCase):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         core = yaml.safe_load((REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8"))
         core_inputs = core["on"]["workflow_call"]["inputs"]
-        for workflow in ("AP3000M",):
-            data = yaml.safe_load((REPO / ".github/workflows" / f"{workflow}.yml").read_text(encoding="utf-8"))
-            manual = data[True]["workflow_dispatch"]["inputs"]
-            for name in ("SOURCE_MODE", "PLUGIN_MODE"):
-                default = manual[name]["default"]
-                self.assertIn(f"| `{name}` | `{default}` |", readme)
-                self.assertEqual(default, core_inputs["WRT_" + name]["default"])
+        data = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
+        manual = data[True]["workflow_dispatch"]["inputs"]
+        for name in ("SOURCE_MODE", "PLUGIN_MODE"):
+            default = manual[name]["default"]
+            self.assertIn(f"| `{name}` | `{default}` |", readme)
+            self.assertEqual(default, core_inputs["WRT_" + name]["default"])
 
     def test_every_device_exposes_and_passes_all_modes_independently(self):
-        for name in ("AP3000M",):
-            workflow = yaml.safe_load((REPO / f".github/workflows/{name}.yml").read_text(encoding="utf-8"))
-            inputs = workflow[True]["workflow_dispatch"]["inputs"]
-            self.assertEqual(inputs["SOURCE_MODE"]["options"], ["locked", "latest"])
-            self.assertEqual(inputs["SOURCE_MODE"]["default"], "latest")
-            self.assertEqual(inputs["PLUGIN_MODE"]["options"], ["auto", "latest", "locked"])
-            self.assertEqual(inputs["PLUGIN_MODE"]["default"], "auto")
-            for job in workflow["jobs"].values():
-                self.assertEqual(job["with"]["WRT_SOURCE_MODE"], "${{ inputs.SOURCE_MODE || 'latest' }}")
-                self.assertEqual(job["with"]["WRT_PLUGIN_MODE"], "${{ inputs.PLUGIN_MODE || 'auto' }}")
+        workflow = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
+        inputs = workflow[True]["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["SOURCE_MODE"]["options"], ["locked", "latest"])
+        self.assertEqual(inputs["SOURCE_MODE"]["default"], "latest")
+        self.assertEqual(inputs["PLUGIN_MODE"]["options"], ["auto", "latest", "locked"])
+        self.assertEqual(inputs["PLUGIN_MODE"]["default"], "auto")
+        for job in workflow["jobs"].values():
+            self.assertEqual(job["with"]["WRT_SOURCE_MODE"], "${{ inputs.SOURCE_MODE || 'latest' }}")
+            self.assertEqual(job["with"]["WRT_PLUGIN_MODE"], "${{ inputs.PLUGIN_MODE || 'auto' }}")
         core = yaml.safe_load((REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8"))
         self.assertEqual(core["on"]["workflow_call"]["inputs"]["WRT_SOURCE_MODE"]["default"], "latest")
         self.assertEqual(core["on"]["workflow_call"]["inputs"]["WRT_PLUGIN_MODE"]["default"], "auto")

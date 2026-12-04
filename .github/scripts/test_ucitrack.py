@@ -1,17 +1,14 @@
 """Check the real LuCI package which installs the ucitrack service."""
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("turboacc_provider", Path(__file__).with_name("ap3000m-turboacc.py"))
-adapt = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(adapt)
+from _test_helpers import REPO, cached_download, load_module
+
+adapt = load_module("ap3000m-turboacc.py", "turboacc_provider")
 # Exact LuCI snapshot shared by the two failed latest-mode builds.
 FAILED_LUCI = "8724b54de3a760294aedeb10a29ffba7e44cca2f"
 SERVICE = "modules/luci-base/root/etc/init.d/ucitrack"
@@ -24,8 +21,8 @@ class UcitrackProviderTests(unittest.TestCase):
         plugin = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["turboacc"]
         originals = {}
         for name in adapt.HASHES:
-            with urllib.request.urlopen("https://raw.githubusercontent.com/Arthur97172/luci-app-turboacc/" + plugin["commit"] + "/" + name, timeout=60) as response:
-                originals[name] = response.read()
+            url = "https://raw.githubusercontent.com/Arthur97172/luci-app-turboacc/" + plugin["commit"] + "/" + name
+            originals[name] = cached_download(url, cache_name=f"turboacc-{plugin['commit']}-{name.replace('/', '_')}")
         # The actual adapted recipe must require the owning package;
         # checking service presence alone missed this dependency error.
         adapted = adapt.patched(originals)["Makefile"].decode()
@@ -37,8 +34,8 @@ class UcitrackProviderTests(unittest.TestCase):
                 top = Path(directory)
                 feed = top / "feeds/luci"
                 for name in ("luci.mk", "LICENSE", "NOTICE", "modules/luci-base/Makefile", SERVICE):
-                    with urllib.request.urlopen("https://raw.githubusercontent.com/immortalwrt/luci/" + revision + "/" + name, timeout=60) as response:
-                        data = response.read()
+                    url = "https://raw.githubusercontent.com/immortalwrt/luci/" + revision + "/" + name
+                    data = cached_download(url, cache_name=f"luci-{revision}-{name.replace('/', '_')}")
                     file = feed / name
                     file.parent.mkdir(parents=True, exist_ok=True)
                     file.write_bytes(data)
@@ -78,15 +75,14 @@ $(eval $(Probe))
                 installed = top / "rootfs/etc/init.d/ucitrack"
                 self.assertEqual(installed.read_bytes(), service.read_bytes())
                 self.assertTrue(installed.stat().st_mode & 0o111)
-                for device in ("AP3000M",):
-                    profile = json.loads((REPO / f"Profiles/{device}.json").read_bytes())
-                    self.assertIn("luci-base", profile["required_packages"])
-                    self.assertNotIn("ucitrack", profile["required_packages"])
-                    required = {item["path"]: item for item in profile["required_files"]}
-                    self.assertEqual(required["/etc/init.d/ucitrack"]["build_source"], "feeds/luci/" + SERVICE)
-                    self.assertTrue(required["/etc/init.d/ucitrack"]["executable"])
-                    self.assertTrue(required["/etc/rc.d/S80ucitrack"]["executable"])
-                    self.assertNotIn("CONFIG_PACKAGE_ucitrack=", (REPO / f"Config/{device}.txt").read_text())
+                profile = json.loads((REPO / "Profiles/AP3000M.json").read_bytes())
+                self.assertIn("luci-base", profile["required_packages"])
+                self.assertNotIn("ucitrack", profile["required_packages"])
+                required = {item["path"]: item for item in profile["required_files"]}
+                self.assertEqual(required["/etc/init.d/ucitrack"]["build_source"], "feeds/luci/" + SERVICE)
+                self.assertTrue(required["/etc/init.d/ucitrack"]["executable"])
+                self.assertTrue(required["/etc/rc.d/S80ucitrack"]["executable"])
+                self.assertNotIn("CONFIG_PACKAGE_ucitrack=", (REPO / "Config/AP3000M.txt").read_text())
         print("Locked and failed-latest LuCI: luci-base installs the exact executable ucitrack service")
 
 

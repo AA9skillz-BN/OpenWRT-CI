@@ -25,6 +25,8 @@
 
 set -u
 
+. "${AP3000M_FM350_COMMON:-/usr/share/ap3000m/fm350-common.sh}"
+
 DEV_DEFAULT="eth2"
 DELAY=120
 MODE="auto"
@@ -67,31 +69,9 @@ snapshot() {
 	printf '%s %s %s' "$rx" "$tx" "$err"
 }
 
-is_fm350_ifc() {
-	local interface parent v p
-	# sysfs bus entries are symlinks to interfaces under their USB device.
-	interface=$(readlink -f "$1") || return 1
-	parent="${interface%/*}"
-	[ -f "$parent/idVendor" ] && [ -f "$parent/idProduct" ] || return 1
-	v=$(cat "$parent/idVendor" 2>/dev/null)
-	p=$(cat "$parent/idProduct" 2>/dev/null)
-	case "$v:$p" in
-		0e8d:7126|0e8d:7127) return 0 ;;
-		*) return 1 ;;
-	esac
-}
+is_fm350_ifc() { fm350_is_ifc "$@"; }
 
-at_port_from_usb() {
-	for ifc in /sys/bus/usb/devices/*:1.6 /sys/bus/usb/devices/*:1.2; do
-		[ -d "$ifc" ] && is_fm350_ifc "$ifc" || continue
-		for node in "$ifc"/ttyUSB*; do
-			[ -e "$node" ] || continue
-			printf '/dev/%s' "${node##*/}"
-			return 0
-		done
-	done
-	return 1
-}
+at_port_from_usb() { fm350_find_at_port "$@"; }
 
 have_ipv4() {
 	ip -4 -o addr show dev "${1:-$(dev)}" scope global 2>/dev/null | grep -q 'inet '

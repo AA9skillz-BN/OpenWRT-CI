@@ -1,6 +1,5 @@
 """Exercise release provenance and attachment checks without external writes."""
 import hashlib
-import importlib.util
 import io
 from pathlib import Path
 import tempfile
@@ -11,10 +10,9 @@ import zipfile
 import actions_evidence as evidence
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("release", Path(__file__).with_name("release-evidence.py"))
-release = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(release)
+from _test_helpers import REPO, load_module
+
+release = load_module("release-evidence.py", "release")
 SHA = "a" * 40
 REPOSITORY = "owner/repo"
 PROFILE = "AP3000M"

@@ -1,6 +1,4 @@
 """Replay PDP responses through the locked Rust plugin and a Linux PTY."""
-import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -10,28 +8,10 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
-import urllib.request
 
-REPO = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location(
-    "fm350_pdp_fix", REPO / "Scripts/AP3000M/fm350/fix-pdp-dns.py")
-fix = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(fix)
+from _test_helpers import REPO, cached_download, load_module
 
-
-def cached_download(cache_name, url):
-    cache_root = os.environ.get("CI_TEST_CACHE_DIR")
-    if cache_root:
-        path = Path(cache_root) / cache_name
-        if path.is_file():
-            return path.read_bytes()
-        with urllib.request.urlopen(url, timeout=60) as response:
-            data = response.read()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        return data
-    with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read()
+fix = load_module("Scripts/AP3000M/fm350/fix-pdp-dns.py", "fm350_pdp_fix")
 
 
 class Fm350PdpTests(unittest.TestCase):
@@ -41,7 +21,7 @@ class Fm350PdpTests(unittest.TestCase):
         if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
             raise AssertionError("review the FM350 patch for a changed package source")
         url = "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"]
-        cls.archive = cached_download(f"luci-app-fm350-{lock['commit']}.tar.gz", url)
+        cls.archive = cached_download(url, cache_name=f"luci-app-fm350-{lock['commit']}.tar.gz")
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             member = next(m for m in archive.getmembers() if m.name.endswith("/rust/" + fix.SOURCE.removeprefix("rust/")))
             cls.original = archive.extractfile(member).read()
