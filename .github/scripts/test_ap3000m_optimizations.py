@@ -533,7 +533,7 @@ grep -q '460022\*\*\*\*' "$TASK_TMP/out" || exit 95
 
     def test_ota_retains_latest_three_surviving_backups_and_uses_posix_df(self):
         source = (REPO / "Scripts/AP3000M/ota/ap3000m-ota").read_text(encoding="utf-8")
-        self.assertIn('df -Pk "$(work_dir)"', source)
+        self.assertIn('df -Pk "$d"', source)
         funcs = source.rsplit('\nmain "$@"', 1)[0]
         harness = f"""
 {funcs}
