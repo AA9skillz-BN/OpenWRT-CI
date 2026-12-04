@@ -75,7 +75,7 @@ valid_item_id() {
 KNOWN_KEEP_MODULES='
 network_wifi|基础网络与 Wi-Fi|core|Wi-Fi 名称密码、LAN IP、DHCP、防火墙、登录密码与 SSH 密钥|/etc/config/network /etc/config/wireless /etc/config/dhcp /etc/config/firewall /etc/config/system /etc/config/dropbear /etc/config/uhttpd /etc/passwd /etc/shadow /etc/dropbear
 fm350|FM350-GL 5G 模组|plugin|拨号 APN/CID、锁频参数、短信归档、IMEI 备份与 MTU 缓存|/etc/config/fm350 /etc/fm350 /etc/ap3000m-mtu
-openbox|Open-Box 代理与面板|plugin|sing-box 内核、节点订阅、规则集、面板数据与自启脚本|/opt/open-box /etc/init.d/openbox /etc/init.d/openbox-panel /etc/rc.d/S98openbox-panel /etc/rc.d/S99openbox /usr/share/luci/menu.d/luci-app-openbox.json /www/luci-static/resources/view/openbox
+openbox|Open-Box 代理与面板|plugin|sing-box 内核、节点订阅、规则集、面板数据与自启脚本|/opt/open-box /etc/init.d/openbox /etc/init.d/openbox-panel /etc/rc.d/S98openbox-panel /etc/rc.d/S99openbox /usr/share/luci/menu.d/luci-app-openbox.json /usr/share/rpcd/acl.d/luci-app-openbox.json /www/luci-static/resources/view/openbox
 openclash|OpenClash 代理|plugin|订阅配置与规则（未改动的内置内核自动跳过以使用新固件内核）|/etc/config/openclash /etc/openclash
 turboacc|TurboACC 网络加速|plugin|软/硬件流卸载、FullCone NAT 与 BBR 拥塞控制|/etc/config/turboacc
 fancontrol|风扇温控 (FanControl)|plugin|温控曲线、自动策略与 PWM 档位配置|/etc/config/airpi-fan

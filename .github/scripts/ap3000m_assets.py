@@ -25,6 +25,7 @@ SYSUPGRADE_KEEP = (
     "/etc/rc.d/S98openbox-panel",
     "/etc/rc.d/S99openbox",
     "/usr/share/luci/menu.d/luci-app-openbox.json",
+    "/usr/share/rpcd/acl.d/luci-app-openbox.json",
     "/www/luci-static/resources/view/openbox",
 )
 
