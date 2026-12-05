@@ -1,11 +1,14 @@
 {%
 	import { getuid, getspnam } from 'luci.core';
-	import { readfile } from 'fs';
+	import { readfile, access } from 'fs';
 
 	const boardinfo = ubus.call('system', 'board') || {};
-	const hostname = striptags(boardinfo.hostname ?? 'AP3000M');
+	const hostname = striptags(boardinfo.hostname ?? 'Router');
+	const boardModel = striptags(boardinfo.model ?? boardinfo.board_name ?? 'OpenWrt');
+	const hasModem = access('/usr/sbin/fm350d') != null || access('/usr/bin/fm350d') != null;
+	const brandSub = hasModem ? `5G CPE · ${boardModel}` : boardModel;
 	const rawTag = trim(readfile('/etc/ap3000m-build.tag') || '');
-	const shortBuild = replace(rawTag, /^AP3000M-/, '');
+	const shortBuild = rawTag ? replace(rawTag, /^AP3000M-/, '') : (boardinfo.release?.revision ?? '');
 	const isBlank = !!blank_page;
 
 	http.prepare_content('text/html; charset=UTF-8');
@@ -28,7 +31,7 @@
 		document.documentElement.setAttribute('data-theme-pref', mode);
 	})();
 	</script>
-	<link rel="stylesheet" href="{{ media }}/cascade.css?v=1.0.2">
+	<link rel="stylesheet" href="{{ media }}/cascade.css?v=1.0.4">
 	{% if (node?.css): %}
 	<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">
 	{% endif %}
@@ -57,7 +60,7 @@
 				</span>
 				<span class="ap-brand-meta">
 					<span class="ap-brand-name">{{ hostname }}</span>
-					<span class="ap-brand-tag">5G CPE · AP3000M</span>
+					<span class="ap-brand-tag" title="{{ entityencode(brandSub, true) }}">{{ entityencode(brandSub, true) }}</span>
 				</span>
 			</a>
 			<button type="button" class="ap-icon-btn ap-sidebar-close" id="ap-sidebar-close" aria-label="Close menu">✕</button>

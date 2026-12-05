@@ -1,10 +1,13 @@
 {%
-	import { readfile } from 'fs';
+	import { readfile, access } from 'fs';
 
 	const boardinfo = ubus.call('system', 'board') || {};
-	const hostname = striptags(boardinfo.hostname ?? 'AP3000M');
+	const hostname = striptags(boardinfo.hostname ?? 'Router');
+	const boardModel = striptags(boardinfo.model ?? boardinfo.board_name ?? 'OpenWrt');
+	const hasModem = access('/usr/sbin/fm350d') != null || access('/usr/bin/fm350d') != null;
+	const loginBadge = hasModem ? '5G CPE' : (boardinfo.release?.distribution ?? 'Router');
 	const rawTag = trim(readfile('/etc/ap3000m-build.tag') || '');
-	const shortBuild = replace(rawTag, /^AP3000M-/, '');
+	const shortBuild = rawTag ? replace(rawTag, /^AP3000M-/, '') : (boardinfo.release?.revision ?? '');
 
 	include('themes/ap3000m/header', { blank_page: true });
 -%}
@@ -30,9 +33,9 @@
 			<div>
 				<div class="ap-login-title-row">
 					<h1 class="ap-login-title">{{ hostname }}</h1>
-					<span class="ap-login-badge">5G CPE</span>
+					<span class="ap-login-badge">{{ entityencode(loginBadge, true) }}</span>
 				</div>
-				<p class="ap-login-sub">AirPi AP3000M · 路由器管理控制台</p>
+				<p class="ap-login-sub">{{ entityencode(boardModel, true) }} · 路由器管理控制台</p>
 			</div>
 		</div>
 

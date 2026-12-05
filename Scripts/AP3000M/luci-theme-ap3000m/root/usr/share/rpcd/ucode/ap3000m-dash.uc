@@ -57,15 +57,17 @@ function readCpuStat() {
 }
 
 function readDiskOverlay() {
-	let out = runCmd('df -Pk /overlay 2>/dev/null || df -Pk / 2>/dev/null');
+	let mount = access('/overlay') != null ? '/overlay' : '/';
+	let out = runCmd(`df -Pk ${mount} 2>/dev/null || df -Pk / 2>/dev/null`);
 	let lines = split(trimStr(out), '\n');
 	if (length(lines) < 2)
-		return { total_kb: 0, used_kb: 0, avail_kb: 0, used_pct: 0 };
+		return { mount, total_kb: 0, used_kb: 0, avail_kb: 0, used_pct: 0 };
 	let cols = split(replace(trim(lines[1]), /\s+/g, ' '), ' ');
 	let total = int(cols[1] || 0);
 	let used = int(cols[2] || 0);
 	let avail = int(cols[3] || 0);
 	return {
+		mount,
 		total_kb: total,
 		used_kb: used,
 		avail_kb: avail,
@@ -74,8 +76,12 @@ function readDiskOverlay() {
 }
 
 function readThermalAndFan() {
+	let cpu_c = null;
 	let wifi_c = null;
 	let phy_c = null;
+	let tz0 = readNum('/sys/class/thermal/thermal_zone0/temp');
+	if (tz0 != null && tz0 > 0)
+		cpu_c = tz0 > 1000 ? (tz0 / 1000.0) : tz0;
 	for (let idx in [0, 1, 2, 3, 4, 5]) {
 		let base = `/sys/class/hwmon/hwmon${idx}`;
 		let name = trimStr(readfile(`${base}/name`));
@@ -88,14 +94,17 @@ function readThermalAndFan() {
 				wifi_c = deg;
 			else if (index(name, 'mdio') >= 0)
 				phy_c = deg;
+			else if (cpu_c == null && (index(name, 'cpu') >= 0 || index(name, 'coretemp') >= 0 || index(name, 'k10temp') >= 0 || index(name, 'soc') >= 0))
+				cpu_c = deg;
 		}
 	}
 
-	let pwm = readNum('/sys/class/hwmon/hwmon2/pwm1');
+	let has_fan = access('/usr/bin/airpi-fanctl', 'x') != null;
+	let pwm = has_fan ? readNum('/sys/class/hwmon/hwmon2/pwm1') : null;
 	let fan_mode = 'auto';
 	let fan_mode_cn = '智能';
 	let fan_daemon = false;
-	if (access('/usr/bin/airpi-fanctl', 'x')) {
+	if (has_fan) {
 		let fout = runCmd('/usr/bin/airpi-fanctl status 2>/dev/null');
 		for (let line in split(fout, '\n')) {
 			let kv = split(trim(line), '=');
@@ -112,13 +121,68 @@ function readThermalAndFan() {
 		}
 	}
 	return {
+		cpu_c,
 		wifi_c,
 		phy_c,
+		has_fan,
 		fan_pwm: pwm,
 		fan_pct: pwm != null ? int((pwm * 100 + 127) / 255) : null,
 		fan_mode,
 		fan_mode_cn,
 		fan_daemon
+	};
+}
+
+function detectDefaultRouteIface() {
+	let raw = readfile('/proc/net/route') || '';
+	for (let line in split(raw, '\n')) {
+		let cols = split(replace(trim(line), /\s+/g, ' '), ' ');
+		if (length(cols) >= 2 && cols[1] == '00000000' && cols[0] != 'Iface')
+			return cols[0];
+	}
+	return '';
+}
+
+function readWanSummary(preferredDev) {
+	let iface = preferredDev || '';
+	let up = false;
+	let proto = '';
+	let ipv4 = '';
+	let gateway = '';
+	let raw = runCmd('ubus call network.interface.wan status 2>/dev/null');
+	if (raw) {
+		try {
+			let st = json(raw);
+			if (st) {
+				up = !!st.up;
+				proto = st.proto || '';
+				if (!iface)
+					iface = st.l3_device || st.device || '';
+				if (st['ipv4-address'] && length(st['ipv4-address']) > 0)
+					ipv4 = st['ipv4-address'][0].address || '';
+				if (st.route) {
+					for (let r in st.route) {
+						if (r.target == '0.0.0.0' && r.nexthop) {
+							gateway = r.nexthop;
+							break;
+						}
+					}
+				}
+			}
+		} catch (e) {}
+	}
+	if (!iface)
+		iface = detectDefaultRouteIface() || 'eth0';
+	return {
+		iface,
+		up,
+		proto,
+		ipv4,
+		gateway,
+		rx_bytes: readNum(`/sys/class/net/${iface}/statistics/rx_bytes`) || 0,
+		tx_bytes: readNum(`/sys/class/net/${iface}/statistics/tx_bytes`) || 0,
+		rx_errors: readNum(`/sys/class/net/${iface}/statistics/rx_errors`) || 0,
+		tx_errors: readNum(`/sys/class/net/${iface}/statistics/tx_errors`) || 0
 	};
 }
 
@@ -148,6 +212,9 @@ function readFm350(dev) {
 		tx_errors: readNum(`/sys/class/net/${dev}/statistics/tx_errors`) || 0,
 		iface: dev
 	};
+
+	if (access('/usr/sbin/fm350d', 'x') == null && access('/usr/bin/fm350d', 'x') == null)
+		return res;
 
 	let raw = runCmd('timeout 3 fm350d status 2>/dev/null');
 	if (raw) {
@@ -225,12 +292,19 @@ const methods = {
 	summary: {
 		call: function() {
 			let u = cursor();
-			let dev = u.get('network', 'fm350', 'device') || 'eth2';
+			let has_modem = access('/usr/sbin/fm350d', 'x') != null || access('/usr/bin/fm350d', 'x') != null;
+			let has_fan = access('/usr/bin/airpi-fanctl', 'x') != null;
+			let has_ota = access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
+			let has_openbox = access('/etc/init.d/openbox') != null;
+			let fm_dev = has_modem ? (u.get('network', 'fm350', 'device') || 'eth2') : '';
+			let wan = readWanSummary(fm_dev);
 			let up_raw = trimStr(readfile('/proc/uptime'));
 			let load_raw = trimStr(readfile('/proc/loadavg'));
 			let load_parts = split(load_raw, ' ');
+			let model = replace(trimStr(readfile('/tmp/sysinfo/model') || readfile('/proc/device-tree/model') || ''), /\x00/g, '') || 'OpenWrt';
+			let arch = trimStr(runCmd('uname -m')) || '';
 
-			let openbox_running = trimStr(runCmd('pgrep -f "openbox-panel" >/dev/null 2>&1 && echo 1 || echo 0')) == '1';
+			let openbox_running = has_openbox && trimStr(runCmd('pgrep -f "openbox-panel" >/dev/null 2>&1 && echo 1 || echo 0')) == '1';
 			let openbox_tun = access('/sys/class/net/openbox-tun') != null;
 
 			let fastpath = u.get('turboacc', 'config', 'fastpath') || 'disabled';
@@ -240,8 +314,16 @@ const methods = {
 
 			return {
 				ts: time(),
+				capabilities: {
+					modem: has_modem,
+					fan: has_fan,
+					ota: has_ota,
+					openbox: has_openbox
+				},
 				system: {
-					hostname: trimStr(readfile('/proc/sys/kernel/hostname')) || 'AP3000M',
+					hostname: trimStr(readfile('/proc/sys/kernel/hostname')) || 'Router',
+					model,
+					arch,
 					kernel: trimStr(runCmd('uname -r')),
 					build_tag: trimStr(readfile('/etc/ap3000m-build.tag')),
 					uptime: int(split(up_raw, ' ')[0] || 0),
@@ -251,7 +333,8 @@ const methods = {
 					disk: readDiskOverlay()
 				},
 				thermal: readThermalAndFan(),
-				fm350: readFm350(dev),
+				wan,
+				fm350: readFm350(wan.iface),
 				services: {
 					openbox: openbox_running,
 					openbox_tun,

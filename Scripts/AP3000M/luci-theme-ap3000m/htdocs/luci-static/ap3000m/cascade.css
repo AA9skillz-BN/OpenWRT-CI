@@ -508,23 +508,195 @@ input[type="checkbox"], input[type="radio"] {
 
 .cbi-section-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 
-/* ===================== Tabs ===================== */
+/* ===================== Tabs & CBI Tabbed Panels (CRITICAL) ===================== */
 .tabs, .cbi-tabmenu {
-	list-style: none; display: flex; flex-wrap: wrap; gap: 4px;
+	list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
 	margin: 0 0 14px; padding: 4px; border-radius: 11px;
 	background: var(--control-bg); border: 1px solid var(--hairline);
 }
-.tabs > li, .cbi-tabmenu > li { margin: 0; }
+.tabs > li, .cbi-tabmenu > li { margin: 0; position: relative; flex-shrink: 0; }
 .tabs > li > a, .cbi-tabmenu > li > a {
-	display: inline-block; padding: 6px 13px; border-radius: 8px;
+	display: inline-flex; align-items: center; gap: 6px;
+	padding: 6px 13px; border-radius: 8px;
 	font-size: 12.5px; font-weight: 500; color: var(--text-muted); text-decoration: none;
+	cursor: pointer; user-select: none;
 	transition: background .15s, color .15s;
 }
-.tabs > li > a:hover, .cbi-tabmenu > li > a:hover { color: var(--text); text-decoration: none; }
-.tabs > li.active > a, .cbi-tabmenu > li.cbi-tab > a {
+.tabs > li > a:hover, .cbi-tabmenu > li > a:hover {
+	color: var(--text); background: var(--control-hover); text-decoration: none;
+}
+.tabs > li.active > a,
+.cbi-tabmenu > li.cbi-tab > a,
+.cbi-tabmenu > li.cbi-tab-active > a {
 	background: var(--brand); color: var(--on-brand); font-weight: 600;
 }
-.cbi-tab-disabled > a { opacity: 0.72; }
+.cbi-tabmenu > li.cbi-tab > a:hover,
+.cbi-tabmenu > li.cbi-tab-active > a:hover {
+	background: var(--brand-hover); color: var(--on-brand);
+}
+.cbi-tabmenu > li.cbi-tab-disabled > a { opacity: 0.85; }
+.cbi-tabmenu > li[data-errors]::after {
+	content: attr(data-errors);
+	position: absolute; top: -5px; right: -5px;
+	min-width: 17px; height: 17px; padding: 0 4px;
+	border-radius: 999px; background: var(--danger); color: #fff;
+	font-size: 10.5px; font-weight: 700;
+	display: inline-flex; align-items: center; justify-content: center;
+	pointer-events: none;
+}
+
+/* Hide inactive CBI tab panes (LuCI ui.js toggles data-tab-active="true"/"false") */
+[data-tab-title] {
+	height: 0 !important;
+	min-height: 0 !important;
+	opacity: 0;
+	overflow: hidden !important;
+	visibility: hidden;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	box-shadow: none !important;
+	pointer-events: none;
+}
+[data-tab-title][data-tab-active="true"] {
+	height: auto !important;
+	opacity: 1;
+	overflow: visible !important;
+	visibility: visible;
+	pointer-events: auto;
+}
+.cbi-section[data-tab-title][data-tab-active="true"] {
+	margin-bottom: 16px !important;
+	padding: 18px 20px !important;
+	border: 1px solid var(--hairline) !important;
+	box-shadow: var(--app-shadow-md) !important;
+}
+.cbi-section-node-tabbed { margin-top: 8px; }
+.cbi-tab-descr {
+	margin: 0 0 12px; padding: 8px 12px; border-radius: 9px;
+	background: var(--control-bg); border: 1px solid var(--hairline);
+	font-size: 12.5px; color: var(--text-muted);
+}
+
+/* ===================== Dynamic Lists (.cbi-dynlist) ===================== */
+.cbi-dynlist {
+	display: inline-flex; flex-direction: column; align-items: stretch;
+	gap: 6px; min-width: 280px; max-width: 460px; width: 100%;
+}
+.cbi-dynlist > .item {
+	position: relative;
+	display: flex; align-items: center;
+	min-height: 34px; padding: 6px 34px 6px 11px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--hairline-strong);
+	background: var(--control-bg);
+	color: var(--text); font-size: 13px;
+	cursor: move; user-select: none;
+	word-break: break-all;
+}
+.cbi-dynlist > .item::after {
+	content: "×";
+	position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+	width: 24px; height: 24px; border-radius: 6px;
+	display: inline-flex; align-items: center; justify-content: center;
+	font-size: 15px; font-weight: 600; color: var(--text-muted);
+	cursor: pointer; transition: background .15s, color .15s;
+}
+.cbi-dynlist > .item:hover::after {
+	background: color-mix(in srgb, var(--danger) 15%, transparent);
+	color: var(--danger);
+}
+.cbi-dynlist > .item.dragging { opacity: 0.5; transform: scale(0.98); }
+.cbi-dynlist > .add-item {
+	display: flex; align-items: center; gap: 6px;
+}
+.cbi-dynlist > .add-item > input,
+.cbi-dynlist > .add-item > .cbi-dropdown { flex: 1; min-width: 0; }
+
+/* ===================== Validation, Labels, Drag & Controls ===================== */
+.cbi-input-invalid,
+.cbi-value-error input,
+.cbi-value-error select,
+.cbi-value-error textarea,
+.cbi-value-error .cbi-dropdown {
+	border-color: var(--danger) !important;
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.cbi-section-error {
+	margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-md);
+	border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+	background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+	color: var(--danger); font-size: 12.5px;
+}
+.cbi-section-error ul { margin: 4px 0 0; padding-left: 18px; }
+
+.drag-handle {
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 26px; height: 26px; border-radius: 7px;
+	border: 1px solid var(--hairline); background: var(--control-bg);
+	color: var(--text-muted); cursor: grab; user-select: none;
+}
+.drag-handle:hover { background: var(--control-hover); color: var(--text); }
+.drag-handle:active { cursor: grabbing; }
+
+.label, .badge {
+	display: inline-flex; align-items: center; gap: 4px;
+	padding: 2px 8px; border-radius: 999px;
+	font-size: 11.5px; font-weight: 600; line-height: 1.4;
+	background: var(--control-bg); border: 1px solid var(--hairline);
+	color: var(--text); white-space: nowrap;
+}
+.label.notice { background: color-mix(in srgb, var(--brand) 14%, transparent); border-color: color-mix(in srgb, var(--brand) 40%, transparent); color: var(--brand); }
+.label.success { background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok); }
+.label.warning { background: color-mix(in srgb, var(--warn) 16%, transparent); border-color: color-mix(in srgb, var(--warn) 42%, transparent); color: var(--warn); }
+.label.error, .label.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); color: var(--danger); }
+
+.controls {
+	display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+	margin: 8px 0 12px;
+}
+.controls > * { margin: 0; }
+
+/* ===================== File Browser (.cbi-filebrowser) ===================== */
+.cbi-filebrowser {
+	border: 1px solid var(--hairline-strong);
+	border-radius: var(--radius-md);
+	background: var(--surface-solid);
+	padding: 10px 12px;
+	max-width: 520px;
+}
+.cbi-filebrowser > ul {
+	list-style: none; margin: 8px 0; padding: 0;
+	max-height: 240px; overflow-y: auto;
+	border-top: 1px solid var(--hairline);
+}
+.cbi-filebrowser > ul > li {
+	display: flex; align-items: center; justify-content: space-between; gap: 8px;
+	padding: 6px 8px; border-bottom: 1px solid var(--hairline); font-size: 12.5px;
+}
+.cbi-filebrowser > ul > li:hover { background: var(--control-bg); }
+
+/* ===================== Loading Spinner (.spinning) ===================== */
+@keyframes ap-spin { to { transform: rotate(360deg); } }
+.spinning {
+	position: relative;
+	display: inline-flex; align-items: center; gap: 8px;
+	padding-left: 26px !important;
+	color: var(--text-muted); font-size: 13px;
+}
+.spinning::before {
+	content: "";
+	position: absolute; left: 4px; top: 50%;
+	width: 15px; height: 15px; margin-top: -7.5px;
+	border-radius: 50%;
+	border: 2px solid var(--hairline-strong);
+	border-top-color: var(--brand);
+	animation: ap-spin .75s linear infinite;
+}
+#view > .spinning:first-child {
+	display: flex; justify-content: center;
+	width: fit-content; margin: 48px auto;
+}
 
 /* ===================== Tables (LuCI CSS-Table) ===================== */
 .table { display: table; width: 100%; border-collapse: collapse; }
@@ -538,7 +710,9 @@ input[type="checkbox"], input[type="radio"] {
 }
 .th { font-weight: 600; color: var(--text-muted); font-size: 12px; text-align: left; white-space: nowrap; }
 .tr.cbi-rowstyle-2 { background: color-mix(in srgb, var(--control-bg) 55%, transparent); }
-.tr.placeholder > .td { text-align: center; color: var(--text-muted); padding: 20px; }
+.tr.placeholder { display: table-caption; caption-side: bottom; width: 100%; }
+.tr.placeholder > .td { display: block; width: 100%; text-align: center; color: var(--text-muted); padding: 20px; white-space: normal; }
+.cbi-section-node { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 .td.cbi-section-actions { width: 1%; white-space: nowrap; text-align: right; }
 .td.cbi-section-actions > div { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
@@ -870,11 +1044,20 @@ textarea#dmesg,
 }
 body.modal-overlay-active #modal_overlay { opacity: 1; pointer-events: auto; }
 .modal {
-	width: 100%; max-width: 560px; max-height: 88vh; overflow: auto;
+	width: 100%; max-width: 780px; max-height: 88vh; overflow: auto;
 	background: var(--surface-solid); border: 1px solid var(--hairline-strong);
 	border-radius: 18px; padding: 22px 24px; box-shadow: var(--app-shadow-lg);
 }
-.modal > h4 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.modal > h4 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+.modal .cbi-section {
+	background: transparent; border: 0; box-shadow: none;
+	padding: 0; margin-bottom: 12px; backdrop-filter: none;
+}
+.modal .cbi-section[data-tab-title][data-tab-active="true"] {
+	border: 0 !important; box-shadow: none !important;
+	padding: 4px 0 !important; margin-bottom: 8px !important;
+}
+.modal .right { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--hairline); }
 
 .left { text-align: left; }
 .right { text-align: right; }
