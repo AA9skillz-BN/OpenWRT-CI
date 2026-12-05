@@ -27,11 +27,14 @@
 		var mode = 'device';
 		try { mode = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
 		var dark = mode === 'dark' || (mode === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-		document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
-		document.documentElement.setAttribute('data-theme-pref', mode);
+		var root = document.documentElement;
+		root.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		root.setAttribute('data-theme', dark ? 'dark' : 'light');
+		root.setAttribute('data-theme-pref', mode);
+		root.classList.toggle('dark', dark);
 	})();
 	</script>
-	<link rel="stylesheet" href="{{ media }}/cascade.css?v=1.0.6">
+	<link rel="stylesheet" href="{{ media }}/cascade.css?v=1.0.9">
 	{% if (node?.css): %}
 	<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">
 	{% endif %}

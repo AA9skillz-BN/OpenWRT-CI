@@ -71,6 +71,24 @@ class ThemeAndDashboardTests(unittest.TestCase):
             res = subprocess.run([UCODE, "-c", str(target)], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
 
+    @unittest.skipUnless(UCODE, "ucode runtime required (installed by Linux CI)")
+    def test_theme_templates_compile_cleanly(self):
+        for name in ("header.ut", "footer.ut", "sysauth.ut"):
+            tpl = (THEME_DIR / "ucode/template/themes/ap3000m" / name).read_text(encoding="utf-8")
+            # Keep import syntax validation (catches non-top-level imports!) by only stripping module imports
+            # AFTER verifying any import statement appears before HTML markup.
+            if "import " in tpl:
+                first_import = tpl.index("import ")
+                first_tag = tpl.find("<!DOCTYPE") if "<!DOCTYPE" in tpl else tpl.find("<")
+                if first_tag != -1:
+                    self.assertLess(first_import, first_tag, f"{name}: import must precede markup")
+            stripped = re.sub(r"^\s*import .*?;$", "", tpl, flags=re.M)
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / name
+                target.write_text(stripped, encoding="utf-8")
+                res = subprocess.run([UCODE, "-T", "-c", str(target)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"{name}: {res.stderr}{res.stdout}")
+
 
 if __name__ == "__main__":
     unittest.main()

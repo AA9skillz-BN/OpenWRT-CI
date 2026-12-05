@@ -1,10 +1,18 @@
+{%
+	import { access } from 'fs';
+	const _board = !blank_page ? (ubus.call('system', 'board') || {}) : {};
+	const _footerModel = striptags(_board.model ?? _board.hostname ?? 'OpenWrt');
+	const _hasOta = !blank_page && access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
+-%}
 {% if (!blank_page): %}
 		</main>
 
 		<footer class="ap-footer">
-			<span>AirPi AP3000M · {{ version?.distname ?? 'ImmortalWrt' }} {{ version?.distversion ?? '' }}</span>
+			<span>{{ entityencode(_footerModel, true) }} · {{ version?.distname ?? 'ImmortalWrt' }} {{ version?.distversion ?? '' }}</span>
+			{% if (_hasOta): %}
 			<span class="ap-footer-sep">·</span>
 			<a href="{{ dispatcher.build_url('admin/system/ap3000m-ota') }}">固件 OTA 升级</a>
+			{% endif %}
 		</footer>
 	</div>
 </div>
@@ -13,8 +21,11 @@
 	function applyTheme(mode) {
 		var m = (mode === 'light' || mode === 'dark') ? mode : 'device';
 		var dark = m === 'dark' || (m === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-		document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
-		document.documentElement.setAttribute('data-theme-pref', m);
+		var root = document.documentElement;
+		root.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		root.setAttribute('data-theme', dark ? 'dark' : 'light');
+		root.setAttribute('data-theme-pref', m);
+		root.classList.toggle('dark', dark);
 		try { localStorage.setItem('ap3000m.theme', m); } catch (e) {}
 		var btns = document.querySelectorAll('[data-theme-set]');
 		for (var i = 0; i < btns.length; i++) {
