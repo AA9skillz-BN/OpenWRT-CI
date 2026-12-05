@@ -420,13 +420,32 @@ fieldset.cbi-section { display: flow-root; }
 	flex: 0 0 210px; font-size: 13px; font-weight: 500;
 	padding-top: 7px; line-height: 1.45; color: var(--text);
 }
+.cbi-value > .cbi-section { flex: 1 1 100%; width: 100%; }
 .cbi-value-field { flex: 1 1 280px; min-width: 0; }
 .cbi-value-field > div { max-width: 100%; }
 .cbi-value-field > .btn + .btn,
 .cbi-value-field > .cbi-button + .cbi-button,
 .cbi-value-field > input + .btn,
-.cbi-value-field > select + .btn { margin-left: 6px; }
-.cbi-value-description { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+.cbi-value-field > select + .btn { margin-left: 8px; }
+.cbi-value-field br + .control-group,
+.cbi-value-field input + .control-group,
+.cbi-value-field select + .control-group,
+.cbi-value-field .cbi-dropdown + .control-group { margin-top: 8px; }
+.cbi-value-field > div > br { display: block; content: ""; margin-top: 4px; }
+.cbi-value-description {
+	display: block; position: relative; padding-left: 20px;
+	font-size: 12px; color: var(--text-muted); margin-top: 7px; line-height: 1.55;
+	word-break: break-word;
+}
+.cbi-value-description:empty { display: none; }
+.cbi-value-description:not(:empty)::before {
+	content: "";
+	position: absolute; left: 0; top: 3px;
+	width: 14px; height: 14px;
+	background: var(--text-muted); opacity: 0.72;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.5'/%3E%3Cpath d='M10 9v4.5M10 6.5h.01'/%3E%3C/svg%3E") center/contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7.5'/%3E%3Cpath d='M10 9v4.5M10 6.5h.01'/%3E%3C/svg%3E") center/contain no-repeat;
+}
 
 .control-group {
 	display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
@@ -435,6 +454,10 @@ fieldset.cbi-section { display: flow-root; }
 .control-group > input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
 .control-group > select,
 .control-group > .cbi-dropdown { flex: 0 1 auto; }
+.diag-action { display: inline-flex; align-items: center; margin-left: 8px; vertical-align: middle; }
+hr { border: 0; border-top: 1px solid var(--hairline); margin: 14px 0; }
+.cbi-section p { margin: 0 0 10px; line-height: 1.6; }
+.cbi-section p:last-child { margin-bottom: 0; }
 
 /* ===================== Forms, Inputs & Checkboxes ===================== */
 input:not([type]),
@@ -492,16 +515,37 @@ select[size]:not([size="1"]) {
 	background-image: none;
 }
 
+input[readonly]:not(#syslog):not(#dmesg),
+textarea[readonly]:not(#syslog):not(#dmesg) {
+	background: var(--control-bg);
+	color: var(--text-muted);
+}
+
+input#localtime {
+	min-width: 340px;
+	width: 100%;
+	max-width: 380px;
+}
+
 .cbi-value > .cbi-value-field input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]),
 .cbi-value > .cbi-value-field select:not([multiple]),
 .cbi-value > .cbi-value-field .cbi-dropdown:not(.btn):not(.cbi-button) {
+	width: 100%;
+	max-width: 360px;
 	min-width: 240px;
 }
-.cbi-value > .cbi-value-field .control-group input,
+.cbi-value > .cbi-value-field textarea {
+	width: 100%;
+	max-width: 520px;
+	min-width: 280px;
+}
+.cbi-value > .cbi-value-field .control-group input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
 .cbi-value > .cbi-value-field .control-group select,
 .cbi-value > .cbi-value-field .cbi-dynlist .add-item input,
 .cbi-value > .cbi-value-field .cbi-dynlist .add-item .cbi-dropdown {
-	min-width: 140px;
+	width: auto;
+	min-width: 200px;
+	max-width: 320px;
 }
 
 textarea {
@@ -539,18 +583,19 @@ input[type="checkbox"], input[type="radio"] {
 	margin: 0 4px 0 0;
 }
 
-.cbi-checkbox { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; }
+.cbi-checkbox { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; }
 
 /* ===================== Buttons ===================== */
 .btn, .cbi-button {
 	display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-	min-height: 32px; padding: 5px 13px; border-radius: 9px;
+	min-height: 34px; padding: 6px 13px; border-radius: 9px;
 	border: 1px solid var(--hairline-strong);
 	background: var(--control-bg); color: var(--text);
 	font-size: 12.5px; font-weight: 500; cursor: pointer; line-height: 1.3;
 	white-space: nowrap;
 	transition: border-color .15s, background .15s, opacity .15s;
 }
+label.btn { white-space: normal; text-align: left; justify-content: flex-start; padding: 8px 12px; }
 .btn:hover:not(:disabled), .cbi-button:hover:not(:disabled) { border-color: var(--brand); background: var(--control-hover); }
 .btn:disabled, .cbi-button:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -660,16 +705,17 @@ input[type="checkbox"], input[type="radio"] {
 /* ===================== Dynamic Lists (.cbi-dynlist) ===================== */
 .cbi-dynlist {
 	display: inline-flex; flex-direction: column; align-items: stretch;
-	gap: 6px; min-width: 280px; max-width: 460px; width: 100%;
+	gap: 8px; min-width: 240px; max-width: 680px; width: 100%;
 }
+.cbi-value > .cbi-value-field .cbi-dynlist { max-width: 360px; }
 .cbi-dynlist > .item {
 	position: relative;
-	display: flex; align-items: center;
-	min-height: 34px; padding: 6px 34px 6px 11px;
+	display: block;
+	min-height: 34px; padding: 7px 34px 7px 12px;
 	border-radius: var(--radius-sm);
 	border: 1px solid var(--hairline-strong);
 	background: var(--control-bg);
-	color: var(--text); font-size: 13px;
+	color: var(--text); font-size: 13px; line-height: 1.45;
 	cursor: move; user-select: none;
 	word-break: break-all;
 }
@@ -687,10 +733,12 @@ input[type="checkbox"], input[type="radio"] {
 }
 .cbi-dynlist > .item.dragging { opacity: 0.5; transform: scale(0.98); }
 .cbi-dynlist > .add-item {
-	display: flex; align-items: center; gap: 6px;
+	display: flex; align-items: center; gap: 6px; width: 100%;
 }
 .cbi-dynlist > .add-item > input,
-.cbi-dynlist > .add-item > .cbi-dropdown { flex: 1; min-width: 0; }
+.cbi-dynlist > .add-item > .cbi-dropdown {
+	flex: 1 !important; min-width: 0 !important; max-width: none !important; width: auto !important;
+}
 
 /* ===================== Validation, Labels, Drag & Controls ===================== */
 .cbi-input-invalid,
@@ -737,6 +785,16 @@ input[type="checkbox"], input[type="radio"] {
 	margin: 8px 0 12px;
 }
 .controls > * { margin: 0; }
+#view .controls > .pager {
+	display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%;
+}
+#view .controls > .pager > .prev,
+#view .controls > .pager > .next {
+	flex: 0 0 auto !important; width: auto !important; min-width: 40px;
+}
+#view .controls > .pager > .text {
+	flex: 0 1 auto !important; font-size: 12.5px; color: var(--text-muted);
+}
 
 /* ===================== File Browser (.cbi-filebrowser) ===================== */
 .cbi-filebrowser {
@@ -798,8 +856,14 @@ input[type="checkbox"], input[type="radio"] {
 .tr.cbi-rowstyle-2 { background: color-mix(in srgb, var(--control-bg) 48%, transparent); }
 .tr.cbi-section-table-row:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
 .tr.drag-over { outline: 2px dashed var(--brand); outline-offset: -2px; }
-.tr.placeholder { display: table-caption; caption-side: bottom; width: 100%; }
-.tr.placeholder > .td { display: block; width: 100%; text-align: center; color: var(--text-muted); padding: 20px; white-space: normal; }
+.table > .tr.placeholder,
+tbody:has(> tr.placeholder) { display: table-caption; caption-side: bottom; width: 100%; }
+tbody:has(> tr.placeholder) > tr.placeholder { display: block; width: 100%; }
+.table > .tr.placeholder > .td,
+tbody:has(> tr.placeholder) > tr.placeholder > td {
+	display: block; width: 100%; text-align: center;
+	color: var(--text-muted); padding: 20px; white-space: normal;
+}
 
 .table .td.cbi-value-field { padding: 8px 10px; }
 .table .td select,
@@ -1346,6 +1410,9 @@ body.modal-overlay-active #modal_overlay { opacity: 1; pointer-events: auto; }
 .left { text-align: left; }
 .right { text-align: right; }
 .center { text-align: center; }
+.top { vertical-align: top; }
+.middle { vertical-align: middle; }
+.bottom { vertical-align: bottom; }
 .nowrap { white-space: nowrap; }
 .hidden { display: none !important; }
 
