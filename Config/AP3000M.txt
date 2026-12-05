@@ -43,6 +43,11 @@ CONFIG_PACKAGE_kmod-usb-serial-option=y
 # Web 终端（ttyd）：LuCI -> 系统 -> 终端
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-ttyd=y
+
+# 专属玻璃 Bento 主题与 5G 仪表盘（默认启用；保留 Aurora 作备选）
+CONFIG_PACKAGE_luci-theme-ap3000m=y
+CONFIG_PACKAGE_luci-theme-aurora=y
+CONFIG_PACKAGE_luci-app-aurora-config=y
 CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
 
 # 一键 OTA（/usr/sbin/ap3000m-ota + luci-app-ap3000m-ota）

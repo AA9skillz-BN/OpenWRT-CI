@@ -5,6 +5,7 @@
   "required_packages": [
     "luci-app-ttyd",
     "ttyd",
+    "luci-theme-ap3000m",
     "luci-theme-aurora",
     "luci-app-aurora-config",
     "kmod-usb-net-rndis",
@@ -277,6 +278,46 @@
     {
       "path": "/www/luci-static/resources/view/ap3000m-ota/overview.css",
       "source": "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css"
+    },
+    {
+      "path": "/usr/share/ucode/luci/template/themes/ap3000m/header.ut",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/ucode/template/themes/ap3000m/header.ut"
+    },
+    {
+      "path": "/usr/share/ucode/luci/template/themes/ap3000m/footer.ut",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/ucode/template/themes/ap3000m/footer.ut"
+    },
+    {
+      "path": "/usr/share/ucode/luci/template/themes/ap3000m/sysauth.ut",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/ucode/template/themes/ap3000m/sysauth.ut"
+    },
+    {
+      "path": "/www/luci-static/ap3000m/cascade.css",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/ap3000m/cascade.css"
+    },
+    {
+      "path": "/www/luci-static/resources/menu-ap3000m.js",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/resources/menu-ap3000m.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/ap3000m-dash/overview.js",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/resources/view/ap3000m-dash/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/ap3000m-dash/overview.css",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/resources/view/ap3000m-dash/overview.css"
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-theme-ap3000m-dash.json",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/root/usr/share/luci/menu.d/luci-theme-ap3000m-dash.json"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-theme-ap3000m-dash.json",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/root/usr/share/rpcd/acl.d/luci-theme-ap3000m-dash.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/ap3000m-dash.uc",
+      "source": "Scripts/AP3000M/luci-theme-ap3000m/root/usr/share/rpcd/ucode/ap3000m-dash.uc"
     },
     {
       "path": "/lib/wifi/mac80211.uc",

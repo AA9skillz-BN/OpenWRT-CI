@@ -1,0 +1,53 @@
+{% if (!blank_page): %}
+		</main>
+
+		<footer class="ap-footer">
+			<span>AirPi AP3000M · {{ version?.distname ?? 'ImmortalWrt' }} {{ version?.distversion ?? '' }}</span>
+			<span class="ap-footer-sep">·</span>
+			<a href="{{ dispatcher.build_url('admin/system/ap3000m-ota') }}">固件 OTA 升级</a>
+		</footer>
+	</div>
+</div>
+<script>
+(function() {
+	function applyTheme(mode) {
+		var m = (mode === 'light' || mode === 'dark') ? mode : 'device';
+		var dark = m === 'dark' || (m === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+		document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		document.documentElement.setAttribute('data-theme-pref', m);
+		try { localStorage.setItem('ap3000m.theme', m); } catch (e) {}
+		var btns = document.querySelectorAll('[data-theme-set]');
+		for (var i = 0; i < btns.length; i++) {
+			btns[i].classList.toggle('is-active', btns[i].getAttribute('data-theme-set') === m);
+		}
+		var q = document.getElementById('ap-quick-theme');
+		if (q) q.textContent = dark ? '☀' : '☾';
+	}
+	var saved = 'device';
+	try { saved = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
+	applyTheme(saved);
+
+	document.addEventListener('click', function(ev) {
+		var t = ev.target && ev.target.closest ? ev.target.closest('[data-theme-set]') : null;
+		if (t) {
+			applyTheme(t.getAttribute('data-theme-set'));
+			return;
+		}
+		if (ev.target && ev.target.closest && ev.target.closest('#ap-quick-theme')) {
+			var isDark = document.documentElement.getAttribute('data-darkmode') === 'true';
+			applyTheme(isDark ? 'light' : 'dark');
+		}
+	});
+	if (window.matchMedia) {
+		window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
+			var cur = 'device';
+			try { cur = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
+			if (cur === 'device') applyTheme('device');
+		});
+	}
+})();
+</script>
+<script type="text/javascript">L.require('menu-ap3000m')</script>
+{% endif %}
+</body>
+</html>

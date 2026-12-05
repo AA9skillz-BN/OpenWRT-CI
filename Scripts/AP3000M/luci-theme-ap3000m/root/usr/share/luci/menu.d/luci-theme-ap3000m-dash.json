@@ -1,0 +1,13 @@
+{
+	"admin/status/dashboard": {
+		"title": "AP3000M 仪表盘",
+		"order": 0,
+		"action": {
+			"type": "view",
+			"path": "ap3000m-dash/overview"
+		},
+		"depends": {
+			"acl": [ "luci-theme-ap3000m-dash" ]
+		}
+	}
+}

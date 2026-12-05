@@ -1,0 +1,116 @@
+{%
+	import { getuid, getspnam } from 'luci.core';
+	import { readfile } from 'fs';
+
+	const boardinfo = ubus.call('system', 'board') || {};
+	const hostname = striptags(boardinfo.hostname ?? 'AP3000M');
+	const rawTag = trim(readfile('/etc/ap3000m-build.tag') || '');
+	const shortBuild = replace(rawTag, /^AP3000M-/, '');
+	const isBlank = !!blank_page;
+
+	http.prepare_content('text/html; charset=UTF-8');
+-%}
+<!DOCTYPE html>
+<html lang="{{ dispatcher.lang }}">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+	<meta name="color-scheme" content="light dark">
+	<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)">
+	<title>{{ hostname }}{{ node?.title ? ` - ${striptags(node.title)}` : '' }} - LuCI</title>
+	<script>
+	(function() {
+		var mode = 'device';
+		try { mode = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
+		var dark = mode === 'dark' || (mode === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+		document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		document.documentElement.setAttribute('data-theme-pref', mode);
+	})();
+	</script>
+	<link rel="stylesheet" href="{{ media }}/cascade.css?v=1.0.2">
+	{% if (node?.css): %}
+	<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">
+	{% endif %}
+	{% if (css): %}
+	<style title="text/css">{{ css }}</style>
+	{% endif %}
+	{% if (!isBlank): %}
+	<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
+	<script src="{{ resource }}/cbi.js"></script>
+	{% endif %}
+</head>
+<body class="lang_{{ dispatcher.lang }}{{ isBlank ? ' ap-login-body' : ' ap-app-body' }}{{ node?.title ? ' ' + entityencode(node.title, true) : '' }}" data-page="{{ entityencode(join('-', ctx.request_path), true) }}">
+{% if (!isBlank): %}
+<div class="ap-backdrop" aria-hidden="true"></div>
+<div class="ap-shell" id="ap-shell">
+	<aside class="ap-sidebar" id="ap-sidebar" aria-label="Primary Navigation">
+		<div class="ap-brand">
+			<a class="ap-brand-link" href="{{ dispatcher.build_url('admin/status/dashboard') }}">
+				<span class="ap-brand-mark" aria-hidden="true">
+					<svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+						<rect x="2" y="2" width="24" height="24" rx="7" fill="currentColor" fill-opacity="0.14"/>
+						<path d="M8.5 18.5C8.5 14.5 11 11.5 14 9.5C17 11.5 19.5 14.5 19.5 18.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+						<path d="M11.2 18.5C11.2 16.3 12.5 14.6 14 13.5C15.5 14.6 16.8 16.3 16.8 18.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+						<circle cx="14" cy="18.5" r="1.7" fill="currentColor"/>
+					</svg>
+				</span>
+				<span class="ap-brand-meta">
+					<span class="ap-brand-name">{{ hostname }}</span>
+					<span class="ap-brand-tag">5G CPE · AP3000M</span>
+				</span>
+			</a>
+			<button type="button" class="ap-icon-btn ap-sidebar-close" id="ap-sidebar-close" aria-label="Close menu">✕</button>
+		</div>
+
+		<nav class="ap-nav" id="topmenu"></nav>
+
+		<div class="ap-sidebar-foot">
+			<div class="ap-theme-seg" role="group" aria-label="主题模式">
+				<button type="button" class="ap-theme-btn" data-theme-set="light" title="浅色模式">☀</button>
+				<button type="button" class="ap-theme-btn" data-theme-set="device" title="跟随系统">◐</button>
+				<button type="button" class="ap-theme-btn" data-theme-set="dark" title="深色模式">☾</button>
+			</div>
+			{% if (shortBuild): %}
+			<div class="ap-build-chip" title="{{ entityencode(rawTag, true) }}">{{ entityencode(shortBuild, true) }}</div>
+			{% endif %}
+		</div>
+	</aside>
+
+	<div class="ap-drawer-scrim" id="ap-drawer-scrim"></div>
+
+	<div class="ap-main-wrap">
+		<header class="ap-topbar">
+			<div class="ap-topbar-left">
+				<button type="button" class="ap-icon-btn ap-menu-toggle" id="ap-menu-toggle" aria-label="Open menu">
+					<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+						<path d="M3 5.5h14M3 10h14M3 14.5h14"/>
+					</svg>
+				</button>
+				<div class="ap-crumb">
+					<span class="ap-crumb-title">{{ node?.title ? striptags(node.title) : hostname }}</span>
+				</div>
+			</div>
+			<div class="ap-topbar-right">
+				<div id="indicators" class="ap-indicators"></div>
+				<button type="button" class="ap-icon-btn ap-quick-theme" id="ap-quick-theme" title="切换浅色 / 深色">◐</button>
+			</div>
+		</header>
+
+		<main class="ap-main" id="maincontent">
+			<noscript>
+				<div class="alert-message warning">
+					<h4>JavaScript 未启用</h4>
+					<p>请启用浏览器 JavaScript 以使用 LuCI 管理界面。</p>
+				</div>
+			</noscript>
+
+			{% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}
+			<div class="alert-message warning">
+				<h4>未设置管理员密码</h4>
+				<p>当前 root 账户未设置密码，请尽快前往 <a href="{{ dispatcher.build_url('admin/system/admin') }}">系统 → 管理权</a> 设置登录密码。</p>
+			</div>
+			{% endif %}
+
+			<div id="tabmenu" class="ap-tabmenu" style="display:none"></div>
+{% endif %}

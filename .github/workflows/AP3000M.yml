@@ -74,7 +74,7 @@ jobs:
       WRT_SOURCE_MODE: ${{ inputs.SOURCE_MODE || 'latest' }}
       WRT_PLUGIN_MODE: ${{ inputs.PLUGIN_MODE || 'auto' }}
       WRT_PUBLISH: ${{ !inputs.BUILD_ONLY }}
-      WRT_THEME: aurora
+      WRT_THEME: ap3000m
       WRT_NAME: AP3000M
       WRT_SSID: AP3000M
       WRT_WORD: 12345678

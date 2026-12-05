@@ -63,18 +63,21 @@ class Ap3000mRepackTests(unittest.TestCase):
             (bf / "etc/sysupgrade.conf").write_text("# upstream\n/etc/upstream.conf\n", encoding="utf-8")
             staged = mod.ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-tag-1")
             self.assertTrue(staged)
-            # LuCI OTA files belong in package/luci-app-ap3000m-ota, not package/base-files/files.
+            # LuCI OTA and theme files belong in their own packages, not package/base-files/files.
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.js").exists())
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.css").exists())
+            self.assertFalse((bf / "www/luci-static/ap3000m/cascade.css").exists())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/Makefile").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css").is_file())
+            self.assertTrue((tree / "package/luci-theme-ap3000m/Makefile").is_file())
+            self.assertTrue((tree / "package/luci-theme-ap3000m/htdocs/luci-static/ap3000m/cascade.css").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
             for entry in mod.SYSUPGRADE_KEEP:
                 self.assertIn(entry, sysupgrade)
             for item in profile["required_files"]:
                 src = item.get("source")
-                if src and not src.startswith(mod.ap3000m_assets.LUCI_OTA_PREFIX):
+                if src and not src.startswith(mod.ap3000m_assets.PACKAGE_OWNED_PREFIXES):
                     self.assertTrue((bf / item["path"].lstrip("/")).is_file(), item["path"])
 
     def test_packages_from_manifest_filters_pseudo_packages_dedups_and_excludes_replaced_defaults(self):

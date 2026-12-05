@@ -1,0 +1,163 @@
+{%
+	import { readfile } from 'fs';
+
+	const boardinfo = ubus.call('system', 'board') || {};
+	const hostname = striptags(boardinfo.hostname ?? 'AP3000M');
+	const rawTag = trim(readfile('/etc/ap3000m-build.tag') || '');
+	const shortBuild = replace(rawTag, /^AP3000M-/, '');
+
+	include('themes/ap3000m/header', { blank_page: true });
+-%}
+<div class="ap-login-bg" aria-hidden="true">
+	<div class="ap-orb-bg ap-orb-1"></div>
+	<div class="ap-orb-bg ap-orb-2"></div>
+	<div class="ap-orb-bg ap-orb-3"></div>
+</div>
+
+<main class="ap-login-page">
+	<button type="button" class="ap-login-theme-btn" id="ap-login-theme" title="切换浅色 / 深色">◐</button>
+
+	<section class="ap-login-card{{ fuser ? ' is-shake' : '' }}">
+		<div class="ap-login-head">
+			<div class="ap-login-logo" aria-hidden="true">
+				<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+					<rect x="2" y="2" width="32" height="32" rx="10" fill="currentColor" fill-opacity="0.14"/>
+					<path d="M10.5 24C10.5 18.6 13.8 14.5 18 11.8C22.2 14.5 25.5 18.6 25.5 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+					<path d="M14.2 24C14.2 21 15.9 18.8 18 17.3C20.1 18.8 21.8 21 21.8 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+					<circle cx="18" cy="24" r="2.2" fill="currentColor"/>
+				</svg>
+			</div>
+			<div>
+				<div class="ap-login-title-row">
+					<h1 class="ap-login-title">{{ hostname }}</h1>
+					<span class="ap-login-badge">5G CPE</span>
+				</div>
+				<p class="ap-login-sub">AirPi AP3000M · 路由器管理控制台</p>
+			</div>
+		</div>
+
+		{% if (fuser): %}
+		<div class="ap-login-alert" role="alert">
+			{{ auth_message ? entityencode(auth_message) : _('Invalid username and/or password! Please try again.') }}
+		</div>
+		{% endif %}
+
+		<form method="post" class="ap-login-form" id="ap-login-form">
+			<div class="ap-field">
+				<label class="ap-label" for="luci_username">{{ _('Username') }}</label>
+				<div class="ap-input-box">
+					<input
+						class="ap-input"
+						id="luci_username"
+						name="luci_username"
+						type="text"
+						value="{{ entityencode(duser, true) }}"
+						autocomplete="username"
+						required
+					>
+				</div>
+			</div>
+
+			<div class="ap-field">
+				<label class="ap-label" for="luci_password">{{ _('Password') }}</label>
+				<div class="ap-input-box">
+					<input
+						class="ap-input"
+						id="luci_password"
+						name="luci_password"
+						type="password"
+						autocomplete="current-password"
+						placeholder="请输入管理员密码"
+						autofocus
+					>
+					<button type="button" class="ap-pw-eye" id="ap-pw-eye" aria-label="显示或隐藏密码" title="显示 / 隐藏密码">👁</button>
+				</div>
+			</div>
+
+			{% if (auth_fields): %}
+				{% for (let field in auth_fields): %}
+				<div class="ap-field">
+					<label class="ap-label" for="{{ entityencode(field.name, true) }}">{{ entityencode(field.label) }}</label>
+					<div class="ap-input-box">
+						<input
+							class="ap-input"
+							id="{{ entityencode(field.name, true) }}"
+							name="{{ entityencode(field.name, true) }}"
+							type="{{ entityencode(field.type || 'text', true) }}"
+							{% if (field.placeholder): %}placeholder="{{ entityencode(field.placeholder, true) }}"{% endif %}
+							{% if (field.inputmode): %}inputmode="{{ entityencode(field.inputmode, true) }}"{% endif %}
+							{% if (field.pattern): %}pattern="{{ entityencode(field.pattern, true) }}"{% endif %}
+							{% if (field.maxlength): %}maxlength="{{ entityencode(field.maxlength, true) }}"{% endif %}
+							{% if (field.autocomplete): %}autocomplete="{{ entityencode(field.autocomplete, true) }}"{% endif %}
+							{% if (field.required): %}required{% endif %}
+						>
+					</div>
+				</div>
+				{% endfor %}
+			{% endif %}
+
+			{% if (auth_html): %}
+			<div class="ap-field">{{ auth_html }}</div>
+			{% endif %}
+
+			{% if (auth_assets): %}
+				{% for (let asset in auth_assets): %}
+				<script src="{{ entityencode(asset, true) }}"></script>
+				{% endfor %}
+			{% endif %}
+
+			<input type="hidden" name="luci_magic" value="{{ entityencode(luci_magic || '', true) }}">
+
+			<button type="submit" class="ap-login-submit" id="ap-login-submit">
+				<span>登录控制台</span>
+				<span aria-hidden="true">→</span>
+			</button>
+		</form>
+
+		<div class="ap-login-foot">
+			<span>{{ version?.distname ?? 'ImmortalWrt' }}</span>
+			{% if (shortBuild): %}
+			<span class="ap-login-build" title="{{ entityencode(rawTag, true) }}">{{ entityencode(shortBuild, true) }}</span>
+			{% endif %}
+		</div>
+	</section>
+</main>
+
+<script>
+(function() {
+	var pw = document.getElementById('luci_password');
+	var eye = document.getElementById('ap-pw-eye');
+	if (pw && eye) {
+		eye.addEventListener('click', function() {
+			var show = pw.type === 'password';
+			pw.type = show ? 'text' : 'password';
+			eye.classList.toggle('is-on', show);
+			pw.focus();
+		});
+	}
+	var form = document.getElementById('ap-login-form');
+	var submit = document.getElementById('ap-login-submit');
+	if (form && submit) {
+		form.addEventListener('submit', function() {
+			submit.disabled = true;
+			submit.firstElementChild.textContent = '正在验证…';
+		});
+	}
+	var btn = document.getElementById('ap-login-theme');
+	function syncBtn() {
+		var dark = document.documentElement.getAttribute('data-darkmode') === 'true';
+		if (btn) btn.textContent = dark ? '☀' : '☾';
+	}
+	syncBtn();
+	if (btn) {
+		btn.addEventListener('click', function() {
+			var dark = document.documentElement.getAttribute('data-darkmode') === 'true';
+			var next = dark ? 'light' : 'dark';
+			document.documentElement.setAttribute('data-darkmode', next === 'dark' ? 'true' : 'false');
+			try { localStorage.setItem('ap3000m.theme', next); } catch (e) {}
+			syncBtn();
+		});
+	}
+})();
+</script>
+{% include('themes/ap3000m/footer', { blank_page: true }) %}

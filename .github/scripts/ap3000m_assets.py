@@ -36,6 +36,8 @@ RC_SYMLINKS = (
 )
 
 LUCI_OTA_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-ota/"
+LUCI_THEME_PREFIX = "Scripts/AP3000M/luci-theme-ap3000m/"
+PACKAGE_OWNED_PREFIXES = (LUCI_OTA_PREFIX, LUCI_THEME_PREFIX)
 OPENCLASH_PRESERVE_CORE = "\n# Preserve the verified, already stripped official Mihomo ELF bytes.\nRSTRIP:=:\n"
 OPENCLASH_ANCHOR = "\ninclude $(INCLUDE_DIR)/package.mk\n"
 OPENCLASH_RSTRIP_RE = re.compile(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=")
@@ -178,7 +180,7 @@ def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False,
         source_rel = item.get("source")
         if not source_rel:
             continue
-        if not include_luci_ota and source_rel.startswith(LUCI_OTA_PREFIX):
+        if not include_luci_ota and source_rel.startswith(PACKAGE_OWNED_PREFIXES):
             continue
         src = repo / source_rel
         if not src.is_file():
@@ -228,13 +230,14 @@ def stage_base_files(repo, tree, tag):
         if p.exists() or p.is_symlink():
             p.unlink()
 
-    luci_src = repo / "Scripts/AP3000M/luci-app-ap3000m-ota"
-    if not luci_src.is_dir():
-        raise FileNotFoundError(f"Missing required LuCI OTA package: {luci_src}")
-    luci_dst = tree / "package/luci-app-ap3000m-ota"
-    if luci_dst.exists():
-        shutil.rmtree(luci_dst)
-    shutil.copytree(luci_src, luci_dst)
+    for pkg_name in ("luci-app-ap3000m-ota", "luci-theme-ap3000m"):
+        pkg_src = repo / "Scripts/AP3000M" / pkg_name
+        if not pkg_src.is_dir():
+            raise FileNotFoundError(f"Missing required LuCI package: {pkg_src}")
+        pkg_dst = tree / "package" / pkg_name
+        if pkg_dst.exists():
+            shutil.rmtree(pkg_dst)
+        shutil.copytree(pkg_src, pkg_dst)
     return staged
 
 

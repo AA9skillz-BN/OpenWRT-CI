@@ -1,0 +1,10 @@
+{
+	"luci-theme-ap3000m-dash": {
+		"description": "Grant read-only telemetry access to AP3000M 5G CPE dashboard",
+		"read": {
+			"ubus": {
+				"luci.ap3000m_dash": [ "summary" ]
+			}
+		}
+	}
+}

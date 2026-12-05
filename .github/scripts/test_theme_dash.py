@@ -1,0 +1,68 @@
+"""Regression tests for luci-theme-ap3000m templates, CSS, JS, and 5G Bento dashboard RPC."""
+import json
+import subprocess
+import unittest
+
+from _test_helpers import NODE, REPO, UCODE
+
+THEME_DIR = REPO / "Scripts/AP3000M/luci-theme-ap3000m"
+
+
+class ThemeAndDashboardTests(unittest.TestCase):
+    def test_theme_templates_json_makefile_and_js_syntax(self):
+        header = (THEME_DIR / "ucode/template/themes/ap3000m/header.ut").read_text(encoding="utf-8")
+        footer = (THEME_DIR / "ucode/template/themes/ap3000m/footer.ut").read_text(encoding="utf-8")
+        sysauth = (THEME_DIR / "ucode/template/themes/ap3000m/sysauth.ut").read_text(encoding="utf-8")
+        css = (THEME_DIR / "htdocs/luci-static/ap3000m/cascade.css").read_text(encoding="utf-8")
+        makefile = (THEME_DIR / "Makefile").read_text(encoding="utf-8")
+
+        self.assertIn('data-darkmode', header)
+        self.assertIn("version?.distname", footer)
+        self.assertIn("version?.distname", sysauth)
+        self.assertIn('name="luci_username"', sysauth)
+        self.assertIn('name="luci_password"', sysauth)
+        self.assertIn('name="luci_magic"', sysauth)
+        self.assertIn(':root[data-darkmode="true"]', css)
+        for token in ("--surface", "--control-bg", "--hairline", "--text", "--brand", "--danger"):
+            self.assertIn(token, css)
+
+        menu = json.loads((THEME_DIR / "root/usr/share/luci/menu.d/luci-theme-ap3000m-dash.json").read_text(encoding="utf-8"))
+        self.assertEqual(menu["admin/status/dashboard"]["order"], 0)
+        self.assertEqual(menu["admin/status/dashboard"]["action"]["path"], "ap3000m-dash/overview")
+
+        acl = json.loads((THEME_DIR / "root/usr/share/rpcd/acl.d/luci-theme-ap3000m-dash.json").read_text(encoding="utf-8"))
+        self.assertIn("summary", acl["luci-theme-ap3000m-dash"]["read"]["ubus"]["luci.ap3000m_dash"])
+
+        for asset in ("header.ut", "footer.ut", "sysauth.ut", "cascade.css", "menu-ap3000m.js",
+                      "overview.js", "overview.css", "ap3000m-dash.uc", "30_luci-theme-ap3000m"):
+            self.assertIn(asset, makefile)
+
+        profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        self.assertIn("luci-theme-ap3000m", profile["required_packages"])
+        required_paths = {item["path"] for item in profile["required_files"]}
+        for path in (
+            "/usr/share/ucode/luci/template/themes/ap3000m/sysauth.ut",
+            "/www/luci-static/ap3000m/cascade.css",
+            "/www/luci-static/resources/menu-ap3000m.js",
+            "/www/luci-static/resources/view/ap3000m-dash/overview.js",
+            "/usr/share/rpcd/ucode/ap3000m-dash.uc",
+        ):
+            self.assertIn(path, required_paths)
+
+        if NODE:
+            for js in (
+                THEME_DIR / "htdocs/luci-static/resources/menu-ap3000m.js",
+                THEME_DIR / "htdocs/luci-static/resources/view/ap3000m-dash/overview.js",
+            ):
+                res = subprocess.run([NODE, "--check", str(js)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+    @unittest.skipUnless(UCODE, "ucode runtime required (installed by Linux CI)")
+    def test_dashboard_ucode_rpc_compiles_cleanly(self):
+        script = THEME_DIR / "root/usr/share/rpcd/ucode/ap3000m-dash.uc"
+        res = subprocess.run([UCODE, "-c", str(script)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

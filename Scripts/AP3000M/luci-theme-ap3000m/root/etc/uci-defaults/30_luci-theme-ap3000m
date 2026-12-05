@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Register luci-theme-ap3000m in /etc/config/luci.
+uci -q batch <<-EOF >/dev/null
+	set luci.themes.AP3000M=/luci-static/ap3000m
+	commit luci
+EOF
+exit 0
