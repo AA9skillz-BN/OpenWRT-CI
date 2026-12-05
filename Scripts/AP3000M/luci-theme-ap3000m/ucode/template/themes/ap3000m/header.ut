@@ -19,22 +19,27 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 	<meta name="color-scheme" content="light dark">
-	<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-	<meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+	<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
 	<title>{{ hostname }}{{ node?.title ? ` - ${striptags(node.title)}` : '' }} - LuCI</title>
 	<script>
 	(function() {
 		var mode = 'device';
-		try { mode = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
+		var accent = 'blue';
+		try {
+			mode = localStorage.getItem('ap3000m.theme') || 'device';
+			accent = localStorage.getItem('ap3000m.accent') || 'blue';
+		} catch (e) {}
 		var dark = mode === 'dark' || (mode === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 		var root = document.documentElement;
 		root.setAttribute('data-darkmode', dark ? 'true' : 'false');
 		root.setAttribute('data-theme', dark ? 'dark' : 'light');
 		root.setAttribute('data-theme-pref', mode);
+		root.setAttribute('data-accent', accent);
 		root.classList.toggle('dark', dark);
 	})();
 	</script>
-	<link rel="stylesheet" href="{{ media }}/cascade.css?v=2.0.0">
+	<link rel="stylesheet" href="{{ media }}/cascade.css?v=3.1.1">
 	{% if (node?.css): %}
 	<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">
 	{% endif %}
@@ -54,12 +59,12 @@
 			<a class="ap-brand-link" href="{{ dispatcher.build_url('admin/status/dashboard') }}">
 				<span class="ap-brand-mark" aria-hidden="true">
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-						<path d="M4.5 18.5 13 5.5" stroke="#3b82f6" stroke-width="2.4" stroke-linecap="round"/>
-						<path d="M13 5.5 10.6 18.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-						<path d="M7.8 14.2 15.2 11.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
-						<circle cx="17.5" cy="9.2" r="1.4" fill="#3b82f6"/>
-						<path d="M14.2 16.8a3.8 3.8 0 0 1 5.2 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-						<circle cx="16.8" cy="18.6" r="1" fill="currentColor"/>
+						<path d="M4.5 18.5 13 5.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M13 5.5 10.6 18.5" stroke="#fff" stroke-opacity="0.88" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M7.8 14.2 15.2 11.4" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/>
+						<circle cx="17.5" cy="9.2" r="1.5" fill="#7dd3fc"/>
+						<path d="M14.2 16.8a3.8 3.8 0 0 1 5.2 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+						<circle cx="16.8" cy="18.6" r="1.1" fill="#fff"/>
 					</svg>
 				</span>
 				<span class="ap-brand-meta">
@@ -73,6 +78,13 @@
 		<nav class="ap-nav" id="topmenu"></nav>
 
 		<div class="ap-sidebar-foot">
+			<div class="ap-accent-row" role="group" aria-label="主题强调色">
+				<button type="button" class="ap-accent-dot" data-accent-set="blue" title="电光蓝" style="--dot:#3b82f6"></button>
+				<button type="button" class="ap-accent-dot" data-accent-set="violet" title="极光紫" style="--dot:#8b5cf6"></button>
+				<button type="button" class="ap-accent-dot" data-accent-set="emerald" title="翡翠绿" style="--dot:#10b981"></button>
+				<button type="button" class="ap-accent-dot" data-accent-set="amber" title="熔岩橙" style="--dot:#f97316"></button>
+				<button type="button" class="ap-accent-dot" data-accent-set="rose" title="绯红玫" style="--dot:#f43f5e"></button>
+			</div>
 			<div class="ap-theme-seg" role="group" aria-label="主题模式">
 				<button type="button" class="ap-theme-btn" data-theme-set="light" title="浅色模式">☀</button>
 				<button type="button" class="ap-theme-btn" data-theme-set="device" title="跟随系统">◐</button>
@@ -99,6 +111,13 @@
 				</div>
 			</div>
 			<div class="ap-topbar-right">
+				<button type="button" class="ap-cmd-trigger" id="ap-cmd-trigger" title="快捷搜索菜单 (Ctrl+K / ⌘K)">
+					<svg viewBox="0 0 20 20" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+						<circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
+					</svg>
+					<span class="ap-cmd-label">快捷跳转…</span>
+					<kbd class="ap-cmd-kbd">⌘K</kbd>
+				</button>
 				<div id="indicators" class="ap-indicators"></div>
 				<button type="button" class="ap-icon-btn ap-quick-theme" id="ap-quick-theme" title="切换浅色 / 深色">◐</button>
 			</div>

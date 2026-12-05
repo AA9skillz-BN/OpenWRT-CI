@@ -364,7 +364,7 @@ return view.extend({
 			document.head.appendChild(E('link', {
 				'id': 'ap3000m-dash-css',
 				'rel': 'stylesheet',
-				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=3.0.0'
+				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=4.0.0'
 			}));
 		}
 
@@ -494,7 +494,7 @@ return view.extend({
 		/* ==================== Tier 3: Minimalist 3-Column Hairline Console ==================== */
 		var cpuGauge = makeDonutGauge('CPU', '负载 —', '');
 		var memGauge = makeDonutGauge('内存', '可用 —', 'is-ok');
-		var diskGauge = makeDonutGauge('存储', '剩余 —', '');
+		var diskGauge = makeDonutGauge('存储', '剩余 —', 'is-violet');
 		var clientsBadge = E('span', { 'class': 'dt-col-badge' }, '0 台');
 		var clientsBox = E('div', { 'class': 'dt-clients' });
 		var archBadge = E('span', { 'class': 'dt-col-badge' }, 'aarch64');
@@ -658,14 +658,21 @@ return view.extend({
 			}
 			thermalGrid.innerHTML = '';
 			var tItems = [];
-			if (hasModem && fm.modem_c != null) tItems.push([ '5G 模组', Number(fm.modem_c).toFixed(1) + '°C' ]);
-			if (th.cpu_c != null) tItems.push([ 'SoC 核心', Number(th.cpu_c).toFixed(1) + '°C' ]);
-			if (th.wifi_c != null) tItems.push([ '无线 PHY', Number(th.wifi_c).toFixed(1) + '°C' ]);
-			if (th.phy_c != null) tItems.push([ '网口 PHY', Number(th.phy_c).toFixed(1) + '°C' ]);
-			if (tItems.length % 2 === 1 && th.fan_pct != null) tItems.push([ '风扇占空', th.fan_pct + '%' ]);
-			if (!tItems.length) tItems.push([ '温度传感', '正常' ]);
+			function tempClass(deg) {
+				var v = Number(deg);
+				if (v >= 72) return ' is-hot';
+				if (v >= 62) return ' is-warm';
+				if (v < 48) return ' is-cool';
+				return '';
+			}
+			if (hasModem && fm.modem_c != null) tItems.push([ '5G 模组', Number(fm.modem_c).toFixed(1) + '°C', tempClass(fm.modem_c) ]);
+			if (th.cpu_c != null) tItems.push([ 'SoC 核心', Number(th.cpu_c).toFixed(1) + '°C', tempClass(th.cpu_c) ]);
+			if (th.wifi_c != null) tItems.push([ '无线 PHY', Number(th.wifi_c).toFixed(1) + '°C', tempClass(th.wifi_c) ]);
+			if (th.phy_c != null) tItems.push([ '网口 PHY', Number(th.phy_c).toFixed(1) + '°C', tempClass(th.phy_c) ]);
+			if (tItems.length % 2 === 1 && th.fan_pct != null) tItems.push([ '风扇占空', th.fan_pct + '%', '' ]);
+			if (!tItems.length) tItems.push([ '温度传感', '正常', ' is-cool' ]);
 			tItems.forEach(function(it) {
-				thermalGrid.appendChild(E('div', { 'class': 'dt-thermal-item' }, [
+				thermalGrid.appendChild(E('div', { 'class': 'dt-thermal-item' + (it[2] || '') }, [
 					E('span', {}, it[0]),
 					E('strong', {}, it[1])
 				]));

@@ -3,29 +3,32 @@
 'require ui';
 
 var NAV_ICONS = {
-	status: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="6" height="6" rx="1.6"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.6"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.6"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.6"/></svg>',
-	system: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2.1M10 15.4v2.1M2.5 10h2.1M15.4 10h2.1M4.7 4.7l1.5 1.5M13.8 13.8l1.5 1.5M15.3 4.7l-1.5 1.5M6.2 13.8l-1.5 1.5"/></svg>',
-	services: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5 17 6.3v7.4L10 17.5 3 13.7V6.3L10 2.5Z"/><path d="M10 10 17 6.3M10 10v7.5M10 10 3 6.3"/></svg>',
-	network: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M2.8 10h14.4M10 2.5c2.2 2.2 3.2 4.8 3.2 7.5s-1 5.3-3.2 7.5M10 2.5C7.8 4.7 6.8 7.3 6.8 10s1 5.3 3.2 7.5"/></svg>',
-	vpn: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5 16.5 5v4.8c0 3.7-2.6 6.5-6.5 7.7-3.9-1.2-6.5-4-6.5-7.7V5L10 2.5Z"/></svg>',
-	modem: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4.5 15.5c0-4 2.4-7 5.5-9 3.1 2 5.5 5 5.5 9"/><path d="M7.5 15.5c0-2.2 1.1-3.8 2.5-4.9 1.4 1.1 2.5 2.7 2.5 4.9"/><circle cx="10" cy="15.5" r="1.2" fill="currentColor"/></svg>',
-	nas: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="14" height="5.5" rx="1.6"/><rect x="3" y="11" width="14" height="5.5" rx="1.6"/><circle cx="6.2" cy="6.25" r=".8" fill="currentColor"/><circle cx="6.2" cy="13.75" r=".8" fill="currentColor"/></svg>',
-	control: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5.5h12M4 10h12M4 14.5h12"/><circle cx="7.5" cy="5.5" r="1.6" fill="var(--surface-solid)"/><circle cx="13" cy="10" r="1.6" fill="var(--surface-solid)"/><circle cx="9" cy="14.5" r="1.6" fill="var(--surface-solid)"/></svg>',
-	docker: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="8" width="4" height="3.5"/><rect x="7.5" y="8" width="4" height="3.5"/><rect x="12" y="8" width="4" height="3.5"/><rect x="7.5" y="4" width="4" height="3.5"/><path d="M2.5 12.5h15c-.6 2.8-3 4.5-7.5 4.5s-6.9-1.7-7.5-4.5Z"/></svg>',
-	logout: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5H4.8A1.8 1.8 0 0 0 3 5.3v9.4a1.8 1.8 0 0 0 1.8 1.8H8"/><path d="M13 13.5 16.8 10 13 6.5M16.5 10H7.5"/></svg>',
-	fallback: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="3"/></svg>'
+	status: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="6" height="6" rx="1.6"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.6"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.6"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.6"/></svg>',
+	system: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2.1M10 15.4v2.1M2.5 10h2.1M15.4 10h2.1M4.7 4.7l1.5 1.5M13.8 13.8l1.5 1.5M15.3 4.7l-1.5 1.5M6.2 13.8l-1.5 1.5"/></svg>',
+	services: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5 17 6.3v7.4L10 17.5 3 13.7V6.3L10 2.5Z"/><path d="M10 10 17 6.3M10 10v7.5M10 10 3 6.3"/></svg>',
+	network: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M2.8 10h14.4M10 2.5c2.2 2.2 3.2 4.8 3.2 7.5s-1 5.3-3.2 7.5M10 2.5C7.8 4.7 6.8 7.3 6.8 10s1 5.3 3.2 7.5"/></svg>',
+	vpn: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5 16.5 5v4.8c0 3.7-2.6 6.5-6.5 7.7-3.9-1.2-6.5-4-6.5-7.7V5L10 2.5Z"/></svg>',
+	modem: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 15.5c0-4 2.4-7 5.5-9 3.1 2 5.5 5 5.5 9"/><path d="M7.5 15.5c0-2.2 1.1-3.8 2.5-4.9 1.4 1.1 2.5 2.7 2.5 4.9"/><circle cx="10" cy="15.5" r="1.2" fill="currentColor"/></svg>',
+	nas: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="14" height="5.5" rx="1.6"/><rect x="3" y="11" width="14" height="5.5" rx="1.6"/><circle cx="6.2" cy="6.25" r=".9" fill="currentColor"/><circle cx="6.2" cy="13.75" r=".9" fill="currentColor"/></svg>',
+	control: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5.5h12M4 10h12M4 14.5h12"/><circle cx="7.5" cy="5.5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="9" cy="14.5" r="1.6" fill="currentColor"/></svg>',
+	docker: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="8" width="4" height="3.5"/><rect x="7.5" y="8" width="4" height="3.5"/><rect x="12" y="8" width="4" height="3.5"/><rect x="7.5" y="4" width="4" height="3.5"/><path d="M2.5 12.5h15c-.6 2.8-3 4.5-7.5 4.5s-6.9-1.7-7.5-4.5Z"/></svg>',
+	logout: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5H4.8A1.8 1.8 0 0 0 3 5.3v9.4a1.8 1.8 0 0 0 1.8 1.8H8"/><path d="M13 13.5 16.8 10 13 6.5M16.5 10H7.5"/></svg>',
+	fallback: '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="3"/></svg>'
 };
 
 function makeIcon(name) {
-	var span = E('span', { 'class': 'ap-nav-icon', 'aria-hidden': 'true' });
-	span.innerHTML = NAV_ICONS[name] || NAV_ICONS.fallback;
+	var key = String(name || '').toLowerCase();
+	var span = E('span', { 'class': 'ap-nav-icon', 'data-nav': key, 'aria-hidden': 'true' });
+	span.innerHTML = NAV_ICONS[key] || NAV_ICONS.fallback;
 	return span;
 }
 
 return baseclass.extend({
 	__init__: function() {
+		this.cmdItems = [];
 		ui.menu.load().then(L.bind(this.render, this));
 		this.bindDrawer();
+		this.bindCommandPalette();
 	},
 
 	bindDrawer: function() {
@@ -33,16 +36,118 @@ return baseclass.extend({
 		var openBtn = document.getElementById('ap-menu-toggle');
 		var closeBtn = document.getElementById('ap-sidebar-close');
 		var scrim = document.getElementById('ap-drawer-scrim');
-		if (!shell)
-			return;
-		function setOpen(open) {
-			shell.classList.toggle('is-drawer-open', !!open);
-		}
+		if (!shell) return;
+		function setOpen(open) { shell.classList.toggle('is-drawer-open', !!open); }
 		if (openBtn) openBtn.addEventListener('click', function() { setOpen(true); });
 		if (closeBtn) closeBtn.addEventListener('click', function() { setOpen(false); });
 		if (scrim) scrim.addEventListener('click', function() { setOpen(false); });
 		document.addEventListener('keydown', function(ev) {
 			if (ev.key === 'Escape') setOpen(false);
+		});
+	},
+
+	indexCommands: function(node, url, trail) {
+		var children = ui.menu.getChildren(node);
+		for (var i = 0; i < children.length; i++) {
+			var ch = children[i];
+			var nextUrl = url + '/' + ch.name;
+			var title = _(ch.title);
+			var nextTrail = trail ? (trail + ' › ' + title) : title;
+			var grand = ui.menu.getChildren(ch);
+			if (grand.length === 0 || (ch.action && ch.action.type && ch.action.type !== 'firstchild')) {
+				this.cmdItems.push({
+					title: title,
+					trail: nextTrail,
+					href: L.url(url, ch.name),
+					search: (title + ' ' + nextTrail + ' ' + ch.name).toLowerCase()
+				});
+			}
+			if (grand.length > 0)
+				this.indexCommands(ch, nextUrl, nextTrail);
+		}
+	},
+
+	bindCommandPalette: function() {
+		var self = this;
+		var overlay = document.getElementById('ap-cmd-overlay');
+		var input = document.getElementById('ap-cmd-input');
+		var list = document.getElementById('ap-cmd-list');
+		var trigger = document.getElementById('ap-cmd-trigger');
+		if (!overlay || !input || !list) return;
+
+		var activeIdx = 0;
+		var filtered = [];
+
+		function renderList(query) {
+			var q = String(query || '').trim().toLowerCase();
+			filtered = self.cmdItems.filter(function(it) {
+				return !q || it.search.indexOf(q) >= 0;
+			}).slice(0, 14);
+			activeIdx = 0;
+			list.innerHTML = '';
+			if (!filtered.length) {
+				list.appendChild(E('div', { 'class': 'ap-cmd-empty' }, '未找到匹配的菜单项'));
+				return;
+			}
+			filtered.forEach(function(it, idx) {
+				var row = E('a', {
+					'class': 'ap-cmd-item' + (idx === 0 ? ' is-selected' : ''),
+					'href': it.href
+				}, [
+					E('span', { 'class': 'ap-cmd-item-title' }, it.title),
+					E('span', { 'class': 'ap-cmd-item-trail' }, it.trail)
+				]);
+				row.addEventListener('mouseenter', function() { highlight(idx); });
+				list.appendChild(row);
+			});
+		}
+
+		function highlight(idx) {
+			var rows = list.querySelectorAll('.ap-cmd-item');
+			if (!rows.length) return;
+			activeIdx = (idx + rows.length) % rows.length;
+			for (var i = 0; i < rows.length; i++)
+				rows[i].classList.toggle('is-selected', i === activeIdx);
+			if (rows[activeIdx] && rows[activeIdx].scrollIntoView)
+				rows[activeIdx].scrollIntoView({ block: 'nearest' });
+		}
+
+		function openPalette() {
+			overlay.classList.add('is-open');
+			overlay.setAttribute('aria-hidden', 'false');
+			input.value = '';
+			renderList('');
+			setTimeout(function() { input.focus(); }, 10);
+		}
+
+		function closePalette() {
+			overlay.classList.remove('is-open');
+			overlay.setAttribute('aria-hidden', 'true');
+		}
+
+		if (trigger) trigger.addEventListener('click', openPalette);
+		overlay.addEventListener('click', function(ev) {
+			if (ev.target === overlay) closePalette();
+		});
+		input.addEventListener('input', function() { renderList(input.value); });
+		input.addEventListener('keydown', function(ev) {
+			if (ev.key === 'ArrowDown') { ev.preventDefault(); highlight(activeIdx + 1); }
+			else if (ev.key === 'ArrowUp') { ev.preventDefault(); highlight(activeIdx - 1); }
+			else if (ev.key === 'Enter' && filtered[activeIdx]) {
+				ev.preventDefault();
+				location.href = filtered[activeIdx].href;
+			} else if (ev.key === 'Escape') {
+				closePalette();
+			}
+		});
+		document.addEventListener('keydown', function(ev) {
+			if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
+				ev.preventDefault();
+				if (overlay.classList.contains('is-open')) closePalette();
+				else openPalette();
+			} else if (ev.key === 'Escape' && overlay.classList.contains('is-open')) {
+				closePalette();
+			}
 		});
 	},
 
@@ -132,22 +237,17 @@ return baseclass.extend({
 					group.appendChild(trigger);
 					group.appendChild(submenu);
 					ul.appendChild(group);
-				}
-				else {
-					var directUrl = (item.action && item.action.type === 'logout')
-						? L.url(url, item.name)
-						: L.url(url, item.name);
+				} else {
 					var link = E('a', {
 						'class': 'ap-nav-head ap-nav-direct' + (isTopActive ? ' is-active' : ''),
-						'href': directUrl
+						'href': L.url(url, item.name)
 					}, [
 						makeIcon(item.name),
 						E('span', { 'class': 'ap-nav-label' }, _(item.title))
 					]);
 					ul.appendChild(link);
 				}
-			}
-			else {
+			} else {
 				ul.appendChild(E('li', { 'class': isSubActive ? 'is-active' : '' }, [
 					E('a', { 'href': L.url(url, item.name) }, [ _(item.title) ])
 				]));
@@ -166,7 +266,10 @@ return baseclass.extend({
 				break;
 			}
 		}
-		if (active)
+		if (active) {
+			this.cmdItems = [];
+			this.indexCommands(active, active.name, '');
 			this.renderMainMenu(active, active.name, 0);
+		}
 	}
 });

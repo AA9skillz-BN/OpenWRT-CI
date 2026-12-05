@@ -16,8 +16,24 @@
 		</footer>
 	</div>
 </div>
+
+<!-- Command Palette (⌘K / Ctrl+K) -->
+<div class="ap-cmd-overlay" id="ap-cmd-overlay" aria-hidden="true">
+	<div class="ap-cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷搜索菜单">
+		<div class="ap-cmd-head">
+			<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+				<circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
+			</svg>
+			<input type="text" id="ap-cmd-input" class="ap-cmd-input" placeholder="搜索页面或功能（如 接口 / 防火墙 / 日志 / 重启）…" autocomplete="off">
+			<kbd class="ap-cmd-esc">ESC</kbd>
+		</div>
+		<div class="ap-cmd-list" id="ap-cmd-list"></div>
+	</div>
+</div>
+
 <script>
 (function() {
+	var VALID_ACCENTS = { blue: 1, violet: 1, emerald: 1, amber: 1, rose: 1 };
 	function applyTheme(mode) {
 		var m = (mode === 'light' || mode === 'dark') ? mode : 'device';
 		var dark = m === 'dark' || (m === 'device' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -28,22 +44,32 @@
 		root.classList.toggle('dark', dark);
 		try { localStorage.setItem('ap3000m.theme', m); } catch (e) {}
 		var btns = document.querySelectorAll('[data-theme-set]');
-		for (var i = 0; i < btns.length; i++) {
+		for (var i = 0; i < btns.length; i++)
 			btns[i].classList.toggle('is-active', btns[i].getAttribute('data-theme-set') === m);
-		}
 		var q = document.getElementById('ap-quick-theme');
 		if (q) q.textContent = dark ? '☀' : '☾';
 	}
-	var saved = 'device';
-	try { saved = localStorage.getItem('ap3000m.theme') || 'device'; } catch (e) {}
+	function applyAccent(acc) {
+		var a = VALID_ACCENTS[acc] ? acc : 'blue';
+		document.documentElement.setAttribute('data-accent', a);
+		try { localStorage.setItem('ap3000m.accent', a); } catch (e) {}
+		var dots = document.querySelectorAll('[data-accent-set]');
+		for (var i = 0; i < dots.length; i++)
+			dots[i].classList.toggle('is-active', dots[i].getAttribute('data-accent-set') === a);
+	}
+	var saved = 'device', savedAccent = 'blue';
+	try {
+		saved = localStorage.getItem('ap3000m.theme') || 'device';
+		savedAccent = localStorage.getItem('ap3000m.accent') || 'blue';
+	} catch (e) {}
 	applyTheme(saved);
+	applyAccent(savedAccent);
 
 	document.addEventListener('click', function(ev) {
 		var t = ev.target && ev.target.closest ? ev.target.closest('[data-theme-set]') : null;
-		if (t) {
-			applyTheme(t.getAttribute('data-theme-set'));
-			return;
-		}
+		if (t) { applyTheme(t.getAttribute('data-theme-set')); return; }
+		var a = ev.target && ev.target.closest ? ev.target.closest('[data-accent-set]') : null;
+		if (a) { applyAccent(a.getAttribute('data-accent-set')); return; }
 		if (ev.target && ev.target.closest && ev.target.closest('#ap-quick-theme')) {
 			var isDark = document.documentElement.getAttribute('data-darkmode') === 'true';
 			applyTheme(isDark ? 'light' : 'dark');

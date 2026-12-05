@@ -13,27 +13,126 @@
 	include('themes/ap3000m/header', { blank_page: true });
 -%}
 <main class="ap-login-page">
-	<button type="button" class="ap-login-theme-btn" id="ap-login-theme" title="切换浅色 / 深色">◐</button>
+	<!-- Cinematic Ambient Backdrop (strictly scoped to standalone login page) -->
+	<div class="ap-login-ambient" aria-hidden="true">
+		<div class="ap-login-orb orb-a"></div>
+		<div class="ap-login-orb orb-b"></div>
+		<div class="ap-login-orb orb-c"></div>
+		<svg class="ap-login-waves" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+			<defs>
+				<linearGradient id="apWaveA" x1="0%" y1="0%" x2="100%" y2="100%">
+					<stop offset="0%" stop-color="var(--brand)" stop-opacity="0.72"/>
+					<stop offset="52%" stop-color="var(--brand-2)" stop-opacity="0.52"/>
+					<stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.12"/>
+				</linearGradient>
+				<linearGradient id="apWaveB" x1="100%" y1="0%" x2="0%" y2="100%">
+					<stop offset="0%" stop-color="var(--brand-2)" stop-opacity="0.68"/>
+					<stop offset="55%" stop-color="#6366f1" stop-opacity="0.44"/>
+					<stop offset="100%" stop-color="var(--brand)" stop-opacity="0.08"/>
+				</linearGradient>
+				<linearGradient id="apRibbonRim" x1="0%" y1="0%" x2="100%" y2="0%">
+					<stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+					<stop offset="45%" stop-color="#ffffff" stop-opacity="0.48"/>
+					<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+				</linearGradient>
+			</defs>
+			<path d="M-120 190 C 210 60, 480 410, 820 285 C 1090 185, 1260 60, 1560 155 L 1560 390 C 1220 270, 1020 430, 720 495 C 400 565, 160 325, -120 440 Z" fill="url(#apWaveA)"/>
+			<path d="M-120 675 C 240 505, 510 735, 860 585 C 1140 465, 1310 545, 1560 440 L 1560 725 C 1270 830, 1040 690, 740 770 C 430 855, 180 720, -120 845 Z" fill="url(#apWaveB)"/>
+			<path d="M-80 280 C 260 140, 520 440, 860 315 C 1110 220, 1290 120, 1540 210" stroke="url(#apRibbonRim)" stroke-width="1.8"/>
+			<path d="M-60 715 C 290 545, 560 755, 910 605 C 1160 495, 1340 565, 1540 480" stroke="url(#apRibbonRim)" stroke-width="1.5"/>
+		</svg>
+		<div class="ap-login-mesh"></div>
+	</div>
 
-	<section class="ap-login-card{{ fuser ? ' is-shake' : '' }}">
-		{% if (isAp3000m): %}
-		<div class="ap-login-hero">
-			<img class="ap-login-hero-img" src="{{ resource }}/view/ap3000m-dash/ap3000m-model.png?v=1" alt="{{ entityencode(boardModel, true) }}">
+	<!-- Floating Frosted-Glass Theme & Accent Capsule -->
+	<div class="ap-login-controls" role="toolbar" aria-label="外观设置">
+		<div class="ap-login-accents" role="group" aria-label="主题强调色">
+			<button type="button" class="ap-login-dot" data-login-accent="blue" title="电光蓝" style="--dot:#3b82f6"></button>
+			<button type="button" class="ap-login-dot" data-login-accent="violet" title="极光紫" style="--dot:#8b5cf6"></button>
+			<button type="button" class="ap-login-dot" data-login-accent="emerald" title="翡翠绿" style="--dot:#10b981"></button>
+			<button type="button" class="ap-login-dot" data-login-accent="amber" title="熔岩橙" style="--dot:#f97316"></button>
+			<button type="button" class="ap-login-dot" data-login-accent="rose" title="绯红玫" style="--dot:#f43f5e"></button>
 		</div>
-		{% endif %}
+		<span class="ap-login-ctrl-sep" aria-hidden="true"></span>
+		<button type="button" class="ap-login-theme-btn" id="ap-login-theme" aria-label="切换浅色或深色模式" title="切换浅色 / 深色">
+			<svg class="ap-icon-sun" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+				<circle cx="10" cy="10" r="3.6"/>
+				<path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M15.3 4.7 14 6M6 14l-1.3 1.3"/>
+			</svg>
+			<svg class="ap-icon-moon" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M16.2 12.2A6.5 6.5 0 0 1 7.8 3.8a6.8 6.8 0 1 0 8.4 8.4Z"/>
+			</svg>
+		</button>
+	</div>
 
-		<div class="ap-login-body-wrap">
-			<div class="ap-login-head">
-				<div class="ap-login-title-row">
-					<h1 class="ap-login-title">{{ hostname }}</h1>
-					<span class="ap-login-badge">{{ entityencode(loginBadge, true) }}</span>
+	<!-- Unified Sculpted Frosted-Glass Login Monolith -->
+	<section class="ap-login-glass{{ fuser ? ' is-shake' : '' }}">
+		<div class="ap-login-showcase">
+			<div class="ap-login-showcase-top">
+				<span class="ap-login-mark" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="19" height="19" fill="none">
+						<path d="M4.5 18.5 13 5.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M13 5.5 10.6 18.5" stroke="#fff" stroke-opacity="0.88" stroke-width="2.4" stroke-linecap="round"/>
+						<path d="M7.8 14.2 15.2 11.4" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/>
+						<circle cx="17.5" cy="9.2" r="1.5" fill="#7dd3fc"/>
+						<path d="M14.2 16.8a3.8 3.8 0 0 1 5.2 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+						<circle cx="16.8" cy="18.6" r="1.1" fill="#fff"/>
+					</svg>
+				</span>
+				<span class="ap-login-brand-text">{{ hostname }}</span>
+				<span class="ap-login-showcase-pill">
+					<span class="ap-login-live-dot" aria-hidden="true"></span>
+					{{ entityencode(loginBadge, true) }}
+				</span>
+			</div>
+
+			<div class="ap-login-stage">
+				<div class="ap-login-halo" aria-hidden="true"></div>
+				{% if (isAp3000m): %}
+				<img class="ap-login-hero-img" src="{{ resource }}/view/ap3000m-dash/ap3000m-model.png?v=1" alt="{{ entityencode(boardModel, true) }}">
+				{% else %}
+				<div class="ap-login-generic-emblem" aria-hidden="true">
+					<svg viewBox="0 0 72 72" width="88" height="88" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+						<rect x="9" y="32" width="54" height="24" rx="7"/>
+						<path d="M24 32V16M48 32V16M20 44h8M33 44h8"/>
+						<circle cx="52" cy="44" r="2.5" fill="currentColor"/>
+					</svg>
 				</div>
-				<p class="ap-login-sub">{{ entityencode(boardModel, true) }} · 管理控制台</p>
+				{% endif %}
+				<div class="ap-login-pedestal" aria-hidden="true"></div>
+			</div>
+
+			<div class="ap-login-specs">
+				<div class="ap-login-model-name">{{ entityencode(boardModel, true) }}</div>
+				<div class="ap-login-spec-tags">
+					{% if (hasModem): %}
+					<span>5G NR</span>
+					<span>Wi-Fi 6</span>
+					<span>2.5GbE</span>
+					{% else %}
+					<span>{{ version?.distname ?? 'ImmortalWrt' }}</span>
+					<span>LuCI Console</span>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+
+		<div class="ap-login-panel">
+			<div class="ap-login-head">
+				<div class="ap-login-eyebrow">
+					<span class="ap-login-eyebrow-dot" aria-hidden="true"></span>
+					<span>GATEWAY CONSOLE</span>
+				</div>
+				<h1 class="ap-login-title">欢迎回来</h1>
+				<p class="ap-login-sub">请输入管理员凭据以管理 {{ hostname }}</p>
 			</div>
 
 			{% if (fuser): %}
 			<div class="ap-login-alert" role="alert">
-				{{ auth_message ? entityencode(auth_message) : _('Invalid username and/or password! Please try again.') }}
+				<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v4.2M10 13.5h.01"/>
+				</svg>
+				<span>{{ auth_message ? entityencode(auth_message) : _('Invalid username and/or password! Please try again.') }}</span>
 			</div>
 			{% endif %}
 
@@ -41,6 +140,11 @@
 				<div class="ap-field">
 					<label class="ap-label" for="luci_username">{{ _('Username') }}</label>
 					<div class="ap-input-box">
+						<span class="ap-input-ico" aria-hidden="true">
+							<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<circle cx="10" cy="6.8" r="3.2"/><path d="M4.2 16.5a5.8 5.8 0 0 1 11.6 0"/>
+							</svg>
+						</span>
 						<input
 							class="ap-input"
 							id="luci_username"
@@ -56,6 +160,11 @@
 				<div class="ap-field">
 					<label class="ap-label" for="luci_password">{{ _('Password') }}</label>
 					<div class="ap-input-box">
+						<span class="ap-input-ico" aria-hidden="true">
+							<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<rect x="4" y="9" width="12" height="8" rx="2.2"/><path d="M6.8 9V6.5a3.2 3.2 0 1 1 6.4 0V9"/>
+							</svg>
+						</span>
 						<input
 							class="ap-input"
 							id="luci_password"
@@ -65,7 +174,14 @@
 							placeholder="请输入管理员密码"
 							autofocus
 						>
-						<button type="button" class="ap-pw-eye" id="ap-pw-eye" aria-label="显示或隐藏密码" title="显示 / 隐藏密码">👁</button>
+						<button type="button" class="ap-pw-eye" id="ap-pw-eye" aria-label="显示或隐藏密码" title="显示 / 隐藏密码">
+							<svg class="ap-eye-open" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M2.2 10s2.9-5 7.8-5 7.8 5 7.8 5-2.9 5-7.8 5-7.8-5-7.8-5Z"/><circle cx="10" cy="10" r="2.3"/>
+							</svg>
+							<svg class="ap-eye-shut" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M3 3l14 14M8.5 8.5a2.3 2.3 0 0 0 3 3M5.3 6.2C3.4 7.6 2.2 10 2.2 10s2.9 5 7.8 5c1.5 0 2.8-.4 3.9-1M9 5.1c.3-.1.7-.1 1-.1 4.9 0 7.8 5 7.8 5s-.7 1.3-2 2.5"/>
+							</svg>
+						</button>
 					</div>
 				</div>
 
@@ -73,7 +189,7 @@
 					{% for (let field in auth_fields): %}
 					<div class="ap-field">
 						<label class="ap-label" for="{{ entityencode(field.name, true) }}">{{ entityencode(field.label) }}</label>
-						<div class="ap-input-box">
+						<div class="ap-input-box ap-input-plain">
 							<input
 								class="ap-input"
 								id="{{ entityencode(field.name, true) }}"
@@ -104,7 +220,10 @@
 				<input type="hidden" name="luci_magic" value="{{ entityencode(luci_magic || '', true) }}">
 
 				<button type="submit" class="ap-login-submit" id="ap-login-submit">
-					<span>登录</span>
+					<span class="ap-login-submit-text">登录控制台</span>
+					<svg class="ap-login-arrow" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M4.5 10h11M11 5.5 15.5 10 11 14.5"/>
+					</svg>
 				</button>
 			</form>
 
@@ -120,6 +239,7 @@
 
 <script>
 (function() {
+	var VALID_ACCENTS = { blue: 1, violet: 1, emerald: 1, amber: 1, rose: 1 };
 	var pw = document.getElementById('luci_password');
 	var eye = document.getElementById('ap-pw-eye');
 	if (pw && eye) {
@@ -134,17 +254,25 @@
 	var btn = document.getElementById('ap-login-submit');
 	if (form && btn) {
 		form.addEventListener('submit', function() {
-			btn.disabled = true;
-			btn.textContent = '正在验证…';
+			var lbl = btn.querySelector('.ap-login-submit-text');
+			if (lbl) lbl.textContent = '正在验证…';
+			setTimeout(function() { btn.disabled = true; }, 0);
 		});
 	}
-	var tbtn = document.getElementById('ap-login-theme');
-	function syncThemeIcon() {
-		if (!tbtn) return;
-		var dark = document.documentElement.getAttribute('data-darkmode') === 'true';
-		tbtn.textContent = dark ? '☀' : '☾';
+	function syncAccent(acc) {
+		var a = VALID_ACCENTS[acc] ? acc : 'blue';
+		document.documentElement.setAttribute('data-accent', a);
+		try { localStorage.setItem('ap3000m.accent', a); } catch (e) {}
+		var dots = document.querySelectorAll('[data-login-accent]');
+		for (var i = 0; i < dots.length; i++)
+			dots[i].classList.toggle('is-active', dots[i].getAttribute('data-login-accent') === a);
 	}
-	syncThemeIcon();
+	syncAccent(document.documentElement.getAttribute('data-accent') || 'blue');
+	document.addEventListener('click', function(ev) {
+		var dot = ev.target && ev.target.closest ? ev.target.closest('[data-login-accent]') : null;
+		if (dot) syncAccent(dot.getAttribute('data-login-accent'));
+	});
+	var tbtn = document.getElementById('ap-login-theme');
 	if (tbtn) {
 		tbtn.addEventListener('click', function() {
 			var dark = document.documentElement.getAttribute('data-darkmode') === 'true';
@@ -155,7 +283,6 @@
 			root.setAttribute('data-theme-pref', next);
 			root.classList.toggle('dark', next === 'dark');
 			try { localStorage.setItem('ap3000m.theme', next); } catch (e) {}
-			syncThemeIcon();
 		});
 	}
 	if (pw && !pw.value) {

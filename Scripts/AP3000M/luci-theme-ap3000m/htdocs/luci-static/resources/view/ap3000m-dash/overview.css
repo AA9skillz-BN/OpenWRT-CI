@@ -44,14 +44,14 @@
 	--dt-shadow: rgba(0, 0, 0, 0.55);
 }
 
-/* ==================== Tier 1: Solid Precision Hardware Stage ==================== */
+/* ==================== Tier 1: Flagship Hardware Stage ==================== */
 .dt-stage {
 	position: relative;
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
 	background: var(--surface);
-	box-shadow: var(--app-shadow-sm);
-	padding: 16px 20px 18px;
+	box-shadow: var(--card-rim), var(--app-shadow-md);
+	padding: 17px 20px 20px;
 }
 
 .dt-stage-top {
@@ -295,16 +295,22 @@
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 6px;
-	padding: 6px 9px;
+	padding: 7px 10px;
 	border-radius: var(--radius-sm);
 	background: var(--surface-subtle);
 	border: 1px solid var(--hairline);
+	border-left: 3px solid var(--brand);
 	font-size: 11.5px;
 	color: var(--text-muted);
 }
+.dt-thermal-item.is-cool { border-left-color: var(--ok); }
+.dt-thermal-item.is-warm { border-left-color: var(--warn); }
+.dt-thermal-item.is-warm strong { color: var(--warn); }
+.dt-thermal-item.is-hot { border-left-color: var(--danger); }
+.dt-thermal-item.is-hot strong { color: var(--danger); }
 .dt-thermal-item strong {
 	font-size: 12.5px;
-	font-weight: 600;
+	font-weight: 700;
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
 }
@@ -338,17 +344,21 @@
 	flex-shrink: 0;
 }
 
-/* ==================== Center Real Hardware Stage (Clean Solid Studio, Zero Blur Aura) ==================== */
+/* ==================== Center Flagship Hardware Studio Bay ==================== */
 .dt-model-wrap {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	min-height: 244px;
-	padding: 8px 10px;
+	min-height: 248px;
+	padding: 12px 12px 10px;
 	border-radius: var(--radius-md);
-	background: var(--surface-subtle);
+	background:
+		radial-gradient(220px circle at 50% 48%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 72%),
+		radial-gradient(var(--hairline-strong) 1px, transparent 1px),
+		var(--surface-subtle);
+	background-size: auto, 18px 18px, auto;
 	border: 1px solid var(--hairline);
 }
 
@@ -444,8 +454,8 @@
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
 	background: var(--surface);
-	box-shadow: var(--app-shadow-sm);
-	padding: 15px 20px 12px;
+	box-shadow: var(--card-rim), var(--app-shadow-md);
+	padding: 16px 20px 13px;
 }
 
 .dt-ribbon-main {
@@ -509,7 +519,7 @@
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
 	background: var(--surface);
-	box-shadow: var(--app-shadow-sm);
+	box-shadow: var(--card-rim), var(--app-shadow-md);
 	overflow: hidden;
 }
 
@@ -536,6 +546,7 @@
 	transition: stroke-dashoffset .4s ease, stroke .2s ease;
 }
 .dt-gauge-fg.is-ok { stroke: var(--ok); }
+.dt-gauge-fg.is-violet { stroke: #8b5cf6; }
 .dt-gauge-fg.is-warn { stroke: var(--warn); }
 .dt-gauge-fg.is-err { stroke: var(--danger); }
 .dt-gauge-pct {
