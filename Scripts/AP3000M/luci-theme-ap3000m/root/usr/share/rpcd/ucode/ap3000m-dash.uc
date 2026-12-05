@@ -288,6 +288,30 @@ function readWifiSummary() {
 	};
 }
 
+function readPortState(dev, label) {
+	if (access(`/sys/class/net/${dev}`) == null)
+		return null;
+	let carrier = readNum(`/sys/class/net/${dev}/carrier`);
+	let speed = readNum(`/sys/class/net/${dev}/speed`);
+	let oper = trimStr(readfile(`/sys/class/net/${dev}/operstate`));
+	return {
+		dev,
+		label,
+		up: carrier == 1 || oper == 'up',
+		speed: (speed != null && speed > 0) ? speed : 0
+	};
+}
+
+function readPhysicalPorts() {
+	let list = [];
+	for (let spec in [ ['eth0', '2.5G LAN'], ['eth1', '1G WAN'], ['lan1', 'LAN1'], ['lan2', 'LAN2'], ['wan', 'WAN'] ]) {
+		let p = readPortState(spec[0], spec[1]);
+		if (p)
+			push(list, p);
+	}
+	return list;
+}
+
 const methods = {
 	summary: {
 		call: function() {
@@ -333,6 +357,7 @@ const methods = {
 					disk: readDiskOverlay()
 				},
 				thermal: readThermalAndFan(),
+				ports: readPhysicalPorts(),
 				wan,
 				fm350: readFm350(wan.iface),
 				services: {
