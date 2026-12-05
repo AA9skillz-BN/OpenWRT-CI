@@ -58,6 +58,8 @@ define Package/$(PKG_NAME)/install
 		$(1)/www/luci-static/resources/view/ap3000m-dash/overview.js
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/ap3000m-dash/overview.css \
 		$(1)/www/luci-static/resources/view/ap3000m-dash/overview.css
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/ap3000m-dash/ap3000m-model.png \
+		$(1)/www/luci-static/resources/view/ap3000m-dash/ap3000m-model.png
 
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-theme-ap3000m-dash.json \

@@ -37,7 +37,7 @@ class ThemeAndDashboardTests(unittest.TestCase):
         self.assertIn("summary", acl["luci-theme-ap3000m-dash"]["read"]["ubus"]["luci.ap3000m_dash"])
 
         for asset in ("header.ut", "footer.ut", "sysauth.ut", "cascade.css", "menu-ap3000m.js",
-                      "overview.js", "overview.css", "ap3000m-dash.uc", "30_luci-theme-ap3000m"):
+                      "overview.js", "overview.css", "ap3000m-model.png", "ap3000m-dash.uc", "30_luci-theme-ap3000m"):
             self.assertIn(asset, makefile)
 
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
@@ -48,6 +48,7 @@ class ThemeAndDashboardTests(unittest.TestCase):
             "/www/luci-static/ap3000m/cascade.css",
             "/www/luci-static/resources/menu-ap3000m.js",
             "/www/luci-static/resources/view/ap3000m-dash/overview.js",
+            "/www/luci-static/resources/view/ap3000m-dash/ap3000m-model.png",
             "/usr/share/rpcd/ucode/ap3000m-dash.uc",
         ):
             self.assertIn(path, required_paths)

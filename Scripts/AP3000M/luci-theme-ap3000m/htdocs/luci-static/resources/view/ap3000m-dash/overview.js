@@ -313,6 +313,47 @@ function makeDonutGauge(title, initialSub, accentClass) {
 	};
 }
 
+function buildPhotoDigitalTwin(imgSrc) {
+	/* ViewBox matches ap3000m-model.png exact 640x477 aspect ratio (1000 x 745.3) */
+	var overlay =
+		'<svg class="dt-photo-overlay" viewBox="0 0 1000 745" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+		'<defs>' +
+		'<radialGradient id="dtHaloPink"><stop offset="0%" stop-color="#f43f5e" stop-opacity="0.95"/><stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/></radialGradient>' +
+		'<radialGradient id="dtHaloBlue"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.95"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>' +
+		'<radialGradient id="dtHaloAmber"><stop offset="0%" stop-color="#facc15" stop-opacity="0.95"/><stop offset="100%" stop-color="#facc15" stop-opacity="0"/></radialGradient>' +
+		'<radialGradient id="dtHaloWhite"><stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.95"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>' +
+		'<radialGradient id="dtHaloPort"><stop offset="0%" stop-color="#10b981" stop-opacity="0.92"/><stop offset="100%" stop-color="#10b981" stop-opacity="0"/></radialGradient>' +
+		'<linearGradient id="dtVentGrad" x1="0%" y1="100%" x2="100%" y2="0%">' +
+		'<stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>' +
+		'<stop offset="50%" stop-color="#38bdf8" stop-opacity="0.75"/>' +
+		'<stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>' +
+		'</linearGradient>' +
+		'</defs>' +
+
+		/* Live breathing glow halos pinned to the 4 exact physical LEDs on the right CNC side */
+		'<circle id="dt-halo-nr" class="dt-led-halo" cx="884.6" cy="398.1" r="17" fill="url(#dtHaloPink)"/>' +
+		'<circle id="dt-halo-sys" class="dt-led-halo" cx="896.7" cy="379.7" r="17" fill="url(#dtHaloBlue)" style="animation-delay:.4s"/>' +
+		'<circle id="dt-halo-2g" class="dt-led-halo" cx="909.9" cy="360.0" r="17" fill="url(#dtHaloAmber)" style="animation-delay:.8s"/>' +
+		'<circle id="dt-halo-5g" class="dt-led-halo" cx="922.8" cy="339.6" r="17" fill="url(#dtHaloWhite)" style="animation-delay:1.2s"/>' +
+
+		/* Subtle side exhaust vent thermal airflow shimmer driven by airpi-fanctl PWM */
+		'<line id="dt-vent-glow" class="dt-vent-glow" x1="802" y1="615" x2="948" y2="412" stroke="url(#dtVentGrad)" stroke-width="5" stroke-linecap="round"/>' +
+
+		/* Live RJ45 physical link LED halos on front-left titanium faceplate (hidden when unplugged) */
+		'<circle id="dt-port-eth0-halo" class="dt-led-halo is-off" cx="238" cy="532" r="22" fill="url(#dtHaloPort)"/>' +
+		'<circle id="dt-port-eth1-halo" class="dt-led-halo is-off" cx="422" cy="583" r="22" fill="url(#dtHaloPort)"/>' +
+		'</svg>';
+
+	return '' +
+		'<div class="dt-photo-stage">' +
+		'<div class="dt-photo-aura"></div>' +
+		'<div class="dt-photo-frame">' +
+		'<img class="dt-photo-img" src="' + imgSrc + '" alt="AirPi AP3000M CNC Aluminum 5G CPE">' +
+		overlay +
+		'</div>' +
+		'</div>';
+}
+
 return view.extend({
 	load: function() {
 		return callSummary().catch(function() { return {}; });
@@ -323,7 +364,7 @@ return view.extend({
 			document.head.appendChild(E('link', {
 				'id': 'ap3000m-dash-css',
 				'rel': 'stylesheet',
-				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=2.0.1'
+				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=3.0.0'
 			}));
 		}
 
@@ -332,8 +373,10 @@ return view.extend({
 		var rxHist = [];
 		var txHist = [];
 		var initCaps = (initial && initial.capabilities) || {};
+		var initSys = (initial && initial.system) || {};
 		var initHasModem = !!(initCaps.modem || (initial && initial.fm350 && initial.fm350.available));
 		var initHasFan = !!(initCaps.fan || (initial && initial.thermal && initial.thermal.has_fan));
+		var isAp3000m = /ap3000m/i.test(String(initSys.model || '') + ' ' + String(initSys.hostname || '')) || initHasModem;
 
 		/* ==================== Tier 1: Hardware Digital Twin Stage ==================== */
 		var stageTitle = E('h2', { 'class': 'dt-stage-title' }, 'AirPi AP3000M');
@@ -365,10 +408,14 @@ return view.extend({
 		var portList = E('div', { 'class': 'dt-port-list' });
 		var portsStateEl = E('span', { 'class': 'dt-hud-accent is-brand' }, '实时链路');
 
-		/* Center 2.5D CNC Aluminum Model */
+		/* Center Hardware Model (Real AirPi AP3000M CNC Photo + Live Overlay, or Generic SVG for other models) */
 		var modelHost = E('div', { 'class': 'dt-model-wrap' });
-		modelHost.innerHTML = buildChassisSvg(initHasModem, initHasFan);
-		var modelCaption = E('div', { 'class': 'dt-model-caption' }, initHasModem ? 'CNC Aluminum · 5G CPE Digital Twin' : 'Hardware Digital Twin');
+		if (isAp3000m) {
+			modelHost.innerHTML = buildPhotoDigitalTwin(L.resource('view/ap3000m-dash/ap3000m-model.png') + '?v=1');
+		} else {
+			modelHost.innerHTML = buildChassisSvg(initHasModem, initHasFan);
+		}
+		var modelCaption = E('div', { 'class': 'dt-model-caption' }, isAp3000m ? 'AIRPI AP3000M · CNC 5G CPE' : 'Hardware Digital Twin');
 		modelHost.appendChild(modelCaption);
 
 		/* Right HUD: Thermal & Fan + Wireless & LAN */
@@ -505,22 +552,35 @@ return view.extend({
 			quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/network/network') }, '接口'));
 			quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/status/overview') }, '原生详览'));
 
-			/* Drive Live SVG Digital Twin Model */
+			/* Drive Live Digital Twin Overlay (Photo LEDs/Vent/Ports + Fallback SVG) */
+			var pwm = th.fan_pwm != null ? Number(th.fan_pwm) : 0;
+			var fanDur = Math.max(0.45, 3.2 - (pwm / 255) * 2.75).toFixed(2) + 's';
+
+			var ventGlow = modelHost.querySelector('#dt-vent-glow');
+			if (ventGlow) {
+				ventGlow.classList.toggle('is-stopped', pwm <= 5);
+				if (pwm > 5) ventGlow.style.setProperty('--fan-dur', fanDur);
+			}
 			var rotor = modelHost.querySelector('#dt-fan-rotor');
 			if (rotor) {
-				var pwm = th.fan_pwm != null ? Number(th.fan_pwm) : 0;
-				if (pwm <= 5) {
-					rotor.classList.add('is-stopped');
-				} else {
-					rotor.classList.remove('is-stopped');
-					/* Map PWM 10..255 -> spin period 3.2s..0.42s */
-					var dur = Math.max(0.42, 3.3 - (pwm / 255) * 2.88);
-					rotor.style.setProperty('--fan-dur', dur.toFixed(2) + 's');
-				}
+				rotor.classList.toggle('is-stopped', pwm <= 5);
+				if (pwm > 5) rotor.style.setProperty('--fan-dur', fanDur);
 			}
 			var rfWaveGroup = modelHost.querySelector('#dt-rf-waves');
 			if (rfWaveGroup)
 				rfWaveGroup.classList.toggle('dt-rf-off', !online);
+
+			var has2g = (wf.radios || []).some(function(r) { return r.band === '2.4 GHz'; });
+			var has5g = (wf.radios || []).some(function(r) { return r.band === '5 GHz'; });
+
+			var haloNr = modelHost.querySelector('#dt-halo-nr');
+			var haloSys = modelHost.querySelector('#dt-halo-sys');
+			var halo2g = modelHost.querySelector('#dt-halo-2g');
+			var halo5g = modelHost.querySelector('#dt-halo-5g');
+			if (haloNr) haloNr.classList.toggle('is-off', !online);
+			if (haloSys) haloSys.classList.toggle('is-off', false);
+			if (halo2g) halo2g.classList.toggle('is-off', !has2g);
+			if (halo5g) halo5g.classList.toggle('is-off', !has5g);
 
 			var ledNr = modelHost.querySelector('#dt-led-nr');
 			var ledBar = modelHost.querySelector('#dt-led-5g-bar');
@@ -529,14 +589,14 @@ return view.extend({
 
 			var led2g = modelHost.querySelector('#dt-led-2g');
 			var led5g = modelHost.querySelector('#dt-led-5g');
-			var has2g = (wf.radios || []).some(function(r) { return r.band === '2.4 GHz'; });
-			var has5g = (wf.radios || []).some(function(r) { return r.band === '5 GHz'; });
 			if (led2g) led2g.setAttribute('fill', has2g ? '#f59e0b' : '#475569');
 			if (led5g) led5g.setAttribute('fill', has5g ? '#38bdf8' : '#475569');
 
 			ports.forEach(function(p) {
 				var pLed = modelHost.querySelector('#dt-port-' + p.dev + '-led');
 				if (pLed) pLed.setAttribute('fill', p.up ? '#10b981' : '#475569');
+				var pHalo = modelHost.querySelector('#dt-port-' + p.dev + '-halo');
+				if (pHalo) pHalo.classList.toggle('is-off', !p.up);
 			});
 
 			/* Left HUD: 5G or WAN Uplink */

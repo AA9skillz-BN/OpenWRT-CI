@@ -1,10 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* AirPi AP3000M — Hardware Digital Twin & Telemetry Cockpit (Light & Dark) */
+/* AirPi AP3000M — Solid Precision Hardware Digital Twin & Telemetry Cockpit */
 
 .dt-page {
-	--dt-stage-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(238, 244, 255, 0.86) 55%, rgba(244, 248, 255, 0.92) 100%);
-	--dt-stage-border: rgba(15, 23, 42, 0.09);
-	--dt-stage-shadow: 0 18px 50px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
 	--dt-al-top-1: #eef2f7;
 	--dt-al-top-2: #d6dee9;
 	--dt-al-left-1: #94a3b8;
@@ -21,18 +18,13 @@
 	--dt-blade-2: #334155;
 	--dt-port-recess: #0f172a;
 	--dt-etch: rgba(15, 23, 42, 0.68);
-	--dt-shadow: rgba(15, 23, 42, 0.24);
-	--dt-ribbon-bg: rgba(255, 255, 255, 0.78);
-	--dt-console-bg: rgba(255, 255, 255, 0.72);
+	--dt-shadow: rgba(15, 23, 42, 0.2);
 	display: flex;
 	flex-direction: column;
-	gap: 16px;
+	gap: 14px;
 }
 
 :root[data-darkmode="true"] .dt-page {
-	--dt-stage-bg: radial-gradient(560px circle at 50% 48%, rgba(59, 130, 246, 0.13), transparent 68%), linear-gradient(160deg, rgba(17, 24, 39, 0.88) 0%, rgba(11, 17, 32, 0.94) 100%);
-	--dt-stage-border: rgba(148, 163, 184, 0.16);
-	--dt-stage-shadow: 0 22px 58px rgba(0, 0, 0, 0.42);
 	--dt-al-top-1: #475569;
 	--dt-al-top-2: #2c374b;
 	--dt-al-left-1: #1e293b;
@@ -49,22 +41,17 @@
 	--dt-blade-2: #1e293b;
 	--dt-port-recess: #060a14;
 	--dt-etch: rgba(226, 232, 240, 0.36);
-	--dt-shadow: rgba(0, 0, 0, 0.62);
-	--dt-ribbon-bg: rgba(17, 24, 39, 0.78);
-	--dt-console-bg: rgba(17, 24, 39, 0.72);
+	--dt-shadow: rgba(0, 0, 0, 0.55);
 }
 
-/* ==================== Tier 1: Hardware Digital Twin Stage ==================== */
+/* ==================== Tier 1: Solid Precision Hardware Stage ==================== */
 .dt-stage {
 	position: relative;
-	overflow: hidden;
-	border-radius: 20px;
-	border: 1px solid var(--dt-stage-border);
-	background: var(--dt-stage-bg);
-	box-shadow: var(--dt-stage-shadow);
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
-	padding: 18px 22px 22px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--hairline);
+	background: var(--surface);
+	box-shadow: var(--app-shadow-sm);
+	padding: 16px 20px 18px;
 }
 
 .dt-stage-top {
@@ -73,7 +60,7 @@
 	justify-content: space-between;
 	gap: 12px;
 	flex-wrap: wrap;
-	padding-bottom: 14px;
+	padding-bottom: 12px;
 	border-bottom: 1px solid var(--hairline);
 }
 
@@ -86,7 +73,7 @@
 
 .dt-stage-title {
 	margin: 0;
-	font-size: 16px;
+	font-size: 15.5px;
 	font-weight: 700;
 	letter-spacing: -0.02em;
 	color: var(--text);
@@ -96,30 +83,29 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 3px 10px;
-	border-radius: 999px;
+	padding: 2px 9px;
+	border-radius: 5px;
 	font-size: 11.5px;
 	font-weight: 600;
-	background: color-mix(in srgb, var(--ok) 14%, transparent);
+	background: color-mix(in srgb, var(--ok) 12%, transparent);
 	color: var(--ok);
-	border: 1px solid color-mix(in srgb, var(--ok) 32%, transparent);
+	border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
 }
 .dt-live-badge.is-warn {
-	background: color-mix(in srgb, var(--warn) 15%, transparent);
+	background: color-mix(in srgb, var(--warn) 14%, transparent);
 	color: var(--warn);
-	border-color: color-mix(in srgb, var(--warn) 34%, transparent);
+	border-color: color-mix(in srgb, var(--warn) 32%, transparent);
 }
 .dt-live-dot {
-	width: 7px;
-	height: 7px;
+	width: 6.5px;
+	height: 6.5px;
 	border-radius: 50%;
 	background: currentColor;
-	box-shadow: 0 0 8px currentColor;
 	animation: dt-pulse 2.2s ease-in-out infinite;
 }
 @keyframes dt-pulse {
-	0%, 100% { opacity: 1; transform: scale(1); }
-	50% { opacity: 0.45; transform: scale(0.82); }
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.4; }
 }
 
 .dt-uptime-tag {
@@ -131,39 +117,39 @@
 .dt-quick-nav {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 2px;
 	flex-wrap: wrap;
 }
 .dt-qlink {
 	display: inline-flex;
 	align-items: center;
-	padding: 4px 10px;
-	border-radius: 8px;
+	padding: 4px 9px;
+	border-radius: var(--radius-sm);
 	font-size: 12px;
 	font-weight: 500;
 	color: var(--text-muted);
 	text-decoration: none;
-	transition: background .15s, color .15s;
+	transition: background .12s, color .12s;
 }
 .dt-qlink:hover {
-	background: var(--control-hover);
+	background: var(--control-bg);
 	color: var(--text);
 	text-decoration: none;
 }
 
-/* 3-Column Hardware Cockpit: Left HUD | Center CNC Model | Right HUD */
+/* 3-Column Cockpit: Left HUD | Center Real AP3000M Model | Right HUD */
 .dt-stage-grid {
 	display: grid;
-	grid-template-columns: minmax(230px, 1fr) minmax(300px, 430px) minmax(230px, 1fr);
+	grid-template-columns: minmax(230px, 1fr) minmax(290px, 390px) minmax(230px, 1fr);
 	align-items: center;
-	gap: 18px;
+	gap: 20px;
 	padding-top: 16px;
 }
 
 .dt-hud-col {
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
+	gap: 16px;
 	min-width: 0;
 }
 
@@ -173,7 +159,7 @@
 	gap: 8px;
 }
 .dt-hud-block + .dt-hud-block {
-	padding-top: 16px;
+	padding-top: 14px;
 	border-top: 1px solid var(--hairline);
 }
 
@@ -184,7 +170,7 @@
 	gap: 8px;
 	font-size: 11px;
 	font-weight: 600;
-	letter-spacing: 0.06em;
+	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--text-muted);
 }
@@ -208,7 +194,7 @@
 }
 
 .dt-5g-carrier {
-	font-size: 18px;
+	font-size: 17px;
 	font-weight: 700;
 	letter-spacing: -0.02em;
 	color: var(--text);
@@ -224,14 +210,14 @@
 	display: inline-flex;
 	align-items: flex-end;
 	gap: 3px;
-	height: 24px;
+	height: 22px;
 	flex-shrink: 0;
 }
 .dt-sig-bar {
-	width: 4.5px;
-	border-radius: 2px;
+	width: 4px;
+	border-radius: 1.5px;
 	background: var(--hairline-strong);
-	transition: background .25s;
+	transition: background .2s;
 }
 .dt-sig-bar.is-on { background: var(--ok); }
 .dt-sig-bars.is-warn .dt-sig-bar.is-on { background: var(--warn); }
@@ -244,8 +230,8 @@
 }
 .dt-rf-cell {
 	padding: 6px 8px;
-	border-radius: 9px;
-	background: var(--control-bg);
+	border-radius: var(--radius-sm);
+	background: var(--surface-subtle);
 	border: 1px solid var(--hairline);
 }
 .dt-rf-k { font-size: 10.5px; color: var(--text-muted); }
@@ -268,11 +254,7 @@
 .dt-meta-line strong { color: var(--text); font-weight: 600; }
 
 /* Physical Port Status Rows */
-.dt-port-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
+.dt-port-list { display: flex; flex-direction: column; gap: 6px; }
 .dt-port-row {
 	display: flex;
 	align-items: center;
@@ -294,10 +276,7 @@
 	background: var(--hairline-strong);
 	flex-shrink: 0;
 }
-.dt-port-dot.is-up {
-	background: var(--ok);
-	box-shadow: 0 0 7px color-mix(in srgb, var(--ok) 65%, transparent);
-}
+.dt-port-dot.is-up { background: var(--ok); }
 .dt-port-val {
 	font-size: 11.5px;
 	color: var(--text-muted);
@@ -317,24 +296,20 @@
 	justify-content: space-between;
 	gap: 6px;
 	padding: 6px 9px;
-	border-radius: 9px;
-	background: var(--control-bg);
+	border-radius: var(--radius-sm);
+	background: var(--surface-subtle);
 	border: 1px solid var(--hairline);
 	font-size: 11.5px;
 	color: var(--text-muted);
 }
 .dt-thermal-item strong {
-	font-size: 13px;
+	font-size: 12.5px;
 	font-weight: 600;
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
 }
 
-.dt-wifi-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
+.dt-wifi-list { display: flex; flex-direction: column; gap: 6px; }
 .dt-wifi-row {
 	display: flex;
 	align-items: center;
@@ -353,14 +328,9 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.dt-led-pip {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	flex-shrink: 0;
-}
-.dt-led-pip.is-2g { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.7); }
-.dt-led-pip.is-5g { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.7); }
+.dt-led-pip { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dt-led-pip.is-2g { background: #f59e0b; }
+.dt-led-pip.is-5g { background: var(--brand); }
 .dt-wifi-band {
 	font-size: 11px;
 	color: var(--text-muted);
@@ -368,34 +338,95 @@
 	flex-shrink: 0;
 }
 
-/* ==================== Center 2.5D CNC Aluminum Model ==================== */
+/* ==================== Center Real Hardware Stage (Clean Solid Studio, Zero Blur Aura) ==================== */
 .dt-model-wrap {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	min-height: 256px;
+	min-height: 244px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	background: var(--surface-subtle);
+	border: 1px solid var(--hairline);
 }
+
+.dt-photo-stage {
+	position: relative;
+	width: 100%;
+	max-width: 316px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 6px 4px 10px;
+}
+
+.dt-photo-aura { display: none; }
+
+.dt-photo-frame {
+	position: relative;
+	z-index: 1;
+	width: 100%;
+	transition: transform .25s ease;
+}
+.dt-photo-stage:hover .dt-photo-frame {
+	transform: translateY(-2px);
+}
+
+.dt-photo-img {
+	display: block;
+	width: 100%;
+	height: auto;
+	user-select: none;
+	-webkit-user-drag: none;
+	filter: drop-shadow(0 14px 20px var(--dt-shadow));
+}
+
+.dt-photo-overlay {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	overflow: visible;
+}
+
+@keyframes dt-led-breathe {
+	0%, 100% { opacity: 0.85; transform: scale(1); }
+	50% { opacity: 0.25; transform: scale(1.16); }
+}
+.dt-led-halo {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: dt-led-breathe 2.4s ease-in-out infinite;
+}
+.dt-led-halo.is-off { animation: none; opacity: 0; }
+
+@keyframes dt-vent-flow {
+	0%, 100% { opacity: 0.12; }
+	50% { opacity: 0.5; }
+}
+.dt-vent-glow { animation: dt-vent-flow var(--fan-dur, 2.0s) ease-in-out infinite; }
+.dt-vent-glow.is-stopped { animation: none; opacity: 0; }
 
 .dt-model-svg {
 	width: 100%;
-	max-width: 410px;
+	max-width: 340px;
 	height: auto;
 	overflow: visible;
-	filter: drop-shadow(0 18px 26px var(--dt-shadow));
+	filter: drop-shadow(0 12px 18px var(--dt-shadow));
 }
 
 .dt-model-caption {
 	margin-top: 2px;
-	font-size: 11px;
+	font-size: 10.5px;
+	font-weight: 600;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--text-muted);
-	opacity: 0.85;
 }
 
-/* Live Spinning Fan Blades inside Isometric Grille */
 @keyframes dt-fan-spin {
 	from { transform: rotate(0deg); }
 	to { transform: rotate(360deg); }
@@ -405,38 +436,23 @@
 	transform-origin: center;
 	animation: dt-fan-spin var(--fan-dur, 2.2s) linear infinite;
 }
-.dt-fan-rotor.is-stopped {
-	animation-play-state: paused;
-}
-
-@keyframes dt-rf-wave {
-	0% { opacity: 0.65; transform: scale(0.92); }
-	100% { opacity: 0; transform: scale(1.18); }
-}
-.dt-rf-arc {
-	transform-box: fill-box;
-	transform-origin: center bottom;
-	animation: dt-rf-wave 2.6s ease-out infinite;
-}
-.dt-rf-arc-2 { animation-delay: 1.3s; }
+.dt-fan-rotor.is-stopped { animation-play-state: paused; }
 .dt-rf-off .dt-rf-arc { animation: none; opacity: 0; }
 
-/* ==================== Tier 2: Full-Width Telemetry Oscilloscope Ribbon ==================== */
+/* ==================== Tier 2: Full-Width Solid Telemetry Oscilloscope Ribbon ==================== */
 .dt-ribbon {
-	border-radius: 18px;
+	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
-	background: var(--dt-ribbon-bg);
-	box-shadow: var(--app-shadow-md);
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
-	padding: 16px 22px 13px;
+	background: var(--surface);
+	box-shadow: var(--app-shadow-sm);
+	padding: 15px 20px 12px;
 }
 
 .dt-ribbon-main {
 	display: grid;
-	grid-template-columns: minmax(250px, 310px) 1fr;
+	grid-template-columns: minmax(240px, 300px) 1fr;
 	align-items: center;
-	gap: 20px;
+	gap: 18px;
 }
 
 .dt-speed-pair {
@@ -444,19 +460,10 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 14px;
 }
-
-.dt-speed-col {
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-.dt-speed-tag {
-	font-size: 11.5px;
-	font-weight: 600;
-	color: var(--text-muted);
-}
+.dt-speed-col { display: flex; flex-direction: column; gap: 3px; }
+.dt-speed-tag { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
 .dt-speed-num {
-	font-size: 22px;
+	font-size: 21px;
 	font-weight: 700;
 	letter-spacing: -0.025em;
 	font-variant-numeric: tabular-nums;
@@ -464,25 +471,17 @@
 }
 .dt-speed-num.is-rx { color: var(--brand); }
 .dt-speed-num.is-tx { color: var(--ok); }
-.dt-speed-sum {
-	font-size: 11.5px;
-	color: var(--text-muted);
-	font-variant-numeric: tabular-nums;
-}
+.dt-speed-sum { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 .dt-scope-wrap {
 	width: 100%;
-	height: 82px;
-	border-radius: 12px;
-	background: var(--control-bg);
+	height: 78px;
+	border-radius: var(--radius-md);
+	background: var(--surface-subtle);
 	border: 1px solid var(--hairline);
 	overflow: hidden;
 }
-.dt-scope-wrap svg {
-	width: 100%;
-	height: 100%;
-	display: block;
-}
+.dt-scope-wrap svg { width: 100%; height: 100%; display: block; }
 
 .dt-status-rail {
 	display: flex;
@@ -496,202 +495,82 @@
 	font-size: 12px;
 	color: var(--text-muted);
 }
-.dt-rail-group {
-	display: flex;
-	align-items: center;
-	gap: 16px;
-	flex-wrap: wrap;
-}
-.dt-rail-item {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-variant-numeric: tabular-nums;
-}
-.dt-rail-dot {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: var(--hairline-strong);
-}
+.dt-rail-group { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.dt-rail-item { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.dt-rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hairline-strong); }
 .dt-rail-dot.is-ok { background: var(--ok); }
 .dt-rail-dot.is-brand { background: var(--brand); }
 .dt-rail-dot.is-warn { background: var(--warn); }
 
-/* ==================== Tier 3: Minimalist 3-Column Hairline Console ==================== */
+/* ==================== Tier 3: Minimalist 3-Column Solid Console ==================== */
 .dt-console {
 	display: grid;
 	grid-template-columns: 1.15fr 1fr 1fr;
-	border-radius: 18px;
+	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
-	background: var(--dt-console-bg);
-	box-shadow: var(--app-shadow-md);
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
+	background: var(--surface);
+	box-shadow: var(--app-shadow-sm);
 	overflow: hidden;
 }
 
-.dt-col {
-	padding: 16px 20px;
-	min-width: 0;
-}
-.dt-col + .dt-col {
-	border-left: 1px solid var(--hairline);
-}
+.dt-col { padding: 15px 18px; min-width: 0; }
+.dt-col + .dt-col { border-left: 1px solid var(--hairline); }
 
 .dt-col-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	margin-bottom: 14px;
+	margin-bottom: 12px;
 }
-.dt-col-title {
-	margin: 0;
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--text);
-}
-.dt-col-badge {
-	font-size: 11.5px;
-	color: var(--text-muted);
-	font-family: var(--font-mono);
-}
+.dt-col-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.dt-col-badge { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
 
-/* Circular SVG Donut Gauges */
-.dt-gauges {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 10px;
-	align-items: start;
-}
-.dt-gauge {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: 6px;
-}
-.dt-gauge-ring {
-	position: relative;
-	width: 76px;
-	height: 76px;
-}
-.dt-gauge-ring svg {
-	width: 100%;
-	height: 100%;
-	transform: rotate(-90deg);
-}
-.dt-gauge-bg {
-	fill: none;
-	stroke: var(--control-hover);
-	stroke-width: 6.5;
-}
+.dt-gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.dt-gauge { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+.dt-gauge-ring { position: relative; width: 72px; height: 72px; }
+.dt-gauge-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dt-gauge-bg { fill: none; stroke: var(--control-bg); stroke-width: 6.5; }
 .dt-gauge-fg {
-	fill: none;
-	stroke: var(--brand);
-	stroke-width: 6.5;
-	stroke-linecap: round;
-	transition: stroke-dashoffset .45s ease, stroke .25s ease;
+	fill: none; stroke: var(--brand); stroke-width: 6.5; stroke-linecap: round;
+	transition: stroke-dashoffset .4s ease, stroke .2s ease;
 }
 .dt-gauge-fg.is-ok { stroke: var(--ok); }
 .dt-gauge-fg.is-warn { stroke: var(--warn); }
 .dt-gauge-fg.is-err { stroke: var(--danger); }
 .dt-gauge-pct {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 15px;
-	font-weight: 700;
-	color: var(--text);
-	font-variant-numeric: tabular-nums;
+	position: absolute; inset: 0;
+	display: flex; align-items: center; justify-content: center;
+	font-size: 14.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums;
 }
-.dt-gauge-name {
-	font-size: 12px;
-	font-weight: 600;
-	color: var(--text);
-}
-.dt-gauge-sub {
-	font-size: 11px;
-	color: var(--text-muted);
-	font-variant-numeric: tabular-nums;
-}
+.dt-gauge-name { font-size: 12px; font-weight: 600; color: var(--text); }
+.dt-gauge-sub { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-/* Active Clients Compact List */
-.dt-clients {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	max-height: 158px;
-	overflow-y: auto;
-}
+.dt-clients { display: flex; flex-direction: column; gap: 6px; max-height: 152px; overflow-y: auto; }
 .dt-client-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding: 6px 9px;
-	border-radius: 9px;
-	background: var(--control-bg);
-	font-size: 12px;
+	display: flex; align-items: center; justify-content: space-between; gap: 10px;
+	padding: 6px 9px; border-radius: var(--radius-sm);
+	background: var(--surface-subtle); border: 1px solid var(--hairline); font-size: 12px;
 }
-.dt-client-left {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	min-width: 0;
-}
-.dt-client-name {
-	font-weight: 500;
-	color: var(--text);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.dt-client-ip {
-	font-family: var(--font-mono);
-	font-size: 11.5px;
-	color: var(--text-muted);
-	flex-shrink: 0;
-}
+.dt-client-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.dt-client-name { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-client-ip { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); flex-shrink: 0; }
 
-/* Hardware Spec Sheet */
-.dt-specs {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-}
+.dt-specs { display: flex; flex-direction: column; gap: 6px; }
 .dt-spec-row {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-	font-size: 12px;
-	padding-bottom: 6px;
-	border-bottom: 1px dashed var(--hairline);
+	display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+	font-size: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--hairline);
 }
-.dt-spec-row:last-child {
-	border-bottom: none;
-	padding-bottom: 0;
-}
+.dt-spec-row:last-child { border-bottom: none; padding-bottom: 0; }
 .dt-spec-k { color: var(--text-muted); flex-shrink: 0; }
 .dt-spec-v {
-	color: var(--text);
-	font-weight: 500;
-	font-family: var(--font-mono);
-	font-size: 11.5px;
-	text-align: right;
-	word-break: break-all;
+	color: var(--text); font-weight: 500; font-family: var(--font-mono);
+	font-size: 11.5px; text-align: right; word-break: break-all;
 }
 
-/* ==================== Responsive ==================== */
 @media (max-width: 1100px) {
-	.dt-stage-grid {
-		grid-template-columns: 1fr;
-	}
-	.dt-model-wrap { order: -1; min-height: 220px; }
+	.dt-stage-grid { grid-template-columns: 1fr; }
+	.dt-model-wrap { order: -1; min-height: 210px; }
 	.dt-ribbon-main { grid-template-columns: 1fr; }
 	.dt-console { grid-template-columns: 1fr; }
 	.dt-col + .dt-col { border-left: none; border-top: 1px solid var(--hairline); }
