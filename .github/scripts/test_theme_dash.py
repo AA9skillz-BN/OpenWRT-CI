@@ -1,7 +1,10 @@
 """Regression tests for luci-theme-ap3000m templates, CSS, JS, and 5G Bento dashboard RPC."""
 import json
+import re
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from _test_helpers import NODE, REPO, UCODE
 
@@ -59,8 +62,13 @@ class ThemeAndDashboardTests(unittest.TestCase):
 
     @unittest.skipUnless(UCODE, "ucode runtime required (installed by Linux CI)")
     def test_dashboard_ucode_rpc_compiles_cleanly(self):
-        script = THEME_DIR / "root/usr/share/rpcd/ucode/ap3000m-dash.uc"
-        res = subprocess.run([UCODE, "-c", str(script)], capture_output=True, text=True)
+        source = (THEME_DIR / "root/usr/share/rpcd/ucode/ap3000m-dash.uc").read_text(encoding="utf-8")
+        # CI host ucode binary is built without OpenWrt fs/uci C modules; strip imports like test_ota_rpc.py.
+        stripped = re.sub(r"^import .*?;$", "", source, flags=re.M)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "ap3000m-dash.uc"
+            target.write_text(stripped, encoding="utf-8")
+            res = subprocess.run([UCODE, "-c", str(target)], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
 
 
