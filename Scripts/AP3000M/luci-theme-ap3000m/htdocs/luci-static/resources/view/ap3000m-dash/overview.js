@@ -364,7 +364,7 @@ return view.extend({
 			document.head.appendChild(E('link', {
 				'id': 'ap3000m-dash-css',
 				'rel': 'stylesheet',
-				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=4.0.0'
+				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=5.0.0'
 			}));
 		}
 

@@ -5,15 +5,16 @@
 	const _hasOta = !blank_page && access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
 -%}
 {% if (!blank_page): %}
-		</main>
+			</main>
 
-		<footer class="ap-footer">
-			<span>{{ entityencode(_footerModel, true) }} · {{ version?.distname ?? 'ImmortalWrt' }} {{ version?.distversion ?? '' }}</span>
-			{% if (_hasOta): %}
-			<span class="ap-footer-sep">·</span>
-			<a href="{{ dispatcher.build_url('admin/system/ap3000m-ota') }}">固件 OTA 升级</a>
-			{% endif %}
-		</footer>
+			<footer class="ap-footer">
+				<span>{{ entityencode(_footerModel, true) }} · {{ version?.distname ?? 'ImmortalWrt' }} {{ version?.distversion ?? '' }}</span>
+				{% if (_hasOta): %}
+				<span class="ap-footer-sep">·</span>
+				<a href="{{ dispatcher.build_url('admin/system/ap3000m-ota') }}">固件 OTA 升级</a>
+				{% endif %}
+			</footer>
+		</div>
 	</div>
 </div>
 
@@ -21,7 +22,7 @@
 <div class="ap-cmd-overlay" id="ap-cmd-overlay" aria-hidden="true">
 	<div class="ap-cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷搜索菜单">
 		<div class="ap-cmd-head">
-			<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+			<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
 				<circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
 			</svg>
 			<input type="text" id="ap-cmd-input" class="ap-cmd-input" placeholder="搜索页面或功能（如 接口 / 防火墙 / 日志 / 重启）…" autocomplete="off">
@@ -46,8 +47,6 @@
 		var btns = document.querySelectorAll('[data-theme-set]');
 		for (var i = 0; i < btns.length; i++)
 			btns[i].classList.toggle('is-active', btns[i].getAttribute('data-theme-set') === m);
-		var q = document.getElementById('ap-quick-theme');
-		if (q) q.textContent = dark ? '☀' : '☾';
 	}
 	function applyAccent(acc) {
 		var a = VALID_ACCENTS[acc] ? acc : 'blue';

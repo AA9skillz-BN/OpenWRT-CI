@@ -49,9 +49,9 @@
 	position: relative;
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
-	background: var(--surface);
+	background: var(--card-bg, var(--surface));
 	box-shadow: var(--card-rim), var(--app-shadow-md);
-	padding: 17px 20px 20px;
+	padding: 18px 22px 22px;
 }
 
 .dt-stage-top {
@@ -60,7 +60,7 @@
 	justify-content: space-between;
 	gap: 12px;
 	flex-wrap: wrap;
-	padding-bottom: 12px;
+	padding-bottom: 13px;
 	border-bottom: 1px solid var(--hairline);
 }
 
@@ -75,7 +75,7 @@
 	margin: 0;
 	font-size: 15.5px;
 	font-weight: 700;
-	letter-spacing: -0.02em;
+	letter-spacing: -0.022em;
 	color: var(--text);
 }
 
@@ -83,13 +83,13 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 2px 9px;
-	border-radius: 5px;
+	padding: 2.5px 10px;
+	border-radius: 999px;
 	font-size: 11.5px;
 	font-weight: 600;
 	background: color-mix(in srgb, var(--ok) 12%, transparent);
 	color: var(--ok);
-	border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+	border: 1px solid color-mix(in srgb, var(--ok) 28%, transparent);
 }
 .dt-live-badge.is-warn {
 	background: color-mix(in srgb, var(--warn) 14%, transparent);
@@ -353,13 +353,21 @@
 	justify-content: center;
 	min-height: 248px;
 	padding: 12px 12px 10px;
-	border-radius: var(--radius-md);
+	border-radius: 12px;
 	background:
-		radial-gradient(220px circle at 50% 48%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 72%),
-		radial-gradient(var(--hairline-strong) 1px, transparent 1px),
+		radial-gradient(230px circle at 50% 48%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 72%),
+		radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px),
 		var(--surface-subtle);
 	background-size: auto, 18px 18px, auto;
 	border: 1px solid var(--hairline);
+	box-shadow: var(--card-rim);
+}
+:root[data-darkmode="true"] .dt-model-wrap {
+	background:
+		radial-gradient(240px circle at 50% 48%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 72%),
+		radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+		#0c0e14;
+	background-size: auto, 18px 18px, auto;
 }
 
 .dt-photo-stage {
@@ -453,9 +461,9 @@
 .dt-ribbon {
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
-	background: var(--surface);
+	background: var(--card-bg, var(--surface));
 	box-shadow: var(--card-rim), var(--app-shadow-md);
-	padding: 16px 20px 13px;
+	padding: 16px 22px 14px;
 }
 
 .dt-ribbon-main {
@@ -518,7 +526,7 @@
 	grid-template-columns: 1.15fr 1fr 1fr;
 	border-radius: var(--radius-lg);
 	border: 1px solid var(--hairline);
-	background: var(--surface);
+	background: var(--card-bg, var(--surface));
 	box-shadow: var(--card-rim), var(--app-shadow-md);
 	overflow: hidden;
 }
