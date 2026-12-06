@@ -125,25 +125,23 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             "/etc/sysctl.d/99-ap3000m-tune.conf": ("Scripts/AP3000M/net-tune/99-ap3000m-tune.conf", False),
             "/usr/sbin/ap3000m": ("Scripts/AP3000M/toolbox/ap3000m", True),
             "/usr/sbin/ap": ("Scripts/AP3000M/toolbox/ap", True),
-            "/etc/config/ap3000m_ota": ("Scripts/AP3000M/ota/ap3000m_ota.config", False),
-            "/www/luci-static/resources/view/ap3000m-ota/overview.js": (
-                "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js", False
-            ),
-            "/www/luci-static/resources/view/ap3000m-ota/overview.css": (
-                "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css", False
-            ),
-            "/usr/share/luci/menu.d/luci-app-ap3000m-ota.json": (
-                "Scripts/AP3000M/luci-app-ap3000m-ota/root/usr/share/luci/menu.d/luci-app-ap3000m-ota.json", False
-            ),
-            "/usr/share/rpcd/acl.d/luci-app-ap3000m-ota.json": (
-                "Scripts/AP3000M/luci-app-ap3000m-ota/root/usr/share/rpcd/acl.d/luci-app-ap3000m-ota.json", False
-            ),
+            "/etc/zwrt-ota.env": ("Scripts/AP3000M/zwrt-ota.env", False),
         }
         for path, (src, exe) in expected_sources.items():
             self.assertEqual(required[path]["source"], src)
             if exe:
                 self.assertTrue(required[path].get("executable"))
-        self.assertTrue(required["/etc/uci-defaults/99-ap3000m-ota-cron"].get("executable"))
+        self.assertIn("luci-app-zwrt-ota", profile["required_packages"])
+        self.assertIn("zwrt-ota", profile["packages"])
+        self.assertEqual(
+            required["/usr/sbin/zwrt-ota"]["build_source"],
+            "package/luci-app-zwrt-ota/root/usr/sbin/zwrt-ota",
+        )
+        self.assertTrue(required["/etc/uci-defaults/99-zwrt-ota"].get("executable"))
+        self.assertEqual(
+            required["/usr/share/luci/menu.d/luci-app-zwrt-ota.json"]["luci_view_entry"],
+            "admin/system/zwrt-ota",
+        )
         self.assertEqual(required["/bin/config_generate"]["build_source"], "package/base-files/files/bin/config_generate")
         self.assertEqual(required["/etc/config/dhcp"]["build_source"], "package/network/services/dnsmasq/files/dhcp.conf")
         tune_conf = (REPO / "Scripts/AP3000M/net-tune/99-ap3000m-tune.conf").read_text(encoding="utf-8")

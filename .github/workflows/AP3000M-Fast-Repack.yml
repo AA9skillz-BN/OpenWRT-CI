@@ -22,6 +22,11 @@ on:
         type: choice
         options: [auto, latest, locked, base]
         default: auto
+      ZWRT_OTA_MODE:
+        description: 'ZWRT OTA 插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
+        type: choice
+        options: [auto, latest, locked, base]
+        default: auto
       PUBLISH:
         description: '是否按正式发布门禁（Build logic checks + 草稿摘要校验）发布为 GitHub Release'
         required: false
@@ -50,9 +55,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Check generated standalone OTA clients
-        run: python3 .github/scripts/render-ota.py --check
 
       - name: Install ImageBuilder host prerequisites
         env:
@@ -84,6 +86,7 @@ jobs:
           EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES }}
           BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
           ZWRT_THEME_MODE: ${{ inputs.ZWRT_THEME_MODE || 'auto' }}
+          ZWRT_OTA_MODE: ${{ inputs.ZWRT_OTA_MODE || 'auto' }}
         run: |
           set -euo pipefail
           python3 .github/scripts/ap3000m-repack.py stage \
@@ -94,7 +97,9 @@ jobs:
             --ib-dir "$IB_DIR" \
             --packages-out /mnt/repack_ib/packages.txt \
             --zwrt-theme-mode "$ZWRT_THEME_MODE" \
-            --zwrt-meta-out /mnt/repack_ib/zwrt-theme.json
+            --zwrt-meta-out /mnt/repack_ib/zwrt-theme.json \
+            --zwrt-ota-mode "$ZWRT_OTA_MODE" \
+            --zwrt-ota-meta-out /mnt/repack_ib/zwrt-ota.json
 
           PACKAGES=$(cat /mnt/repack_ib/packages.txt)
           make -C "$IB_DIR" image \
@@ -127,7 +132,7 @@ jobs:
             --manifest "$repacked_manifest"
             --fwtool "$fwtool_bin"
           )
-          if [ "$ZWRT_THEME_MODE" != "base" ]; then
+          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ]; then
             verify_args+=(--overlay-dir /mnt/repack_overlay)
           fi
           python3 .github/scripts/ap3000m-repack.py verify "${verify_args[@]}"
@@ -136,21 +141,27 @@ jobs:
           if [ ! -f "$cfg_src" ]; then
             cfg_src="/mnt/repack_ib/packages.txt"
           fi
-          python3 .github/scripts/ap3000m-repack.py metadata \
-            --repo . \
-            --upload-dir /mnt/repack_stage/wrt/upload \
-            --image "$out_img" \
-            --tag "$REPACK_TAG" \
-            --manifest "$repacked_manifest" \
-            --config "$cfg_src" \
-            --ci-commit "$GITHUB_SHA" \
-            --notes-out /mnt/repack_stage/build-reports/release-notes.md \
-            --base-run-id "$BASE_RUN_ID" \
-            --base-attempt "$BASE_ATTEMPT" \
-            --source-info "$SOURCE_INFO" \
-            --source-branch "$SOURCE_BRANCH" \
-            --ref-name "$GITHUB_REF_NAME" \
+          meta_args=(
+            --repo .
+            --upload-dir /mnt/repack_stage/wrt/upload
+            --image "$out_img"
+            --tag "$REPACK_TAG"
+            --manifest "$repacked_manifest"
+            --config "$cfg_src"
+            --ci-commit "$GITHUB_SHA"
+            --notes-out /mnt/repack_stage/build-reports/release-notes.md
+            --base-run-id "$BASE_RUN_ID"
+            --base-attempt "$BASE_ATTEMPT"
+            --source-info "$SOURCE_INFO"
+            --source-branch "$SOURCE_BRANCH"
+            --ref-name "$GITHUB_REF_NAME"
             --zwrt-meta /mnt/repack_ib/zwrt-theme.json
+            --zwrt-ota-meta /mnt/repack_ib/zwrt-ota.json
+          )
+          if [ "$ZWRT_OTA_MODE" != "base" ]; then
+            meta_args+=(--ota-source /mnt/repack_overlay)
+          fi
+          python3 .github/scripts/ap3000m-repack.py metadata "${meta_args[@]}"
           ls -lh /mnt/repack_stage/wrt/upload/
 
       - name: Upload Repacked Firmware Artifact

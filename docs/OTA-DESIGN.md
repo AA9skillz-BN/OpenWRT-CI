@@ -1,20 +1,18 @@
 # 在线升级设计与后续机型接入
 
 用户维护偏好：后续编译和新增机型时，主动评估并优先复用当前在线升级能力。
-当前实现覆盖 AP3000M（已退役的 TR3000-512 归档于 `archive/tr3000-512-final`），同时保留 `Scripts/ota/common.sh.in` + `.github/scripts/render-ota.py` 共享模板层以便后续接入第二款路由器。
-是否接入以及具体刷写方式，需要依据目标机型适配，不能仅替换设备名称。
+当前 ZWRT 在线升级系统已独立发布为多机型通用插件 [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)（`PKGARCH:=all`），由 `Profiles/packages.lock.json` 的 `zwrt-ota` 锁定拉取；本仓库每个机型只需提供 5 行 `/etc/zwrt-ota.env` 声明仓库、标签前缀与多机型固件匹配串即可接入。
+是否接入以及具体刷写方式，仍需依据目标机型硬件分区与 `sysupgrade` 机制独立验证，不能仅替换设备名称。
 
 ## 当前实现入口
 
-| 职责 | 文件 |
+| 职责 | 位置 |
 | --- | --- |
-| 跨机型共享 OTA 模板函数 | [common.sh.in](../Scripts/ota/common.sh.in) + [render-ota.py](../.github/scripts/render-ota.py) |
-| AP3000M CLI 模板与生成产物（下载/校验/自定义保留/刷前检查/脚本沙箱/回退/自更新） | [ap3000m-ota.in](../Scripts/AP3000M/ota/ap3000m-ota.in) → [ap3000m-ota](../Scripts/AP3000M/ota/ap3000m-ota) |
-| 固件内 OTA 兼容版本声明（当前 `2`） | [runtime-abi](../Scripts/AP3000M/ota/runtime-abi) |
-| LuCI 页面与 rpcd ucode 后端 | [luci-app-ap3000m-ota](../Scripts/AP3000M/luci-app-ap3000m-ota) |
-| 单一真源投放、软链、`sysupgrade.conf` 与 OTA 附件打包 | [ap3000m_assets.py](../.github/scripts/ap3000m_assets.py) + [private.sh](../Scripts/AP3000M/private.sh) |
+| ZWRT 通用多机型 OTA 插件（`zwrt-ota` CLI、`runtime-abi=2`、开机回写钩子、`zwrt-ota.uc` RPC 与 LuCI 视图） | [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)（锁定于 [packages.lock.json](../Profiles/packages.lock.json)） |
+| AP3000M 机型渠道默认值（仓库、标签前缀、`asset_match`、构建标签路径与机型标识） | [Scripts/AP3000M/zwrt-ota.env](../Scripts/AP3000M/zwrt-ota.env) |
+| 单一真源投放、软链、`sysupgrade.conf` 与 Release `zwrt-ota` 附件打包 | [ap3000m_assets.py](../.github/scripts/ap3000m_assets.py) + [private.sh](../Scripts/AP3000M/private.sh) |
 | 必需包和最终镜像文件校验要求 | [AP3000M.json](../Profiles/AP3000M.json) |
-| 独立发布与快速重打包门禁 | [DEVICE-CORE.yml](../.github/workflows/DEVICE-CORE.yml)、[AP3000M-Fast-Repack.yml](../.github/workflows/AP3000M-Fast-Repack.yml) |
+| 独立发布与快速重打包门禁（支持 `ZWRT_OTA_MODE` 同步） | [DEVICE-CORE.yml](../.github/workflows/DEVICE-CORE.yml)、[AP3000M-Fast-Repack.yml](../.github/workflows/AP3000M-Fast-Repack.yml) |
 
 设备使用说明见 [AP3000M 文档](AP3000M.md)；构建阶段与验证要求见 [构建流程](BUILD-PIPELINE.md)。
 
@@ -30,12 +28,12 @@
 
 ## 新机型接入时需要确定的内容
 
-* **设备与发布**：机型标识、允许的源码渠道、Release 标签前缀、设备版本文件、镜像附件规则，并在 `render-ota.py` 的 `DEVICES` 中注册新机型。
+* **设备与发布**：机型标识、允许的源码渠道、Release 标签前缀、多机型匹配串（`ZWRT_OTA_ASSET_MATCH`）与设备版本文件，在新机型目录提供 `Scripts/<机型>/zwrt-ota.env` 并在 `Profiles/<机型>.json` 中加入 `"zwrt-ota"` 插件。
 * **刷写与存储**：镜像格式、实际升级检查/写入入口、分区及槽位（eMMC、NAND/UBI 布局、A/B 槽位均须按硬件独立验证，不可沿用他机假设）、镜像大小限制、下载空间、配置备份/恢复方式。
-* **运行接口**：CLI、RPC、LuCI、UCI 和 init/cron 的名称及协议，必需命令/包、ABI、锁和状态文件。
+* **运行接口**：CLI、RPC、LuCI、UCI 和 init/cron 均由 `luci-app-zwrt-ota` 统一提供，确保必需命令/包（`jq`、`flock`、`curl`、`rpcd-mod-ucode`）完整选入。
 
 ## 验证与交付边界
 
-* 各机型 OTA 主进程保留 `set -u`；读取镜像列表时在独立子 shell 内关闭 nounset，再调用 OpenWrt 的 `config_load` / `config_list_foreach`。回归测试使用锁定源码的真实配置库和 BusyBox ash，覆盖镜像顺序、直连回退、调用方状态隔离及摘要拒绝。
-* 行为测试覆盖渠道过滤、指定版本、损坏/缺失摘要、离线记录、互斥、后台错误、自定义保留配置、刷前检查阻断、脚本检查/沙箱模拟运行、ABI/依赖拒绝及自更新失败保留旧脚本。
-* 完整构建与快速重打包均核对 `render-ota.py --check`、必需包、`fwtool` 元数据及实际 FIT/DTB/squashfs 字节。
+* OTA 主进程保留 `set -u`；读取镜像列表时在独立子 shell 内关闭 nounset，再调用 OpenWrt 的 `config_load` / `config_list_foreach`。集成测试（`test_ota_mirrors.py`）拉取锁定版本的 `zwrt-ota` 与锁定 OpenWrt 配置库，在真实 BusyBox ash 下覆盖镜像顺序、直连回退、调用方状态隔离及摘要拒绝。
+* 独立插件仓库 CI 覆盖多机型 `/etc/zwrt-ota.env`、渠道过滤、`asset_match`、损坏/缺失摘要、离线回滚、刷前预检、脚本沙箱模拟运行、旧版 `ap3000m_ota` 平滑迁移、`ucode` RPC 契约及自更新 ABI/依赖守卫。
+* 完整构建与快速重打包均核对 `zwrt-ota` 适配校验、必需包、`fwtool` 元数据及实际 FIT/DTB/squashfs 字节。

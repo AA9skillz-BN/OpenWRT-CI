@@ -54,7 +54,7 @@
 
 ### 2. 极速重打包（`AP3000M-Fast-Repack.yml`，1–3 分钟）
 
-仅修改 `Profiles/AP3000M.json` 中带 `source` 键的仓库运行时脚本、LuCI OTA 页面/后端或包增删时，无需重跑源码编译：进入 **Actions → AP3000M-Fast-Repack → Run workflow**，填入最近一次 `main` 绿灯完整编译的 `BASE_RUN_ID`（14 天内含 `imagebuilder-AP3000M-*` Artifact），即可基于其 ImageBuilder 叠加最新脚本，经 `render-ota.py --check`、`required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时同样走完整 `release-evidence.py` 门禁发布。
+仅修改 `Profiles/AP3000M.json` 中带 `source` 键的仓库运行时脚本、外置纯数据插件（`ZWRT_THEME_MODE` / `ZWRT_OTA_MODE`）或包增删时，无需重跑源码编译：进入 **Actions → AP3000M-Fast-Repack → Run workflow**，填入最近一次 `main` 绿灯完整编译的 `BASE_RUN_ID`（14 天内含 `imagebuilder-AP3000M-*` Artifact），即可基于其 ImageBuilder 叠加最新脚本与插件，经 `required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时同样走完整 `release-evidence.py` 门禁发布。
 
 > 注：修改内核、C/Rust 二进制或源码补丁（`system-defaults.py`、`wifi-defaults.py`、`turboacc`、`fancontrol`、`fm350d`）时需运行完整 `AP3000M.yml`。
 
@@ -75,7 +75,7 @@ AP3000M.yml
 ```
 
 主要校验与发布特性：
-* **Release 附件精简**：GitHub Release 只附固件 `.bin`、`Config-*.txt`、manifest、`sha256sums`、`ap3000m-ota` + `ap3000m-ota-update.json` 与核心版本记录（`source-lock.json`、`packages.lock.json`、`openclash-core.json`、`plugin-resolution.json`、`feeds.buildinfo`、`ci-commit.txt`、`source-commit.txt`），大幅减轻路由端 OTA 拉取列表开销；大型诊断 JSON（`build-inputs.json`、`toolchain-inputs.json` 等）保存在 Actions 的 `build-reports-*` Artifact。
+* **Release 附件精简**：GitHub Release 只附固件 `.bin`、`Config-*.txt`、manifest、`sha256sums`、`zwrt-ota` + `zwrt-ota-update.json` 与核心版本记录（`source-lock.json`、`packages.lock.json`、`openclash-core.json`、`plugin-resolution.json`、`feeds.buildinfo`、`ci-commit.txt`、`source-commit.txt`），大幅减轻路由端 OTA 拉取列表开销；大型诊断 JSON（`build-inputs.json`、`toolchain-inputs.json` 等）保存在 Actions 的 `build-reports-*` Artifact。
 * **晋升已验收产物**：运行 [Publish existing device artifact](.github/workflows/RELEASE-EXISTING.yml) 可将已验收的 `BUILD_ONLY` Artifact 按原构建提交晋升为正式 Release。
 
 ## AP3000M 核心功能
@@ -84,21 +84,21 @@ AP3000M.yml
 * **数据面与加速**：`ap3000m-net-tune`（USB 3.0 U0 满速防休眠、`xhci-hcd` CPU1 硬中断分离、RPS/XPS/RFS 双核分摊、GRO 20µs 聚合、双栈 MTU 实测）、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)（原生 LuCI/ucode、nftables FullCone、BBR）、OpenClash + 经摘要核对的官方 ARM64 静态 Mihomo 内核、ttyd Web 终端。
 * **RNDIS 诊断与兜底**：日常开机与运行期自愈统一由 `fm350d` 内置守卫（`data_guard` / `net_guard` / `route_guard` / `unbound_policy`）负责，升级时自动清理旧版每 5 分钟 cron；保留 `ap3000m-rdnis-guard --check` / `--force` 供手工排查与兜底复位。
 * **交互式运维工具箱（`ap` / `ap3000m`）**：SSH / ttyd 输入 `ap` 打开 1–6 数字菜单（亦支持 `ap apply` / `revert` / `status`），一键应用或还原 Open-Box 配套网络优化（FM350 纯 IPv4、关 LAN RA、FakeIP DNS、纯软件卸载）、细项开关、实时射频/网络体检与 OTA 检查。
-* **新一代一键 OTA（LuCI「系统 → 固件升级」与 `ap3000m-ota`）**：
-  * **可视化界面**：状态横幅、版本对比卡（点击复制 SHA-256）、四步流水线、本地离线回滚列表与偏好开关。
-  * **自定义保存配置**：动态扫描已安装插件及各自配置文件路径/体积，支持「全选已装 / 取消全选」「反选」「仅留插件(重置系统)」按精确 `sysupgrade -f` 打包保留，或二次确认切换为「保存整份系统配置」。
-  * **更新后自动执行脚本（`/etc/ap3000m-ota-post.sh`）**：升级成功后首次开机由 `S99ap3000m-ota-boot` 一次性执行并记录日志；提供真实 `sh -n` 语法/高危静态检查与隔离 10 秒沙箱模拟运行（拦截变更命令不改真实系统）。
-  * **刷前检查门禁（`preflight`）**：升级前自动检查工具链、互斥锁、镜像 SHA-256 + `sysupgrade -T`、eMMC 余量、内存与备份体积 OOM 防护、保留策略、更新后脚本语法及包管理器状态，阻断项在前端与 CLI 双侧拦截。
+* **ZWRT 通用一键 OTA（独立插件 [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)，LuCI「系统 → ZWRT 在线升级」与 `zwrt-ota`）**：
+  * **多机型与可视化界面**：支持通过 `/etc/zwrt-ota.env` 或网页在线配置仓库/标签前缀/多机型匹配串；提供状态横幅、版本对比卡（点击复制 SHA-256）、四步流水线、本地离线回滚列表与偏好开关。
+  * **自定义保存配置**：动态扫描已安装插件（含基础网络、ZWRT 主题与壁纸等）及各自配置文件路径/体积，支持「全选已装 / 取消全选」「反选」「仅留插件(重置系统)」按精确 `sysupgrade -f` 打包保留，或二次确认切换为「保存整份系统配置」。
+  * **更新后自动执行脚本（`/etc/zwrt-ota-post.sh`）**：升级成功后首次开机由 `S99zwrt-ota-boot` 一次性执行并记录日志；提供真实 `sh -n` 语法/高危静态检查与隔离 10 秒沙箱模拟运行（拦截变更命令不改真实系统）。
+  * **刷前检查门禁（`preflight`）**：升级前自动检查工具链、互斥锁、镜像 SHA-256 + `sysupgrade -T`、存储余量、内存与备份体积 OOM 防护、保留策略、更新后脚本语法及包管理器状态，阻断项在前端与 CLI 双侧拦截。
 
 ```sh
-ap3000m-ota check                        # 检查正式版更新
-ap3000m-ota preflight --mode custom      # 执行刷前检查
-ap3000m-ota download                     # 下载并校验到 /root/ota
-ap3000m-ota upgrade                      # 按自定义保存配置升级到最新
-ap3000m-ota upgrade --mode full          # 保存整份系统配置升级
-ap3000m-ota upgrade --wipe --yes         # 清空配置升级
-ap3000m-ota upgrade --tag <TAG>          # 指定版本 / 离线回退
-ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI（当前 runtime-abi=2）
+zwrt-ota check                        # 检查正式版更新（兼容 ap3000m-ota 软链）
+zwrt-ota preflight --mode custom      # 执行刷前检查
+zwrt-ota download                     # 下载并校验到 /root/ota
+zwrt-ota upgrade                      # 按自定义保存配置升级到最新
+zwrt-ota upgrade --mode full          # 保存整份系统配置升级
+zwrt-ota upgrade --wipe --yes         # 清空配置升级
+zwrt-ota upgrade --tag <TAG>          # 指定版本 / 离线回退
+zwrt-ota self-update                  # 从兼容的正式 Release 更新 CLI（当前 runtime-abi=2）
 ```
 
 详细配置与排障见 [AP3000M 文档](docs/AP3000M.md)。
@@ -115,7 +115,7 @@ ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI
 | `.github/workflows/Auto-Clean.yml` | 每天香港时间 05:21 按渠道保留最近 3 版 Release（并同步清理旧 Git tag），回收超 24h 的失败流水线草稿 |
 | `Profiles/AP3000M.json`、`Profiles/*.lock.json` | 机型清单、源码/feeds 锁、插件锁（`viking` 按 `subdirectories` 精准抽取）及 Mihomo 内核锁 |
 | `Config/BASE.txt`、`Config/Features/`、`Config/AP3000M.txt` | 无重复的基础、功能与 AP3000M 专属配置（已移除 SATA/NVMe/NAND/音频/ksmbd 等无关包） |
-| `Scripts/AP3000M/`、`Scripts/ota/` | AP3000M 运行时脚本、LuCI OTA 应用及可复用的多机型 OTA 模板 |
+| `Scripts/AP3000M/` | AP3000M 运行时脚本、5G 硬件仪表盘与 `zwrt-ota.env` 渠道声明（主题与 OTA 已独立至 `AA9skillz-BN/luci-theme-zwrt` & `luci-app-zwrt-ota`） |
 | `.github/scripts/` | `ap3000m_assets.py` 单一真源投放、构建校验、Toolchain v4 缓存、发布证据链及双层测试套件 |
 
 ## 刷机前核对
@@ -128,4 +128,4 @@ ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI
 * [VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)：原始 CI 框架参考。
 * [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)：固件主线源码。
 * [LianXia233/luci-app-fm350](https://github.com/LianXia233/luci-app-fm350)、[LianXia233/luci-app-airpi3000m-fancontrol](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)。
-* [ZWRT Theme](https://github.com/AA9skillz-BN/luci-theme-zwrt)、[OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。
+* [ZWRT Theme](https://github.com/AA9skillz-BN/luci-theme-zwrt)、[ZWRT OTA](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)、[OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。

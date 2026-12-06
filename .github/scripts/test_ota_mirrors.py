@@ -1,4 +1,4 @@
-"""Exercise the AP3000M OTA downloader with the locked OpenWrt shell/UCI libraries."""
+"""Exercise the locked zwrt-ota downloader with the locked OpenWrt shell/UCI libraries."""
 from functools import lru_cache
 import hashlib
 import json
@@ -23,11 +23,21 @@ def libraries(model="AP3000M"):
     return data
 
 
+@lru_cache(maxsize=1)
+def zwrt_ota_script():
+    lock = json.loads((REPO / "Profiles/packages.lock.json").read_text(encoding="utf-8"))["zwrt-ota"]
+    slug = lock["url"].removeprefix("https://github.com/").removesuffix(".git")
+    url = f"https://raw.githubusercontent.com/{slug}/{lock['commit']}/root/usr/sbin/zwrt-ota"
+    key = f"zwrt-ota-{lock['commit']}-script"
+    return cached_download(url, cache_name=key).decode("utf-8")
+
+
 @unittest.skipUnless(BASH and JQ, "Bash and jq required")
 class OtaMirrorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         libraries()
+        zwrt_ota_script()
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -35,36 +45,36 @@ class OtaMirrorTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def run_download(self, model="AP3000M", *, mode="mirrors", broken=False, corrupt=False, shell=None):
-        device = {"AP3000M": "ap3000m"}[model]
-        config = {"AP3000M": "ap3000m_ota"}[model]
-        source = (REPO / f"Scripts/{model}/ota/{device}-ota").read_text(encoding="utf-8")
-        source = source.rsplit('\nmain "$@"', 1)[0]
+        source = zwrt_ota_script().rsplit('\nmain "$@"', 1)[0]
         # Redirect only filesystem boundaries; execute the actual upstream helpers.
         source = source.replace('/lib/functions.sh', '"$TASK_TMP/functions.sh"')
         if broken:
             start = source.index("mirror_list() (")
             end = source.index("\nhuman_mb()", start)
-            source = source[:start] + f'''mirror_list() {{
+            source = source[:start] + '''mirror_list() {
     [ "$(use_mirror)" = 1 ] || return 0
     . "$TASK_TMP/functions.sh"
-    config_load {config} 2>/dev/null || return 0
+    config_load zwrt_ota 2>/dev/null || return 0
     config_list_foreach main mirror echo
-}}
+}
 ''' + source[end:]
         lib = libraries(model)["lib/functions.sh"].replace('/lib/config/uci.sh', '"$TASK_TMP/uci.sh"')
         write_lf(self.root / "functions.sh", lib)
         uci = libraries(model)["lib/config/uci.sh"].replace('/sbin/uci', 'uci_fixture')
         write_lf(self.root / "uci.sh", uci)
         tag = model + "-immortalwrt-master-test"
-        name = "ap3000m-sysupgrade.bin"
+        name = "zwrt-airpi_ap3000m-sysupgrade.bin"
         api = [{"tag_name": tag, "draft": False, "prerelease": False, "assets": [
             {"name": name, "size": 4, "digest": "sha256:" + hashlib.sha256(b"good").hexdigest()}]}]
         (self.root / "api.json").write_text(json.dumps(api), encoding="utf-8")
+        (self.root / "empty.env").write_text("", encoding="utf-8")
         fixture = '''
 unset IPKG_INSTROOT CONFIG_LIST_STATE NO_CALLBACK
 jq() { "$OTA_TEST_JQ" "$@"; }
 use_mirror() { if [ "$TEST_MODE" = disabled ]; then echo 0; else echo 1; fi; }
 cfg() { return 1; }
+tag_prefix() { printf 'AP3000M-immortalwrt-master-'; }
+asset_match() { printf 'airpi_ap3000m'; }
 need_tools() { :; }
 work_dir() { printf '%s' "$TASK_TMP"; }
 free_kb() { echo 999999; }
@@ -100,7 +110,11 @@ case "$-" in *u*) ;; *) exit 92;; esac
         return run_bash(
             self.root,
             source + fixture + trailer,
-            env=dict(TEST_MODE=mode, TEST_CORRUPT="1" if corrupt else "0"),
+            env=dict(
+                TEST_MODE=mode,
+                TEST_CORRUPT="1" if corrupt else "0",
+                ZWRT_OTA_ENV_FILE=(self.root / "empty.env").as_posix(),
+            ),
             shell=shell,
             timeout=30,
         )

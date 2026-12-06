@@ -51,9 +51,9 @@ CONFIG_PACKAGE_luci-theme-aurora=y
 CONFIG_PACKAGE_luci-app-aurora-config=y
 CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
 
-# 一键 OTA（/usr/sbin/ap3000m-ota + luci-app-ap3000m-ota）
+# ZWRT 通用一键 OTA（AA9skillz-BN/luci-app-zwrt-ota，提供 /usr/sbin/zwrt-ota + ap3000m-ota 兼容软链）
 CONFIG_PACKAGE_jq=y
-CONFIG_PACKAGE_luci-app-ap3000m-ota=y
+CONFIG_PACKAGE_luci-app-zwrt-ota=y
 CONFIG_PACKAGE_flock=y
 
 # OpenClash + 官方 ARM64 静态 Mihomo 内核（curl/ip-full/luci-compat/nft/tun/inet-diag 见 BASE/Features）

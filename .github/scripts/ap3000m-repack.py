@@ -144,6 +144,8 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
 
 
 ZWRT_BUILD_PREFIX = "package/luci-theme-zwrt/"
+ZWRT_OTA_BUILD_PREFIX = "package/luci-app-zwrt-ota/"
+EXTERNAL_BUILD_PREFIXES = (ZWRT_BUILD_PREFIX, ZWRT_OTA_BUILD_PREFIX)
 
 
 def _load_device_build():
@@ -154,58 +156,68 @@ def _load_device_build():
     return mod
 
 
-def stage_external_zwrt_theme(repo, overlay, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data luci-theme-zwrt files from Profiles/packages.lock.json."""
+def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *, validator=None):
+    """Fetch and overlay pure-data external plugin files from Profiles/packages.lock.json."""
     if mode not in ("base", "locked", "latest", "auto"):
-        raise ValueError(f"unsupported zwrt theme mode: {mode}")
+        raise ValueError(f"unsupported {lock_key} mode: {mode}")
     if mode == "base":
         return {"mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": []}
 
     repo = Path(repo)
     overlay = Path(overlay)
     locks = json.loads((repo / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
-    if "zwrt" not in locks:
-        raise ValueError("Profiles/packages.lock.json missing 'zwrt' plugin lock")
-    lock = locks["zwrt"]
+    if lock_key not in locks:
+        raise ValueError(f"Profiles/packages.lock.json missing '{lock_key}' plugin lock")
+    lock = locks[lock_key]
     db = _load_device_build()
     validate = validator or db.default_plugin_validator
     resolve_mode = "latest" if mode in ("latest", "auto") else "locked"
-    resolved, meta = db.resolve_plugin("zwrt", lock, resolve_mode)
+    resolved, meta = db.resolve_plugin(lock_key, lock, resolve_mode)
     effective_mode = resolve_mode
     effective_commit = resolved["commit"]
     fallback = False
 
-    with tempfile.TemporaryDirectory(prefix="repack-zwrt-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"repack-{lock_key}-") as tmp:
         tree = Path(tmp)
         (tree / "feeds").mkdir()
-        db.fetch_plugin_revision("zwrt", resolved, tree, effective_commit, skip_replace=True)
+        db.fetch_plugin_revision(lock_key, resolved, tree, effective_commit, skip_replace=True)
         try:
-            validate(repo, "AP3000M", "zwrt", tree)
+            validate(repo, "AP3000M", lock_key, tree)
         except db.PluginIncompatible:
             if mode != "auto":
                 raise
             effective_commit = lock["commit"]
             effective_mode = "locked"
             fallback = True
-            db.fetch_plugin_revision("zwrt", lock, tree, effective_commit, skip_replace=True)
-            validate(repo, "AP3000M", "zwrt", tree)
+            db.fetch_plugin_revision(lock_key, lock, tree, effective_commit, skip_replace=True)
+            validate(repo, "AP3000M", lock_key, tree)
 
         profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         staged = []
         for item in profile["required_files"]:
             bs = item.get("build_source", "")
-            if not bs.startswith(ZWRT_BUILD_PREFIX):
+            if not bs.startswith(build_prefix):
                 continue
             src = tree / bs
             if not src.is_file():
-                raise FileNotFoundError(f"Missing luci-theme-zwrt build_source file: {bs}")
+                raise FileNotFoundError(f"Missing {lock_key} build_source file: {bs}")
             dst = overlay / item["path"].lstrip("/")
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
             if os.name != "nt":
                 dst.chmod(0o755 if item.get("executable") else 0o644)
             staged.append(item["path"])
-        (overlay / "www/luci-static/zwrt/wallpapers").mkdir(parents=True, exist_ok=True)
+        if lock_key == "zwrt":
+            (overlay / "www/luci-static/zwrt/wallpapers").mkdir(parents=True, exist_ok=True)
+        elif lock_key == "zwrt-ota":
+            compat_link = overlay / "usr/sbin/ap3000m-ota"
+            compat_link.parent.mkdir(parents=True, exist_ok=True)
+            if compat_link.exists() or compat_link.is_symlink():
+                compat_link.unlink()
+            if os.name == "nt":
+                ap3000m_assets.write_text(compat_link, "zwrt-ota\n")
+            else:
+                os.symlink("zwrt-ota", compat_link)
 
     return {
         "mode": effective_mode,
@@ -219,8 +231,17 @@ def stage_external_zwrt_theme(repo, overlay, mode="auto", *, validator=None):
     }
 
 
+def stage_external_zwrt_theme(repo, overlay, mode="auto", *, validator=None):
+    """Fetch and overlay pure-data luci-theme-zwrt files from Profiles/packages.lock.json."""
+    return stage_external_plugin(repo, overlay, "zwrt", ZWRT_BUILD_PREFIX, mode=mode, validator=validator)
+
+
+def stage_external_zwrt_ota(repo, overlay, mode="auto", *, validator=None):
+    """Fetch and overlay pure-data luci-app-zwrt-ota files from Profiles/packages.lock.json."""
+    return stage_external_plugin(repo, overlay, "zwrt-ota", ZWRT_OTA_BUILD_PREFIX, mode=mode, validator=validator)
+
+
 def stage_overlay(repo, overlay, tag, *, ib_dir=None):
-    ap3000m_assets.verify_ota_rendered(repo)
     base_sysupgrade = ap3000m_assets.extract_base_files_sysupgrade(ib_dir)
     return ap3000m_assets.stage_overlay(
         repo,
@@ -320,6 +341,8 @@ def write_ota_metadata(
     source_branch=None,
     ref_name=None,
     zwrt_theme_info=None,
+    zwrt_ota_info=None,
+    ota_source=None,
 ):
     upload_dir = Path(upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -327,8 +350,8 @@ def write_ota_metadata(
     data = image_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
 
-    if repo is not None:
-        ap3000m_assets.write_ota_update_assets(repo, upload_dir, tag, name="AP3000M")
+    if repo is not None and ota_source is not None:
+        ap3000m_assets.write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", ota_source=ota_source)
     if manifest_path is not None and Path(manifest_path).is_file():
         shutil.copy2(manifest_path, upload_dir / Path(manifest_path).name)
     if config_path is not None and Path(config_path).is_file():
@@ -344,21 +367,28 @@ def write_ota_metadata(
         branch_desc = f"`{ref_name}`" if ref_name else "当前分支"
         base_desc = f"Run `{base_run_id}` (attempt `{base_attempt}`)" if base_attempt else f"Run `{base_run_id}`"
         src_desc = f"`{source_info}/{source_branch}`" if (source_info and source_branch) else "基线源码"
-        zwrt_line = ""
+        extra_lines = []
         if isinstance(zwrt_theme_info, dict) and zwrt_theme_info.get("commit"):
             fb = "（预检回退锁版本）" if zwrt_theme_info.get("fallback") else ""
-            zwrt_line = (
+            extra_lines.append(
                 f"- 同步 ZWRT 主题：`AA9skillz-BN/luci-theme-zwrt` @ `{zwrt_theme_info['commit'][:12]}`"
-                f"（`{zwrt_theme_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_theme_info.get('files', []))} 个文件）\n\n"
+                f"（`{zwrt_theme_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_theme_info.get('files', []))} 个文件）"
             )
+        if isinstance(zwrt_ota_info, dict) and zwrt_ota_info.get("commit"):
+            fb = "（预检回退锁版本）" if zwrt_ota_info.get("fallback") else ""
+            extra_lines.append(
+                f"- 同步 ZWRT OTA：`AA9skillz-BN/luci-app-zwrt-ota` @ `{zwrt_ota_info['commit'][:12]}`"
+                f"（`{zwrt_ota_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_ota_info.get('files', []))} 个文件）"
+            )
+        zwrt_block = ("\n".join(extra_lines) + "\n\n") if extra_lines else ""
         notes = (
             "<!-- firmware-model: ap3000m -->\n"
             "**ZWRT · AirPi AP3000M 单机型固件（ImageBuilder 快速重打包）**\n\n"
             "设备：`airpi,ap3000m`\n\n"
             f"基于已验证基线编译 {base_desc}（{src_desc}）的 ImageBuilder，叠加 {branch_desc}"
             f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/AP3000M.json` 运行时叠加文件。\n\n"
-            f"{zwrt_line}"
-            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘/OTA 与外置纯前端主题（`luci-theme-zwrt`），不重编内核或 C/Rust 二进制。\n"
+            f"{zwrt_block}"
+            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘与外置纯前端/脚本插件（`luci-theme-zwrt` / `luci-app-zwrt-ota`），不重编内核或 C/Rust 二进制。\n"
         )
         ap3000m_assets.write_text(notes_path, notes)
 
@@ -366,12 +396,11 @@ def write_ota_metadata(
 
 
 def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_path=None, overlay_dir=None):
-    """Run OTA template sync, required_packages, fwtool metadata, and device_image payload checks."""
+    """Run required_packages, fwtool metadata, and device_image payload checks."""
     import device_image
 
     repo = Path(repo)
     overlay_root = Path(overlay_dir) if overlay_dir is not None else None
-    ap3000m_assets.verify_ota_rendered(repo)
     profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
 
     if manifest_path is not None:
@@ -403,7 +432,7 @@ def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_p
     for item in profile["required_files"]:
         cleaned = {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
         bs = item.get("build_source", "")
-        if overlay_root is not None and bs.startswith(ZWRT_BUILD_PREFIX):
+        if overlay_root is not None and bs.startswith(EXTERNAL_BUILD_PREFIXES):
             rel = item["path"].lstrip("/")
             if (overlay_root / rel).is_file():
                 cleaned["build_source"] = rel
@@ -459,6 +488,8 @@ def main():
     p_stage.add_argument("--ib-dir", type=Path, default=None)
     p_stage.add_argument("--zwrt-theme-mode", choices=("base", "locked", "latest", "auto"), default="base")
     p_stage.add_argument("--zwrt-meta-out", type=Path, default=None)
+    p_stage.add_argument("--zwrt-ota-mode", choices=("base", "locked", "latest", "auto"), default="base")
+    p_stage.add_argument("--zwrt-ota-meta-out", type=Path, default=None)
 
     p_meta = sub.add_parser("metadata")
     p_meta.add_argument("--repo", type=Path, default=Path.cwd())
@@ -475,6 +506,8 @@ def main():
     p_meta.add_argument("--source-branch", default="")
     p_meta.add_argument("--ref-name", default=os.environ.get("GITHUB_REF_NAME", ""))
     p_meta.add_argument("--zwrt-meta", type=Path, default=None)
+    p_meta.add_argument("--zwrt-ota-meta", type=Path, default=None)
+    p_meta.add_argument("--ota-source", type=Path, default=None)
 
     p_verify = sub.add_parser("verify")
     p_verify.add_argument("--repo", type=Path, default=Path.cwd())
@@ -524,17 +557,25 @@ def main():
         zwrt_info = stage_external_zwrt_theme(args.repo, args.overlay, mode=args.zwrt_theme_mode)
         if args.zwrt_meta_out is not None:
             ap3000m_assets.write_text(args.zwrt_meta_out, json.dumps(zwrt_info, indent=2) + "\n")
+        ota_info = stage_external_zwrt_ota(args.repo, args.overlay, mode=args.zwrt_ota_mode)
+        if args.zwrt_ota_meta_out is not None:
+            ap3000m_assets.write_text(args.zwrt_ota_meta_out, json.dumps(ota_info, indent=2) + "\n")
         pkgs = packages_from_manifest(args.manifest, ib_defaults=ib_defaults)
         ap3000m_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
-        extra_note = (
-            f", zwrt theme {zwrt_info['commit'][:12]} ({zwrt_info['mode']}, {len(zwrt_info['files'])} files)"
-            if zwrt_info.get("commit") else ""
-        )
+        notes_parts = []
+        if zwrt_info.get("commit"):
+            notes_parts.append(f"zwrt theme {zwrt_info['commit'][:12]} ({zwrt_info['mode']}, {len(zwrt_info['files'])} files)")
+        if ota_info.get("commit"):
+            notes_parts.append(f"zwrt ota {ota_info['commit'][:12]} ({ota_info['mode']}, {len(ota_info['files'])} files)")
+        extra_note = (", " + ", ".join(notes_parts)) if notes_parts else ""
         print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest{extra_note}.")
     elif args.cmd == "metadata":
         zwrt_info = None
         if args.zwrt_meta is not None and args.zwrt_meta.is_file():
             zwrt_info = json.loads(args.zwrt_meta.read_text(encoding="utf-8"))
+        ota_info = None
+        if args.zwrt_ota_meta is not None and args.zwrt_ota_meta.is_file():
+            ota_info = json.loads(args.zwrt_ota_meta.read_text(encoding="utf-8"))
         digest = write_ota_metadata(
             args.upload_dir,
             args.image,
@@ -550,6 +591,8 @@ def main():
             source_branch=args.source_branch or None,
             ref_name=args.ref_name or None,
             zwrt_theme_info=zwrt_info,
+            zwrt_ota_info=ota_info,
+            ota_source=args.ota_source,
         )
         print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
     elif args.cmd == "verify":

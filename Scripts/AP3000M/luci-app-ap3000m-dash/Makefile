@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # luci-app-ap3000m-dash —— AirPi AP3000M 5G 硬件状态仪表盘（原生适配 Aurora 主题）
 #
-# 刻意不依赖 luci.mk（与 luci-app-ap3000m-ota 同样的自包含做法），只需要 luci-base +
+# 刻意不依赖 luci.mk（与 luci-app-zwrt-ota 同样的自包含做法），只需要 luci-base +
 # rpcd-mod-ucode；前端遵循官方 Aurora CSS 变量（兼顾明暗双模、自定义圆角与壁纸毛玻璃）。
 
 include $(TOPDIR)/rules.mk

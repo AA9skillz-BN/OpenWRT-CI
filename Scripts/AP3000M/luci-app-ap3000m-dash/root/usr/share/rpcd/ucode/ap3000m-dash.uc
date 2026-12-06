@@ -318,7 +318,9 @@ const methods = {
 			let u = cursor();
 			let has_modem = access('/usr/sbin/fm350d', 'x') != null || access('/usr/bin/fm350d', 'x') != null;
 			let has_fan = access('/usr/bin/airpi-fanctl', 'x') != null;
-			let has_ota = access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
+			let has_zwrt_ota = access('/usr/share/luci/menu.d/luci-app-zwrt-ota.json') != null;
+			let has_ota = has_zwrt_ota || access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
+			let ota_path = has_zwrt_ota ? 'admin/system/zwrt-ota' : 'admin/system/ap3000m-ota';
 			let has_openbox = access('/etc/init.d/openbox') != null;
 			let fm_dev = has_modem ? (u.get('network', 'fm350', 'device') || 'eth2') : '';
 			let wan = readWanSummary(fm_dev);
@@ -342,6 +344,7 @@ const methods = {
 					modem: has_modem,
 					fan: has_fan,
 					ota: has_ota,
+					ota_path,
 					openbox: has_openbox
 				},
 				system: {

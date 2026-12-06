@@ -17,7 +17,7 @@
     "kmod-tcp-bbr",
     "luci-app-fm350",
     "luci-app-airpi-fancontrol",
-    "luci-app-ap3000m-ota",
+    "luci-app-zwrt-ota",
     "jq",
     "kmod-airpi-gpio-fan",
     "kmod-hwmon-pwmfan",
@@ -57,6 +57,7 @@
     "stuntman",
     "luci-natmapt",
     "zwrt",
+    "zwrt-ota",
     "aurora",
     "aurora-config",
     "fm350",
@@ -191,17 +192,8 @@
       "executable": true
     },
     {
-      "path": "/usr/share/ap3000m-ota/runtime-abi",
-      "source": "Scripts/AP3000M/ota/runtime-abi"
-    },
-    {
-      "path": "/usr/sbin/ap3000m-ota",
-      "source": "Scripts/AP3000M/ota/ap3000m-ota",
-      "executable": true
-    },
-    {
-      "path": "/lib/upgrade/ap3000m-openclash-backup.sh",
-      "source": "Scripts/AP3000M/ota/ap3000m-openclash-backup.sh"
+      "path": "/etc/zwrt-ota.env",
+      "source": "Scripts/AP3000M/zwrt-ota.env"
     },
     {
       "path": "/etc/uci-defaults/09-ap3000m-optional-services",
@@ -243,47 +235,66 @@
       "executable": true
     },
     {
-      "path": "/etc/config/ap3000m_ota",
-      "source": "Scripts/AP3000M/ota/ap3000m_ota.config"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-ap3000m-ota.json",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/root/usr/share/luci/menu.d/luci-app-ap3000m-ota.json"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-ap3000m-ota.json",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/root/usr/share/rpcd/acl.d/luci-app-ap3000m-ota.json"
-    },
-    {
       "path": "/etc/uci-defaults/99-ap3000m-fm350",
       "source": "Scripts/AP3000M/fm350-ap3000m",
       "executable": true
     },
     {
-      "path": "/etc/init.d/ap3000m-ota-boot",
-      "executable": true,
-      "source": "Scripts/AP3000M/ota/ap3000m-ota-boot"
-    },
-    {
-      "path": "/etc/rc.d/S99ap3000m-ota-boot",
+      "path": "/usr/sbin/zwrt-ota",
+      "build_source": "package/luci-app-zwrt-ota/root/usr/sbin/zwrt-ota",
       "executable": true
     },
     {
-      "path": "/etc/uci-defaults/99-ap3000m-ota-cron",
-      "source": "Scripts/AP3000M/ota/99-ap3000m-ota-cron",
+      "path": "/usr/share/zwrt-ota/runtime-abi",
+      "build_source": "package/luci-app-zwrt-ota/root/usr/share/zwrt-ota/runtime-abi"
+    },
+    {
+      "path": "/etc/config/zwrt_ota",
+      "build_source": "package/luci-app-zwrt-ota/root/etc/config/zwrt_ota"
+    },
+    {
+      "path": "/etc/init.d/zwrt-ota-boot",
+      "build_source": "package/luci-app-zwrt-ota/root/etc/init.d/zwrt-ota-boot",
       "executable": true
     },
     {
-      "path": "/usr/share/rpcd/ucode/ap3000m-ota.uc",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/root/usr/share/rpcd/ucode/ap3000m-ota.uc"
+      "path": "/etc/rc.d/S99zwrt-ota-boot",
+      "executable": true
     },
     {
-      "path": "/www/luci-static/resources/view/ap3000m-ota/overview.js",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js"
+      "path": "/etc/uci-defaults/99-zwrt-ota",
+      "build_source": "package/luci-app-zwrt-ota/root/etc/uci-defaults/99-zwrt-ota",
+      "executable": true
     },
     {
-      "path": "/www/luci-static/resources/view/ap3000m-ota/overview.css",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css"
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-ota",
+      "build_source": "package/luci-app-zwrt-ota/root/lib/upgrade/keep.d/luci-app-zwrt-ota"
+    },
+    {
+      "path": "/lib/upgrade/zwrt-openclash-backup.sh",
+      "build_source": "package/luci-app-zwrt-ota/root/lib/upgrade/zwrt-openclash-backup.sh"
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
+      "build_source": "package/luci-app-zwrt-ota/root/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
+      "luci_view_entry": "admin/system/zwrt-ota",
+      "luci_view_build_root": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json",
+      "build_source": "package/luci-app-zwrt-ota/root/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/zwrt-ota.uc",
+      "build_source": "package/luci-app-zwrt-ota/root/usr/share/rpcd/ucode/zwrt-ota.uc"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-ota/overview.js",
+      "build_source": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view/zwrt-ota/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-ota/overview.css",
+      "build_source": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view/zwrt-ota/overview.css"
     },
     {
       "path": "/www/luci-static/resources/view/ap3000m-dash/overview.js",

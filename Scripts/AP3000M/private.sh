@@ -32,7 +32,7 @@ python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/fm350/fix-pdp-dns.py" \
 python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/fm350/fix-packaging.py" \
 	package/luci-app-fm350
 
-# Stage all AP3000M runtime files, rc.d symlinks, build tag, sysupgrade.conf, and luci-app-ap3000m-ota
+# Stage all AP3000M runtime files, rc.d symlinks, build tag, sysupgrade.conf, and luci-app-ap3000m-dash
 # from the single source of truth (Profiles/AP3000M.json + ap3000m_assets.py).
 python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m_assets.py" stage-base-files \
 	--repo "$GITHUB_WORKSPACE" \

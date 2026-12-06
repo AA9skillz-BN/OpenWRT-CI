@@ -2,7 +2,6 @@
 """Single source of truth for AP3000M runtime overlay, sysupgrade keeps, and OTA update packaging."""
 import argparse
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -12,12 +11,12 @@ import shutil
 import tarfile
 
 SYSUPGRADE_KEEP = (
-    "/etc/ap3000m-pending",
-    "/etc/ap3000m-result",
-    "/etc/ap3000m-backups",
-    "/etc/ap3000m-ota-post.sh",
-    "/etc/ap3000m-ota-post.pending",
-    "/etc/ap3000m-ota-post.log",
+    "/etc/zwrt-ota-pending",
+    "/etc/zwrt-ota-result",
+    "/etc/zwrt-ota-backups",
+    "/etc/zwrt-ota-post.sh",
+    "/etc/zwrt-ota-post.pending",
+    "/etc/zwrt-ota-post.log",
     "/etc/ap3000m-openbox-tune.state",
     "/opt/open-box",
     "/etc/init.d/openbox",
@@ -32,12 +31,11 @@ SYSUPGRADE_KEEP = (
 RC_SYMLINKS = (
     ("etc/rc.d/S90ap3000m-fm350-usb-compat", "../init.d/ap3000m-fm350-usb-compat"),
     ("etc/rc.d/S94ap3000m-fm350-prepare", "../init.d/ap3000m-fm350-prepare"),
-    ("etc/rc.d/S99ap3000m-ota-boot", "../init.d/ap3000m-ota-boot"),
+    ("etc/rc.d/S99zwrt-ota-boot", "../init.d/zwrt-ota-boot"),
 )
 
-LUCI_OTA_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-ota/"
 LUCI_DASH_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-dash/"
-PACKAGE_OWNED_PREFIXES = (LUCI_OTA_PREFIX, LUCI_DASH_PREFIX)
+PACKAGE_OWNED_PREFIXES = (LUCI_DASH_PREFIX,)
 OPENCLASH_PRESERVE_CORE = "\n# Preserve the verified, already stripped official Mihomo ELF bytes.\nRSTRIP:=:\n"
 OPENCLASH_ANCHOR = "\ninclude $(INCLUDE_DIR)/package.mk\n"
 OPENCLASH_RSTRIP_RE = re.compile(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=")
@@ -62,20 +60,6 @@ def preserve_openclash_package_core(recipe):
     if original.count(OPENCLASH_ANCHOR) != 1 or OPENCLASH_RSTRIP_RE.search(original):
         raise ValueError("OpenClash package strip rules changed; review before installing its core")
     return original.replace(OPENCLASH_ANCHOR, OPENCLASH_ANCHOR + OPENCLASH_PRESERVE_CORE)
-
-
-def verify_ota_rendered(repo):
-    script = Path(repo) / ".github/scripts/render-ota.py"
-    if not script.is_file():
-        return
-    spec = importlib.util.spec_from_file_location("_ap3000m_render_ota", script)
-    render_mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(render_mod)
-    for path, content in render_mod.render():
-        if not path.is_file() or content != path.read_bytes():
-            raise ValueError(
-                f"{path.relative_to(Path(repo))} differs from its template; run python3 .github/scripts/render-ota.py"
-            )
 
 
 def _extract_sysupgrade_from_tar_bytes(data):
@@ -212,10 +196,9 @@ def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False,
 
 
 def stage_base_files(repo, tree, tag):
-    """Install AP3000M files into package/base-files/files and package/luci-app-ap3000m-ota."""
+    """Install AP3000M files into package/base-files/files and package/luci-app-ap3000m-dash."""
     repo = Path(repo)
     tree = Path(tree)
-    verify_ota_rendered(repo)
     bf = tree / "package/base-files/files"
     staged = stage_overlay(repo, bf, tag, include_luci_ota=False, clean=False)
 
@@ -230,7 +213,7 @@ def stage_base_files(repo, tree, tag):
         if p.exists() or p.is_symlink():
             p.unlink()
 
-    for pkg_name in ("luci-app-ap3000m-ota", "luci-app-ap3000m-dash"):
+    for pkg_name in ("luci-app-ap3000m-dash",):
         pkg_src = repo / "Scripts/AP3000M" / pkg_name
         if not pkg_src.is_dir():
             raise FileNotFoundError(f"Missing required LuCI package: {pkg_src}")
@@ -241,32 +224,43 @@ def stage_base_files(repo, tree, tag):
     return staged
 
 
-def write_ota_update_assets(repo, upload_dir, tag, name="AP3000M"):
-    """Verify and emit standalone OTA client + update metadata JSON into upload_dir."""
+def write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", *, ota_source=None):
+    """Emit standalone zwrt-ota client + update metadata JSON into upload_dir."""
     if name != "AP3000M":
         raise ValueError(f"unsupported OTA model: {name}")
-    repo = Path(repo)
     upload_dir = Path(upload_dir)
-    verify_ota_rendered(repo)
-    model = "ap3000m"
-    source = repo / "Scripts" / name / "ota"
-    abi = (source / "runtime-abi").read_text(encoding="utf-8").strip()
+    if ota_source is None:
+        raise FileNotFoundError("ota_source is required to package standalone zwrt-ota assets")
+    source = Path(ota_source)
+    candidates = (
+        (source / "root/usr/sbin/zwrt-ota", source / "root/usr/share/zwrt-ota/runtime-abi"),
+        (source / "usr/sbin/zwrt-ota", source / "usr/share/zwrt-ota/runtime-abi"),
+    )
+    script_path = abi_path = None
+    for sp, ap in candidates:
+        if sp.is_file() and ap.is_file():
+            script_path, abi_path = sp, ap
+            break
+    if script_path is None or abi_path is None:
+        raise FileNotFoundError(f"Missing zwrt-ota script or runtime-abi under {source}")
+
+    abi = abi_path.read_text(encoding="utf-8").strip()
     if not re.fullmatch(r"[0-9]+", abi):
         raise ValueError(f"invalid OTA runtime ABI: {abi!r}")
-    script = (source / f"{model}-ota").read_bytes()
-    ota_dst = upload_dir / f"{model}-ota"
+    script = script_path.read_bytes()
+    ota_dst = upload_dir / "zwrt-ota"
     ota_dst.write_bytes(script)
     metadata = {
         "schema": 1,
-        "model": model,
+        "model": "zwrt",
         "runtime_abi": abi,
         "tag": tag,
-        "asset": f"{model}-ota",
+        "asset": "zwrt-ota",
         "size": len(script),
         "sha256": hashlib.sha256(script).hexdigest(),
         "requires": ["curl", "jq", "sha256sum", "sysupgrade", "flock"],
     }
-    meta_dst = upload_dir / f"{model}-ota-update.json"
+    meta_dst = upload_dir / "zwrt-ota-update.json"
     write_text(meta_dst, json.dumps(metadata, indent=2) + "\n")
     return ota_dst, meta_dst
 
@@ -283,7 +277,7 @@ def main():
         if not args.tag.strip():
             raise SystemExit("missing release tag")
         staged = stage_base_files(args.repo.resolve(), args.tree.resolve(), args.tag.strip())
-        print(f"==> [AP3000M] 已投放 {len(staged)} 个运行时文件、rc.d 软链、sysupgrade.conf 与 luci-app-ap3000m-ota（标签 {args.tag.strip()}）")
+        print(f"==> [AP3000M] 已投放 {len(staged)} 个运行时文件、rc.d 软链、sysupgrade.conf 与 luci-app-ap3000m-dash（标签 {args.tag.strip()}）")
 
 
 if __name__ == "__main__":

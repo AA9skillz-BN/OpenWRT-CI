@@ -23,7 +23,8 @@ NFT_BIN="${AP3000M_NFT_BIN:-nft}"
 UBUS_BIN="${AP3000M_UBUS_BIN:-ubus}"
 INIT_DIR="${AP3000M_INIT_DIR:-/etc/init.d}"
 NET_TUNE_BIN="${AP3000M_NET_TUNE_BIN:-/usr/sbin/ap3000m-net-tune}"
-OTA_BIN="${AP3000M_OTA_BIN:-/usr/sbin/ap3000m-ota}"
+OTA_BIN="${AP3000M_OTA_BIN:-/usr/sbin/zwrt-ota}"
+[ -x "$OTA_BIN" ] || OTA_BIN="/usr/sbin/ap3000m-ota"
 
 say() { printf '%s\n' "$*"; }
 step() { printf '==> %s\n' "$*"; }
@@ -346,7 +347,7 @@ cmd_menu() {
 		say "  3) 查看网络与 FM350 实时状态"
 		say "  4) 细项独立开关（逐项切换 / 重载 Open-Box）"
 		say "  5) FM350 数据面调优与 MTU 探测（ap3000m-net-tune）"
-		say "  6) 检查固件在线 OTA 更新（ap3000m-ota check）"
+		say "  6) 检查固件在线 OTA 更新（zwrt-ota check）"
 		say "  0) 退出"
 		say "------------------------------------------------"
 		printf "请选择 [0-6]: "

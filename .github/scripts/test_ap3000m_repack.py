@@ -48,13 +48,13 @@ class Ap3000mRepackTests(unittest.TestCase):
             sysupgrade_lines = (overlay / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/example.keep", sysupgrade_lines)
             self.assertEqual(sysupgrade_lines.count("/opt/open-box"), 1)
-            self.assertIn("/etc/ap3000m-backups", sysupgrade_lines)
-            self.assertIn("/etc/ap3000m-ota-post.sh", sysupgrade_lines)
+            self.assertIn("/etc/zwrt-ota-backups", sysupgrade_lines)
+            self.assertIn("/etc/zwrt-ota-post.sh", sysupgrade_lines)
             for rel_link, _ in mod.RC_SYMLINKS:
                 p = overlay / rel_link
                 self.assertTrue(p.exists() or p.is_symlink(), rel_link)
 
-    def test_stage_base_files_matches_profile_without_luci_ota_conflict(self):
+    def test_stage_base_files_matches_profile_without_luci_dash_conflict(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
@@ -63,14 +63,11 @@ class Ap3000mRepackTests(unittest.TestCase):
             (bf / "etc/sysupgrade.conf").write_text("# upstream\n/etc/upstream.conf\n", encoding="utf-8")
             staged = mod.ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-tag-1")
             self.assertTrue(staged)
-            # LuCI OTA and dashboard files belong in their own packages, not package/base-files/files.
-            self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.js").exists())
-            self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.css").exists())
+            # LuCI dashboard files belong in their own package, not package/base-files/files.
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-dash/overview.js").exists())
-            self.assertTrue((tree / "package/luci-app-ap3000m-ota/Makefile").is_file())
-            self.assertTrue((tree / "package/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-dash/Makefile").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.css").is_file())
+            self.assertTrue((bf / "etc/zwrt-ota.env").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
             for entry in mod.SYSUPGRADE_KEEP:
@@ -128,6 +125,9 @@ class Ap3000mRepackTests(unittest.TestCase):
             cfg.write_text("CONFIG_TARGET_mediatek=y\n", encoding="utf-8")
             notes = root / "release-notes.md"
             tag = "AP3000M-immortalwrt-master-repack-26.12.04-12.00.00-100-1"
+            ota_overlay = root / "ota-overlay"
+            mod.ap3000m_assets.write_text(ota_overlay / "usr/sbin/zwrt-ota", "#!/bin/sh\necho ota\n")
+            mod.ap3000m_assets.write_text(ota_overlay / "usr/share/zwrt-ota/runtime-abi", "2\n")
 
             digest = mod.write_ota_metadata(
                 up,
@@ -143,20 +143,24 @@ class Ap3000mRepackTests(unittest.TestCase):
                 source_info="immortalwrt",
                 source_branch="master",
                 ref_name="main",
+                zwrt_ota_info={"mode": "locked", "commit": "6" * 40, "files": ["/usr/sbin/zwrt-ota"], "fallback": False},
+                ota_source=ota_overlay,
             )
             sums = (up / "sha256sums").read_text(encoding="utf-8")
             self.assertIn(f"{digest}  ap3000m-sysupgrade.bin", sums)
-            self.assertIn("  ap3000m-ota\n", sums)
-            self.assertIn("  ap3000m-ota-update.json\n", sums)
+            self.assertIn("  zwrt-ota\n", sums)
+            self.assertIn("  zwrt-ota-update.json\n", sums)
             self.assertIn(f"  Config-{tag}.txt\n", sums)
             self.assertIn("  ci-commit.txt\n", sums)
             self.assertIn("  ap3000m.manifest\n", sums)
-            meta = json.loads((up / "ap3000m-ota-update.json").read_text(encoding="utf-8"))
-            expected_abi = (REPO / "Scripts/AP3000M/ota/runtime-abi").read_text(encoding="utf-8").strip()
-            self.assertEqual(meta["runtime_abi"], expected_abi)
-            self.assertEqual(meta["model"], "ap3000m")
+            meta = json.loads((up / "zwrt-ota-update.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["runtime_abi"], "2")
+            self.assertEqual(meta["model"], "zwrt")
+            self.assertEqual(meta["asset"], "zwrt-ota")
             self.assertEqual(meta["tag"], tag)
-            self.assertIn("<!-- firmware-model: ap3000m -->", notes.read_text(encoding="utf-8"))
+            notes_text = notes.read_text(encoding="utf-8")
+            self.assertIn("<!-- firmware-model: ap3000m -->", notes_text)
+            self.assertIn("AA9skillz-BN/luci-app-zwrt-ota", notes_text)
 
     def test_patch_single_device_imagebuilder_patches_image_mk_and_filogic_idempotently(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -261,7 +265,9 @@ class Ap3000mRepackTests(unittest.TestCase):
         self.assertIn('ap3000m_assets.py" stage-base-files', private_sh)
         repack_wf = (REPO / ".github/workflows/AP3000M-Fast-Repack.yml").read_text(encoding="utf-8")
         self.assertIn("ap3000m-repack.py select-base", repack_wf)
-        self.assertIn("render-ota.py --check", repack_wf)
+        self.assertIn("ZWRT_THEME_MODE", repack_wf)
+        self.assertIn("ZWRT_OTA_MODE", repack_wf)
+        self.assertIn("--zwrt-ota-mode", repack_wf)
         self.assertIn("--fwtool", repack_wf)
         self.assertIn("--ib-dir \"$IB_DIR\"", repack_wf)
         self.assertIn("release-evidence.py logic", repack_wf)

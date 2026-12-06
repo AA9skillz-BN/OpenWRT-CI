@@ -1,6 +1,6 @@
 # Scripts 目录与机型扩展
 
-本仓库当前维护单机型 **AirPi AP3000M**（已退役的 Cudy TR3000 512MB 完整代码已归档在标签 `archive/tr3000-512-final`），同时保留可复用的共享 OTA 模板层以便后续接入第二款路由器。完整构建阶段、版本锁和发布规则以 [构建流程](../docs/BUILD-PIPELINE.md) 为准。
+本仓库当前维护单机型 **AirPi AP3000M**（已退役的 Cudy TR3000 512MB 完整代码已归档在标签 `archive/tr3000-512-final`），在线升级系统已抽离为独立通用插件 [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota) 供多机型复用。完整构建阶段、版本锁和发布规则以 [构建流程](../docs/BUILD-PIPELINE.md) 为准。
 
 ## 当前流程
 
@@ -24,8 +24,8 @@ AP3000M.yml
 | 设备选择与专属软件包 | `Config/<机型>.txt` |
 | 配置片段、插件选择、必需包和镜像校验要求 | `Profiles/<机型>.json` |
 | 机型补丁及投放入口 | `Scripts/<机型>/private.sh` + `.github/scripts/ap3000m_assets.py` |
-| 要放进固件的运行时文件与 LuCI OTA 应用 | `Scripts/<机型>/`（含共享 FM350 函数库 `fm350/fm350-common.sh`、独立样式 `overview.css`） |
-| 共享 OTA 模板函数（供多机型复用） | `Scripts/ota/common.sh.in`（改后运行 `render-ota.py`） |
+| 要放进固件的运行时文件与仪表盘 | `Scripts/<机型>/`（含 `zwrt-ota.env` 渠道声明、共享 FM350 函数库 `fm350/fm350-common.sh`、5G 硬件仪表盘 `luci-app-ap3000m-dash`） |
+| 独立 ZWRT 生态插件（主题 & 通用 OTA） | `AA9skillz-BN/luci-theme-zwrt`、`AA9skillz-BN/luci-app-zwrt-ota`（通过 `Profiles/packages.lock.json` 锁定与预检） |
 | 公共配置 / 上游修复脚本 | `Scripts/Settings.sh`、`Scripts/Handles.sh`（fail-fast） |
 | 构建入口和默认参数 | `.github/workflows/<机型入口>.yml` |
 | 插件、源码与内核锁 | `Profiles/packages.lock.json`、`Profiles/sources.lock.json`、`Profiles/openclash-core.lock.json` |

@@ -186,22 +186,26 @@ class DeviceContractTests(unittest.TestCase):
                "WRT_IP": "192.168.10.1", "WRT_NAME": "AP3000M"}
         for file in ("source-commit.txt", "feeds.buildinfo", "packages.lock.json", "build-inputs.json", "plugin-resolution.json", "openclash-core.json"):
             build.write(self.reports / file, "test\n")
+        ota_pkg = self.tree / "package/luci-app-zwrt-ota/root"
+        build.write(ota_pkg / "usr/sbin/zwrt-ota", "#!/bin/sh\necho zwrt-ota\n")
+        build.write(ota_pkg / "usr/share/zwrt-ota/runtime-abi", "2\n")
         with patch.dict(os.environ, env), patch.object(build, "run", return_value="a" * 40), \
              patch.object(build.subprocess, "run", side_effect=self.fwtool), patch.object(build, "verify_payload"):
             build.package(self.tree, REPO, "AP3000M", self.data, self.reports)
         assets = {f.name for f in (self.tree / "upload").iterdir()}
         self.assertIn("sha256sums", assets)
         upload = self.tree / "upload"
-        ota = json.loads((upload / "ap3000m-ota-update.json").read_text())
-        expected_abi = (REPO / "Scripts/AP3000M/ota/runtime-abi").read_text(encoding="utf-8").strip()
-        self.assertEqual(ota["runtime_abi"], expected_abi)
+        ota = json.loads((upload / "zwrt-ota-update.json").read_text())
+        self.assertEqual(ota["runtime_abi"], "2")
+        self.assertEqual(ota["model"], "zwrt")
+        self.assertEqual(ota["asset"], "zwrt-ota")
         self.assertEqual(ota["tag"], env["WRT_RELEASE_TAG"])
         import hashlib
-        self.assertEqual(ota["sha256"], hashlib.sha256((upload / "ap3000m-ota").read_bytes()).hexdigest())
-        self.assertEqual(ota["size"], (upload / "ap3000m-ota").stat().st_size)
+        self.assertEqual(ota["sha256"], hashlib.sha256((upload / "zwrt-ota").read_bytes()).hexdigest())
+        self.assertEqual(ota["size"], (upload / "zwrt-ota").stat().st_size)
         sums = (upload / "sha256sums").read_text()
-        self.assertIn("  ap3000m-ota\n", sums)
-        self.assertIn("  ap3000m-ota-update.json\n", sums)
+        self.assertIn("  zwrt-ota\n", sums)
+        self.assertIn("  zwrt-ota-update.json\n", sums)
         self.assertIn(self.manifest.name, assets)
         self.assertIn("feeds.buildinfo", assets)
         # Heavy build diagnostics remain in build-reports Artifact, not GitHub Release attachments.

@@ -18,12 +18,12 @@
 2. **宿主环境准备**：固定 `ubuntu-24.04`；`TEST=true` 仅安装 `gawk libncurses-dev llvm` 并跳过 LLVM BPF 编译冒烟（保持 `.config` 与完整构建完全一致以支持 `PREVIEW_RUN_ID` 复现）；完整构建安装精简后的 `.github/scripts/build-host-packages.txt`。
 3. **主源码与精简 feeds**：默认 `SOURCE_MODE=latest`，可选 `locked` 按 `Profiles/sources.lock.json` 校验完整 SHA；`device-sources.py` 自动排除未启用的 `video`、`pon_drivers`、`pon_userspace`、`routing`、`telephony` feeds。
 4. **插件并行拉取与适配预检**：按 `Profiles/AP3000M.json` 与 `Profiles/packages.lock.json`（其中 `viking` 按 `subdirectories` 仅提取 4 个实际使用的包）并行解析/拉取插件；`PLUGIN_MODE=auto` 在隔离临时目录验证适配钩子，单插件不兼容时自动回退绿锁并记录 `compatibility.txt`。`Scripts/Handles.sh` 以 fail-fast 幂等方式应用公共上游修复。
-5. **机型钩子与单一真源投放**：独立 bash 进程执行 `Scripts/AP3000M/private.sh`（OpenClash 静态内核、TurboACC、系统默认值、单机型 ImageBuilder 补丁、风扇/FM350 结构锚点补丁，再调用 `.github/scripts/ap3000m_assets.py stage-base-files` 统一投放运行时文件、rc.d 软链、构建标签、`sysupgrade.conf` 保留项与 `luci-app-ap3000m-ota`）。
+5. **机型钩子与单一真源投放**：独立 bash 进程执行 `Scripts/AP3000M/private.sh`（OpenClash 静态内核、TurboACC、系统默认值、单机型 ImageBuilder 补丁、风扇/FM350 结构锚点补丁，再调用 `.github/scripts/ap3000m_assets.py stage-base-files` 统一投放运行时文件、rc.d 软链、构建标签、`sysupgrade.conf` 保留项与 `luci-app-ap3000m-dash`；ZWRT 主题 `luci-theme-zwrt` 与通用 OTA `luci-app-zwrt-ota` 均通过 `Profiles/packages.lock.json` 独立拉取并预检）。
 6. **配置合并与 Kconfig 闸门**：`device-build.py merge` 统一合并 `Config/BASE.txt`、`Config/Features/*.txt`、`Config/AP3000M.txt`、可选 `Config/PRIVATE.txt` 及手动 `WRT_PACKAGE`；`Settings.sh` 配置默认 IP/主机名/主题与 `wifi-defaults.py`；`prepare-build-host.sh` 配置宿主 Go/Python/LLVM；`defconfig` 同时校验退出码、Kconfig 日志错误、单设备选择与全部 `required_packages`。
 7. **缓存恢复、下载与编译**：恢复 Rust 工具链、下载缓存（`./wrt/dl`）、`.ccache`、Cargo crate 缓存与精确 Toolchain v4 缓存，刷新 Rust 链接与 `ccache`（1.5 GiB），执行 `make download -j8` 与并行编译（失败保留 30 分钟串行 `V=sc` 日志）。仅在有实际变更时保存 `dl` 与 `.ccache`。
 8. **镜像与载荷验收**：校验唯一 `sysupgrade.bin`、匹配 manifest 及全部 `required_packages`、`fwtool -i` 设备与 `mediatek/filogic` 目标标识、FIT 默认 DTB `compatible`、实际 squashfs 中的全部 `required_files`（含字节一致性、权限、ELF 架构、菜单指向的 LuCI 视图、构建标签及 `forbidden_files` 禁止残留）。
 9. **分层产物与独立发布**：
-   * Release 附件（`wrt/upload/`）精简为固件 `.bin`、`Config-*.txt`、manifest、`sha256sums`、`ap3000m-ota` + `ap3000m-ota-update.json`（打包前强制校验 `render-ota.py --check` 与 `runtime-abi`）及核心锁/来源文件。
+   * Release 附件（`wrt/upload/`）精简为固件 `.bin`、`Config-*.txt`、manifest、`sha256sums`、`zwrt-ota` + `zwrt-ota-update.json`（从编译期拉取的 `luci-app-zwrt-ota` 提取并校验 `runtime-abi`）及核心锁/来源文件。
    * 大型诊断 JSON（`build-inputs.json`、`toolchain-inputs.json`、`verified-payload.json`、`config-resolution.json` 等）保留在 `build-reports-*` Artifact（7 天）；独立 ImageBuilder 归档（含 `source-lock.json`）保留在 `imagebuilder-*` Artifact（14 天）。
    * 独立 `publish` job 以 `contents: write` 权限核对 `BUILD-CHECKS`、本地校验和、标签、无同名 Release 后创建带流水线归属标记的 draft，逐项核对远端附件大小和 SHA-256 后公开；失败自动清理本次草稿。
 
@@ -45,9 +45,8 @@
 ## 本地验证
 
 ```sh
-python3 .github/scripts/render-ota.py --check
 python3 .github/scripts/check-shell-syntax.py
-node --check Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js
+node --check Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js
 python3 .github/scripts/run-build-tests.py --tier fast
 python3 .github/scripts/run-build-tests.py --tier integration
 ```

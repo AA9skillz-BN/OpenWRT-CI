@@ -198,6 +198,27 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
         if missing:
             raise PluginIncompatible("luci-theme-zwrt missing required files: " + ", ".join(missing))
         return
+    if key == "zwrt-ota":
+        pkg = probe_tree / "package/luci-app-zwrt-ota"
+        required = (
+            "Makefile",
+            "root/usr/sbin/zwrt-ota",
+            "root/usr/share/zwrt-ota/runtime-abi",
+            "root/etc/config/zwrt_ota",
+            "root/etc/init.d/zwrt-ota-boot",
+            "root/etc/uci-defaults/99-zwrt-ota",
+            "root/lib/upgrade/keep.d/luci-app-zwrt-ota",
+            "root/lib/upgrade/zwrt-openclash-backup.sh",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json",
+            "root/usr/share/rpcd/ucode/zwrt-ota.uc",
+            "htdocs/luci-static/resources/view/zwrt-ota/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-ota/overview.css",
+        )
+        missing = [rel for rel in required if not (pkg / rel).is_file()]
+        if missing:
+            raise PluginIncompatible("luci-app-zwrt-ota missing required files: " + ", ".join(missing))
+        return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
@@ -417,8 +438,8 @@ def verify_image(tree, data, reports, repo=None):
     return image, manifest
 
 
-def package_ota_update(repo, upload, tag, name="AP3000M"):
-    ap3000m_assets.write_ota_update_assets(repo, upload, tag, name=name)
+def package_ota_update(repo, upload, tag, name="AP3000M", *, ota_source=None):
+    ap3000m_assets.write_ota_update_assets(repo, upload, tag, name=name, ota_source=ota_source)
 
 
 # Compact provenance files published on GitHub Releases; heavy diagnostics
@@ -446,7 +467,7 @@ def package(tree, repo, name, data, reports):
     outname = f"{image.stem}-{os.environ['WRT_INFO']}-{branch}-{os.environ['WRT_DATE']}.bin"
     shutil.copy2(image, upload / outname)
     shutil.copy2(manifest, upload / manifest.name)
-    package_ota_update(repo, upload, tag, name)
+    package_ota_update(repo, upload, tag, name, ota_source=tree / "package/luci-app-zwrt-ota")
     for file in reports.iterdir():
         if file.is_file() and file.name in RELEASE_PROVENANCE_FILES:
             shutil.copy2(file, upload / file.name)

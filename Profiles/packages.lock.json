@@ -48,6 +48,14 @@
       "luci-theme-zwrt"
     ]
   },
+  "zwrt-ota": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
+    "commit": "6085cf7aa59afff3388159153afaceecb899805d",
+    "directory": "luci-app-zwrt-ota",
+    "replaces": [
+      "luci-app-zwrt-ota"
+    ]
+  },
   "aurora": {
     "url": "https://github.com/eamonxg/luci-theme-aurora.git",
     "commit": "298dbcc74ddf820923a51285fb0826d429e5d7ca",
