@@ -81,11 +81,12 @@
     ],
     "subdirectory": "luci-app-openclash"
   },
-  "turboacc": {
-    "url": "https://github.com/Arthur97172/luci-app-turboacc.git",
-    "commit": "d10cc9337a2a04dcdadd42ceac04aa272c780454",
-    "directory": "luci-app-turboacc",
+  "zwrt-turboacc": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc.git",
+    "commit": "87fa1d7dab882f2c6663f0298120ffc44e45e51e",
+    "directory": "luci-app-zwrt-turboacc",
     "replaces": [
+      "luci-app-zwrt-turboacc",
       "luci-app-turboacc"
     ]
   },

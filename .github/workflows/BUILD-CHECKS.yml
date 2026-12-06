@@ -41,7 +41,7 @@ jobs:
           changed=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
           echo "Changed files:"
           printf '%s\n' "$changed"
-          if printf '%s\n' "$changed" | grep -Eq '^(Profiles/(sources|packages|openclash-core)\.lock\.json|Profiles/AP3000M\.json|Config/|Scripts/AP3000M/(fm350|turboacc)/|Scripts/Settings\.sh|\.github/workflows/BUILD-CHECKS\.yml|\.github/scripts/(toolchain_cache|ap3000m-openclash-core|ap3000m-turboacc|wifi-defaults|run-build-tests|test_ap_openclash|test_ap_turboacc|test_fm350_packaging|test_fm350_pdp|test_ota_mirrors|test_toolchain_upstream|test_ucitrack|test_wifi_defaults)\.py)$'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(Profiles/(sources|packages|openclash-core)\.lock\.json|Profiles/AP3000M\.json|Config/|Scripts/AP3000M/fm350/|Scripts/Settings\.sh|\.github/workflows/BUILD-CHECKS\.yml|\.github/scripts/(toolchain_cache|ap3000m-openclash-core|wifi-defaults|run-build-tests|test_ap_openclash|test_fm350_packaging|test_fm350_pdp|test_ota_mirrors|test_toolchain_upstream|test_ucitrack|test_wifi_defaults)\.py)$'; then
             echo "run_integration=true" >> "$GITHUB_OUTPUT"
           else
             echo "run_integration=false" >> "$GITHUB_OUTPUT"

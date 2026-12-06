@@ -336,6 +336,9 @@ const methods = {
 			let has_zwrt_ota = access('/usr/share/luci/menu.d/luci-app-zwrt-ota.json') != null;
 			let has_ota = has_zwrt_ota || access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
 			let ota_path = has_zwrt_ota ? 'admin/system/zwrt-ota' : 'admin/system/ap3000m-ota';
+			let has_zwrt_turboacc = access('/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json') != null;
+			let has_turboacc = has_zwrt_turboacc || access('/usr/share/luci/menu.d/luci-app-turboacc.json') != null;
+			let turboacc_path = has_zwrt_turboacc ? 'admin/network/zwrt-turboacc' : 'admin/network/turboacc';
 			let has_openbox = access('/etc/init.d/openbox') != null;
 			let fm_dev = has_modem ? (u.get('network', 'fm350', 'device') || 'eth2') : '';
 			let wan = readWanSummary(fm_dev);
@@ -361,6 +364,8 @@ const methods = {
 					fan_path,
 					ota: has_ota,
 					ota_path,
+					turboacc: has_turboacc,
+					turboacc_path,
 					openbox: has_openbox
 				},
 				system: {

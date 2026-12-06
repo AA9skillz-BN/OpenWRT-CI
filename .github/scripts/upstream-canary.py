@@ -35,8 +35,10 @@ SOURCE_TARGETS = (
 
 ADAPTED_PLUGINS = (
     ("openclash", ("AP3000M",)),
-    ("turboacc", ("AP3000M",)),
-    ("fancontrol", ("AP3000M",)),
+    ("zwrt", ("AP3000M",)),
+    ("zwrt-ota", ("AP3000M",)),
+    ("zwrt-fancontrol", ("AP3000M",)),
+    ("zwrt-turboacc", ("AP3000M",)),
     ("fm350", ("AP3000M",)),
 )
 

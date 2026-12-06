@@ -9,7 +9,6 @@ import unittest
 # All other discovered test_*.py modules automatically belong to the fast offline tier.
 INTEGRATION_TESTS = frozenset((
     "test_ap_openclash.py",
-    "test_ap_turboacc.py",
     "test_fm350_packaging.py",
     "test_fm350_pdp.py",
     "test_ota_mirrors.py",

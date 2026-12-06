@@ -68,11 +68,10 @@ CONFIG_PACKAGE_ruby=y
 CONFIG_PACKAGE_ruby-yaml=y
 CONFIG_PACKAGE_unzip=y
 
-# RNDIS 数据面调优 + Arthur97172 TurboACC（原生 LuCI/ucode + nftables FullCone + BBR）
+# RNDIS 数据面调优 + ZWRT TurboACC 网络加速中心（AA9skillz-BN/luci-app-zwrt-turboacc，原生适配 ImmortalWrt fw4/nftables + FullCone + BBR + Packet Steering）
 CONFIG_PACKAGE_kmod-tcp-bbr=y
 CONFIG_PACKAGE_kmod-nft-fullcone=y
-CONFIG_PACKAGE_luci-app-turboacc=y
-CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn=y
+CONFIG_PACKAGE_luci-app-zwrt-turboacc=y
 CONFIG_PACKAGE_firewall4=y
 CONFIG_PACKAGE_nftables-json=y
 CONFIG_PACKAGE_ucode=y

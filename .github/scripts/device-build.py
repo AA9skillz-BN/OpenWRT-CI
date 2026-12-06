@@ -244,6 +244,27 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
         if missing:
             raise PluginIncompatible("luci-app-zwrt-fancontrol missing required files: " + ", ".join(missing))
         return
+    if key == "zwrt-turboacc":
+        pkg = probe_tree / "package/luci-app-zwrt-turboacc"
+        required = (
+            "Makefile",
+            "root/etc/config/turboacc",
+            "root/etc/init.d/turboacc",
+            "root/etc/uci-defaults/90-zwrt-turboacc",
+            "root/lib/upgrade/keep.d/luci-app-zwrt-turboacc",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-turboacc.json",
+            "root/usr/share/rpcd/ucode/zwrt-turboacc.uc",
+            "root/usr/share/ucitrack/luci-app-zwrt-turboacc.json",
+            "root/usr/share/ucode/zwrt_turboacc/core.uc",
+            "root/usr/share/ucode/zwrt_turboacc/main.uc",
+            "htdocs/luci-static/resources/view/zwrt-turboacc/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-turboacc/overview.css",
+        )
+        missing = [rel for rel in required if not (pkg / rel).is_file()]
+        if missing:
+            raise PluginIncompatible("luci-app-zwrt-turboacc missing required files: " + ", ".join(missing))
+        return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
@@ -253,10 +274,7 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
         except ValueError as exc:
             raise PluginIncompatible(str(exc)) from exc
         return
-    if key == "turboacc":
-        run_hook_check([sys.executable, str(repo / ".github/scripts/ap3000m-turboacc.py"),
-                        str(probe_tree / "package/luci-app-turboacc")])
-    elif key == "fm350":
+    if key == "fm350":
         run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
                         str(probe_tree / "package/luci-app-fm350")])
         run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),

@@ -15,9 +15,6 @@ esac
 # Bundle the official static ARM64 Meta core in the upstream OpenClash package.
 python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m-openclash-core.py" --tree .
 
-# Apply AP3000M TurboACC settings import/cleanup on Arthur source.
-python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m-turboacc.py" package/luci-app-turboacc
-
 # Fresh-install system timezone/NTP/cronloglevel and Dnsmasq defaults.
 python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/system-defaults.py" --tree .
 

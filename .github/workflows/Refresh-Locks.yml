@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           PYTHONPATH=.github/scripts python3 -m unittest \
             test_refresh_locks test_device_build test_pipeline_contracts \
-            test_wifi_defaults test_ap_turboacc test_zwrt_fancontrol_integration \
+            test_wifi_defaults test_zwrt_turboacc_integration test_zwrt_fancontrol_integration \
             test_fm350_modes test_fm350_prepare test_system_defaults
 
       - name: Open or update refresh-locks Pull Request

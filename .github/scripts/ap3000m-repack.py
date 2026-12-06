@@ -146,7 +146,13 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
 ZWRT_BUILD_PREFIX = "package/luci-theme-zwrt/"
 ZWRT_OTA_BUILD_PREFIX = "package/luci-app-zwrt-ota/"
 ZWRT_FAN_BUILD_PREFIX = "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
-EXTERNAL_BUILD_PREFIXES = (ZWRT_BUILD_PREFIX, ZWRT_OTA_BUILD_PREFIX, ZWRT_FAN_BUILD_PREFIX)
+ZWRT_TURBOACC_BUILD_PREFIX = "package/luci-app-zwrt-turboacc/"
+EXTERNAL_BUILD_PREFIXES = (
+    ZWRT_BUILD_PREFIX,
+    ZWRT_OTA_BUILD_PREFIX,
+    ZWRT_FAN_BUILD_PREFIX,
+    ZWRT_TURBOACC_BUILD_PREFIX,
+)
 
 
 def _load_device_build():
@@ -245,6 +251,11 @@ def stage_external_zwrt_ota(repo, overlay, mode="auto", *, validator=None):
 def stage_external_zwrt_fancontrol(repo, overlay, mode="auto", *, validator=None):
     """Fetch and overlay pure-data luci-app-zwrt-fancontrol files from Profiles/packages.lock.json."""
     return stage_external_plugin(repo, overlay, "zwrt-fancontrol", ZWRT_FAN_BUILD_PREFIX, mode=mode, validator=validator)
+
+
+def stage_external_zwrt_turboacc(repo, overlay, mode="auto", *, validator=None):
+    """Fetch and overlay pure-data luci-app-zwrt-turboacc files from Profiles/packages.lock.json."""
+    return stage_external_plugin(repo, overlay, "zwrt-turboacc", ZWRT_TURBOACC_BUILD_PREFIX, mode=mode, validator=validator)
 
 
 def stage_overlay(repo, overlay, tag, *, ib_dir=None):
@@ -349,6 +360,7 @@ def write_ota_metadata(
     zwrt_theme_info=None,
     zwrt_ota_info=None,
     zwrt_fan_info=None,
+    zwrt_turboacc_info=None,
     ota_source=None,
 ):
     upload_dir = Path(upload_dir)
@@ -393,6 +405,12 @@ def write_ota_metadata(
                 f"- 同步 ZWRT 风扇温控：`AA9skillz-BN/luci-app-zwrt-fancontrol` @ `{zwrt_fan_info['commit'][:12]}`"
                 f"（`{zwrt_fan_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_fan_info.get('files', []))} 个文件）"
             )
+        if isinstance(zwrt_turboacc_info, dict) and zwrt_turboacc_info.get("commit"):
+            fb = "（预检回退锁版本）" if zwrt_turboacc_info.get("fallback") else ""
+            extra_lines.append(
+                f"- 同步 ZWRT TurboACC：`AA9skillz-BN/luci-app-zwrt-turboacc` @ `{zwrt_turboacc_info['commit'][:12]}`"
+                f"（`{zwrt_turboacc_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_turboacc_info.get('files', []))} 个文件）"
+            )
         zwrt_block = ("\n".join(extra_lines) + "\n\n") if extra_lines else ""
         notes = (
             "<!-- firmware-model: ap3000m -->\n"
@@ -401,7 +419,7 @@ def write_ota_metadata(
             f"基于已验证基线编译 {base_desc}（{src_desc}）的 ImageBuilder，叠加 {branch_desc}"
             f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/AP3000M.json` 运行时叠加文件。\n\n"
             f"{zwrt_block}"
-            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘与外置纯前端/脚本插件（`luci-theme-zwrt` / `luci-app-zwrt-ota` / `luci-app-zwrt-fancontrol`），不重编内核或 C/Rust 二进制。\n"
+            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘与外置纯前端/脚本插件（`luci-theme-zwrt` / `luci-app-zwrt-ota` / `luci-app-zwrt-fancontrol` / `luci-app-zwrt-turboacc`），不重编内核或 C/Rust 二进制。\n"
         )
         ap3000m_assets.write_text(notes_path, notes)
 
@@ -505,6 +523,8 @@ def main():
     p_stage.add_argument("--zwrt-ota-meta-out", type=Path, default=None)
     p_stage.add_argument("--zwrt-fan-mode", choices=("base", "locked", "latest", "auto"), default="base")
     p_stage.add_argument("--zwrt-fan-meta-out", type=Path, default=None)
+    p_stage.add_argument("--zwrt-turboacc-mode", choices=("base", "locked", "latest", "auto"), default="base")
+    p_stage.add_argument("--zwrt-turboacc-meta-out", type=Path, default=None)
 
     p_meta = sub.add_parser("metadata")
     p_meta.add_argument("--repo", type=Path, default=Path.cwd())
@@ -523,6 +543,7 @@ def main():
     p_meta.add_argument("--zwrt-meta", type=Path, default=None)
     p_meta.add_argument("--zwrt-ota-meta", type=Path, default=None)
     p_meta.add_argument("--zwrt-fan-meta", type=Path, default=None)
+    p_meta.add_argument("--zwrt-turboacc-meta", type=Path, default=None)
     p_meta.add_argument("--ota-source", type=Path, default=None)
 
     p_verify = sub.add_parser("verify")
@@ -579,6 +600,9 @@ def main():
         fan_info = stage_external_zwrt_fancontrol(args.repo, args.overlay, mode=args.zwrt_fan_mode)
         if args.zwrt_fan_meta_out is not None:
             ap3000m_assets.write_text(args.zwrt_fan_meta_out, json.dumps(fan_info, indent=2) + "\n")
+        ta_info = stage_external_zwrt_turboacc(args.repo, args.overlay, mode=args.zwrt_turboacc_mode)
+        if args.zwrt_turboacc_meta_out is not None:
+            ap3000m_assets.write_text(args.zwrt_turboacc_meta_out, json.dumps(ta_info, indent=2) + "\n")
         pkgs = packages_from_manifest(args.manifest, ib_defaults=ib_defaults)
         ap3000m_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
         notes_parts = []
@@ -588,6 +612,8 @@ def main():
             notes_parts.append(f"zwrt ota {ota_info['commit'][:12]} ({ota_info['mode']}, {len(ota_info['files'])} files)")
         if fan_info.get("commit"):
             notes_parts.append(f"zwrt fan {fan_info['commit'][:12]} ({fan_info['mode']}, {len(fan_info['files'])} files)")
+        if ta_info.get("commit"):
+            notes_parts.append(f"zwrt turboacc {ta_info['commit'][:12]} ({ta_info['mode']}, {len(ta_info['files'])} files)")
         extra_note = (", " + ", ".join(notes_parts)) if notes_parts else ""
         print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest{extra_note}.")
     elif args.cmd == "metadata":
@@ -600,6 +626,9 @@ def main():
         fan_info = None
         if args.zwrt_fan_meta is not None and args.zwrt_fan_meta.is_file():
             fan_info = json.loads(args.zwrt_fan_meta.read_text(encoding="utf-8"))
+        ta_info = None
+        if args.zwrt_turboacc_meta is not None and args.zwrt_turboacc_meta.is_file():
+            ta_info = json.loads(args.zwrt_turboacc_meta.read_text(encoding="utf-8"))
         digest = write_ota_metadata(
             args.upload_dir,
             args.image,
@@ -617,6 +646,7 @@ def main():
             zwrt_theme_info=zwrt_info,
             zwrt_ota_info=ota_info,
             zwrt_fan_info=fan_info,
+            zwrt_turboacc_info=ta_info,
             ota_source=args.ota_source,
         )
         print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")

@@ -6,9 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
-from _test_helpers import REPO, cached_download, load_module
+from _test_helpers import REPO, cached_download
 
-adapt = load_module("ap3000m-turboacc.py", "turboacc_provider")
 # Exact LuCI snapshot shared by the two failed latest-mode builds.
 FAILED_LUCI = "8724b54de3a760294aedeb10a29ffba7e44cca2f"
 SERVICE = "modules/luci-base/root/etc/init.d/ucitrack"
@@ -18,16 +17,13 @@ class UcitrackProviderTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "actual upstream LuCI Make installation runs on Linux")
     def test_locked_and_failed_latest_luci_base_install_the_required_service(self):
         sources = json.loads((REPO / "Profiles/sources.lock.json").read_bytes())
-        plugin = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["turboacc"]
-        originals = {}
-        for name in adapt.HASHES:
-            url = "https://raw.githubusercontent.com/Arthur97172/luci-app-turboacc/" + plugin["commit"] + "/" + name
-            originals[name] = cached_download(url, cache_name=f"turboacc-{plugin['commit']}-{name.replace('/', '_')}")
-        # The actual adapted recipe must require the owning package;
-        # checking service presence alone missed this dependency error.
-        adapted = adapt.patched(originals)["Makefile"].decode()
-        self.assertIn("+luci-base", adapted)
-        self.assertNotIn("+ucitrack", adapted)
+        plugin = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["zwrt-turboacc"]
+        url = "https://raw.githubusercontent.com/AA9skillz-BN/luci-app-zwrt-turboacc/" + plugin["commit"] + "/Makefile"
+        makefile = cached_download(url, cache_name=f"zwrt-turboacc-{plugin['commit']}-Makefile").decode()
+        # The standalone zwrt-turboacc package must require the owning package (luci-base),
+        # not the retired virtual/legacy ucitrack package name.
+        self.assertIn("+luci-base", makefile)
+        self.assertNotIn("+ucitrack", makefile)
         revisions = {FAILED_LUCI, sources["AP3000M"]["feeds"]["luci"]["commit"]}
         for revision in sorted(revisions):
             with self.subTest(luci=revision), tempfile.TemporaryDirectory() as directory:

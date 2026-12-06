@@ -54,9 +54,9 @@
 
 ### 2. 极速重打包（`AP3000M-Fast-Repack.yml`，1–3 分钟）
 
-仅修改 `Profiles/AP3000M.json` 中带 `source` 键的仓库运行时脚本、外置纯数据插件（`ZWRT_THEME_MODE` / `ZWRT_OTA_MODE`）或包增删时，无需重跑源码编译：进入 **Actions → AP3000M-Fast-Repack → Run workflow**，填入最近一次 `main` 绿灯完整编译的 `BASE_RUN_ID`（14 天内含 `imagebuilder-AP3000M-*` Artifact），即可基于其 ImageBuilder 叠加最新脚本与插件，经 `required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时同样走完整 `release-evidence.py` 门禁发布。
+仅修改 `Profiles/AP3000M.json` 中带 `source` 键的仓库运行时脚本、外置纯数据插件（`ZWRT_THEME_MODE` / `ZWRT_OTA_MODE` / `ZWRT_FAN_MODE` / `ZWRT_TURBOACC_MODE`）或包增删时，无需重跑源码编译：进入 **Actions → AP3000M-Fast-Repack → Run workflow**，填入最近一次 `main` 绿灯完整编译的 `BASE_RUN_ID`（14 天内含 `imagebuilder-AP3000M-*` Artifact），即可基于其 ImageBuilder 叠加最新脚本与插件，经 `required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时同样走完整 `release-evidence.py` 门禁发布。
 
-> 注：修改内核、C/Rust 二进制或源码补丁（`system-defaults.py`、`wifi-defaults.py`、`turboacc`、`fancontrol`、`fm350d`）时需运行完整 `AP3000M.yml`。
+> 注：修改内核、C/Rust 二进制或源码补丁（`system-defaults.py`、`wifi-defaults.py`、`kmod-airpi-gpio-fan`、`fm350d`）时需运行完整 `AP3000M.yml`。
 
 ## 构建流程与校验
 
@@ -80,8 +80,8 @@ AP3000M.yml
 
 ## AP3000M 核心功能
 
-* **蜂窝与散热**：[FM350-GL 管理](https://github.com/LianXia233/luci-app-fm350)（统一结构锚点 PDP/DNS 与 `RSTRIP` 打包修复、冷启动 S94 PDP 准备、首启 AT 口/APN/CID 纠偏、可选 USB 2.0 兼容）、[AP3000M 风扇控制](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)（eMMC 自适应硬/软 PWM 与防抖默认曲线）。
-* **数据面与加速**：`ap3000m-net-tune`（USB 3.0 U0 满速防休眠、`xhci-hcd` CPU1 硬中断分离、RPS/XPS/RFS 双核分摊、GRO 20µs 聚合、双栈 MTU 实测）、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)（原生 LuCI/ucode、nftables FullCone、BBR）、OpenClash + 经摘要核对的官方 ARM64 静态 Mihomo 内核、ttyd Web 终端。
+* **蜂窝与散热**：[FM350-GL 管理](https://github.com/LianXia233/luci-app-fm350)（统一结构锚点 PDP/DNS 与 `RSTRIP` 打包修复、冷启动 S94 PDP 准备、首启 AT 口/APN/CID 纠偏、可选 USB 2.0 兼容）、[ZWRT 智能风扇温控](https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol)（纯 ucode 通用多源温控 + 可选 `kmod-airpi-gpio-fan` 内核驱动与曲线编辑器）。
+* **数据面与加速**：`ap3000m-net-tune`（USB 3.0 U0 满速防休眠、`xhci-hcd` CPU1 硬中断分离、RPS/XPS/RFS 双核分摊、GRO 20µs 聚合、双栈 MTU 实测）、[ZWRT TurboACC 加速中心](https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc)（原生适配 ImmortalWrt `fw4`/nftables、软/硬件卸载真实状态与回退检测、透明代理/SQM 冲突护栏、FullCone NAT、MediaTek WED 持久化、BBR 与 Packet Steering/RFS）、OpenClash + 经摘要核对的官方 ARM64 静态 Mihomo 内核、ttyd Web 终端。
 * **RNDIS 诊断与兜底**：日常开机与运行期自愈统一由 `fm350d` 内置守卫（`data_guard` / `net_guard` / `route_guard` / `unbound_policy`）负责，升级时自动清理旧版每 5 分钟 cron；保留 `ap3000m-rdnis-guard --check` / `--force` 供手工排查与兜底复位。
 * **交互式运维工具箱（`ap` / `ap3000m`）**：SSH / ttyd 输入 `ap` 打开 1–6 数字菜单（亦支持 `ap apply` / `revert` / `status`），一键应用或还原 Open-Box 配套网络优化（FM350 纯 IPv4、关 LAN RA、FakeIP DNS、纯软件卸载）、细项开关、实时射频/网络体检与 OTA 检查。
 * **ZWRT 通用一键 OTA（独立插件 [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)，LuCI「系统 → ZWRT 在线升级」与 `zwrt-ota`）**：
@@ -128,4 +128,4 @@ zwrt-ota self-update                  # 从兼容的正式 Release 更新 CLI（
 * [VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)：原始 CI 框架参考。
 * [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)：固件主线源码。
 * [LianXia233/luci-app-fm350](https://github.com/LianXia233/luci-app-fm350)、[LianXia233/luci-app-airpi3000m-fancontrol](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)。
-* [ZWRT Theme](https://github.com/AA9skillz-BN/luci-theme-zwrt)、[ZWRT OTA](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)、[OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。
+* [ZWRT Theme](https://github.com/AA9skillz-BN/luci-theme-zwrt)、[ZWRT OTA](https://github.com/AA9skillz-BN/luci-app-zwrt-ota)、[ZWRT Fancontrol](https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol)、[ZWRT TurboACC](https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc)、[OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)（上游 TurboACC 灵感与基础）、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。

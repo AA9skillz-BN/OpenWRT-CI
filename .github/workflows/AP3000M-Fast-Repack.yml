@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # AP3000M 极速重打包工作流（ImageBuilder，1~3 分钟出包）
-# 适用范围：仅覆盖 Profiles/AP3000M.json 中带 "source" 键的仓库运行时脚本、LuCI OTA 视图/后端与包增删；
-#           不重编内核、C/Rust 二进制或源码补丁（如 system-defaults.py / wifi-defaults.py / turboacc / fancontrol / fm350d）。
+# 适用范围：覆盖 Profiles/AP3000M.json 中带 "source" 键的仓库运行时脚本、外置纯数据插件（zwrt / zwrt-ota / zwrt-fancontrol / zwrt-turboacc）与包增删；
+#           不重编内核、C/Rust 二进制或源码补丁（如 system-defaults.py / wifi-defaults.py / kmod-airpi-gpio-fan / fm350d）。
 # 前置条件：先有一条在 main 分支成功通过的 AP3000M.yml 完整编译 Run ID（含 ImageBuilder Artifact）。
 name: AP3000M-Fast-Repack
 
@@ -29,6 +29,11 @@ on:
         default: auto
       ZWRT_FAN_MODE:
         description: 'ZWRT 风扇温控插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
+        type: choice
+        options: [auto, latest, locked, base]
+        default: auto
+      ZWRT_TURBOACC_MODE:
+        description: 'ZWRT TurboACC 加速插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
         type: choice
         options: [auto, latest, locked, base]
         default: auto
@@ -93,6 +98,7 @@ jobs:
           ZWRT_THEME_MODE: ${{ inputs.ZWRT_THEME_MODE || 'auto' }}
           ZWRT_OTA_MODE: ${{ inputs.ZWRT_OTA_MODE || 'auto' }}
           ZWRT_FAN_MODE: ${{ inputs.ZWRT_FAN_MODE || 'auto' }}
+          ZWRT_TURBOACC_MODE: ${{ inputs.ZWRT_TURBOACC_MODE || 'auto' }}
         run: |
           set -euo pipefail
           python3 .github/scripts/ap3000m-repack.py stage \
@@ -107,7 +113,9 @@ jobs:
             --zwrt-ota-mode "$ZWRT_OTA_MODE" \
             --zwrt-ota-meta-out /mnt/repack_ib/zwrt-ota.json \
             --zwrt-fan-mode "$ZWRT_FAN_MODE" \
-            --zwrt-fan-meta-out /mnt/repack_ib/zwrt-fan.json
+            --zwrt-fan-meta-out /mnt/repack_ib/zwrt-fan.json \
+            --zwrt-turboacc-mode "$ZWRT_TURBOACC_MODE" \
+            --zwrt-turboacc-meta-out /mnt/repack_ib/zwrt-turboacc.json
 
           PACKAGES=$(cat /mnt/repack_ib/packages.txt)
           make -C "$IB_DIR" image \
@@ -140,7 +148,7 @@ jobs:
             --manifest "$repacked_manifest"
             --fwtool "$fwtool_bin"
           )
-          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ] || [ "$ZWRT_FAN_MODE" != "base" ]; then
+          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ] || [ "$ZWRT_FAN_MODE" != "base" ] || [ "$ZWRT_TURBOACC_MODE" != "base" ]; then
             verify_args+=(--overlay-dir /mnt/repack_overlay)
           fi
           python3 .github/scripts/ap3000m-repack.py verify "${verify_args[@]}"
@@ -166,6 +174,7 @@ jobs:
             --zwrt-meta /mnt/repack_ib/zwrt-theme.json
             --zwrt-ota-meta /mnt/repack_ib/zwrt-ota.json
             --zwrt-fan-meta /mnt/repack_ib/zwrt-fan.json
+            --zwrt-turboacc-meta /mnt/repack_ib/zwrt-turboacc.json
           )
           if [ "$ZWRT_OTA_MODE" != "base" ]; then
             meta_args+=(--ota-source /mnt/repack_overlay)
