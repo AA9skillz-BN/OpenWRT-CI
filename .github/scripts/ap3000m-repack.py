@@ -2,6 +2,7 @@
 """Stage AP3000M runtime overlay, select verified base ImageBuilder, patch IB rules, and verify repacked images."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -142,6 +143,82 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
     return [*exclusions, *packages]
 
 
+ZWRT_BUILD_PREFIX = "package/luci-theme-zwrt/"
+
+
+def _load_device_build():
+    script = Path(__file__).resolve().with_name("device-build.py")
+    spec = importlib.util.spec_from_file_location("_repack_device_build", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def stage_external_zwrt_theme(repo, overlay, mode="auto", *, validator=None):
+    """Fetch and overlay pure-data luci-theme-zwrt files from Profiles/packages.lock.json."""
+    if mode not in ("base", "locked", "latest", "auto"):
+        raise ValueError(f"unsupported zwrt theme mode: {mode}")
+    if mode == "base":
+        return {"mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": []}
+
+    repo = Path(repo)
+    overlay = Path(overlay)
+    locks = json.loads((repo / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
+    if "zwrt" not in locks:
+        raise ValueError("Profiles/packages.lock.json missing 'zwrt' plugin lock")
+    lock = locks["zwrt"]
+    db = _load_device_build()
+    validate = validator or db.default_plugin_validator
+    resolve_mode = "latest" if mode in ("latest", "auto") else "locked"
+    resolved, meta = db.resolve_plugin("zwrt", lock, resolve_mode)
+    effective_mode = resolve_mode
+    effective_commit = resolved["commit"]
+    fallback = False
+
+    with tempfile.TemporaryDirectory(prefix="repack-zwrt-") as tmp:
+        tree = Path(tmp)
+        (tree / "feeds").mkdir()
+        db.fetch_plugin_revision("zwrt", resolved, tree, effective_commit, skip_replace=True)
+        try:
+            validate(repo, "AP3000M", "zwrt", tree)
+        except db.PluginIncompatible:
+            if mode != "auto":
+                raise
+            effective_commit = lock["commit"]
+            effective_mode = "locked"
+            fallback = True
+            db.fetch_plugin_revision("zwrt", lock, tree, effective_commit, skip_replace=True)
+            validate(repo, "AP3000M", "zwrt", tree)
+
+        profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        staged = []
+        for item in profile["required_files"]:
+            bs = item.get("build_source", "")
+            if not bs.startswith(ZWRT_BUILD_PREFIX):
+                continue
+            src = tree / bs
+            if not src.is_file():
+                raise FileNotFoundError(f"Missing luci-theme-zwrt build_source file: {bs}")
+            dst = overlay / item["path"].lstrip("/")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            if os.name != "nt":
+                dst.chmod(0o755 if item.get("executable") else 0o644)
+            staged.append(item["path"])
+        (overlay / "www/luci-static/zwrt/wallpapers").mkdir(parents=True, exist_ok=True)
+
+    return {
+        "mode": effective_mode,
+        "requested_mode": mode,
+        "url": lock["url"],
+        "branch": meta.get("branch"),
+        "commit": effective_commit,
+        "locked_commit": lock["commit"],
+        "fallback": fallback,
+        "files": staged,
+    }
+
+
 def stage_overlay(repo, overlay, tag, *, ib_dir=None):
     ap3000m_assets.verify_ota_rendered(repo)
     base_sysupgrade = ap3000m_assets.extract_base_files_sysupgrade(ib_dir)
@@ -242,6 +319,7 @@ def write_ota_metadata(
     source_info=None,
     source_branch=None,
     ref_name=None,
+    zwrt_theme_info=None,
 ):
     upload_dir = Path(upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -266,24 +344,33 @@ def write_ota_metadata(
         branch_desc = f"`{ref_name}`" if ref_name else "当前分支"
         base_desc = f"Run `{base_run_id}` (attempt `{base_attempt}`)" if base_attempt else f"Run `{base_run_id}`"
         src_desc = f"`{source_info}/{source_branch}`" if (source_info and source_branch) else "基线源码"
+        zwrt_line = ""
+        if isinstance(zwrt_theme_info, dict) and zwrt_theme_info.get("commit"):
+            fb = "（预检回退锁版本）" if zwrt_theme_info.get("fallback") else ""
+            zwrt_line = (
+                f"- 同步 ZWRT 主题：`AA9skillz-BN/luci-theme-zwrt` @ `{zwrt_theme_info['commit'][:12]}`"
+                f"（`{zwrt_theme_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_theme_info.get('files', []))} 个文件）\n\n"
+            )
         notes = (
             "<!-- firmware-model: ap3000m -->\n"
-            "**AirPi AP3000M 单机型固件（ImageBuilder 快速重打包）**\n\n"
+            "**ZWRT · AirPi AP3000M 单机型固件（ImageBuilder 快速重打包）**\n\n"
             "设备：`airpi,ap3000m`\n\n"
             f"基于已验证基线编译 {base_desc}（{src_desc}）的 ImageBuilder，叠加 {branch_desc}"
             f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/AP3000M.json` 运行时叠加文件。\n\n"
-            "注：快速重打包仅更新仓库 `source` 运行时脚本/LuCI OTA 视图/配置叠加与包列表，不重编内核或源码补丁文件。\n"
+            f"{zwrt_line}"
+            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘/OTA 与外置纯前端主题（`luci-theme-zwrt`），不重编内核或 C/Rust 二进制。\n"
         )
         ap3000m_assets.write_text(notes_path, notes)
 
     return sha256
 
 
-def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_path=None):
+def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_path=None, overlay_dir=None):
     """Run OTA template sync, required_packages, fwtool metadata, and device_image payload checks."""
     import device_image
 
     repo = Path(repo)
+    overlay_root = Path(overlay_dir) if overlay_dir is not None else None
     ap3000m_assets.verify_ota_rendered(repo)
     profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
 
@@ -312,10 +399,16 @@ def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_p
             raise ValueError(f"repacked image metadata has wrong target: {meta.get('version')}")
 
     repack_profile = dict(profile)
-    repack_profile["required_files"] = [
-        {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
-        for item in profile["required_files"]
-    ]
+    repack_items = []
+    for item in profile["required_files"]:
+        cleaned = {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
+        bs = item.get("build_source", "")
+        if overlay_root is not None and bs.startswith(ZWRT_BUILD_PREFIX):
+            rel = item["path"].lstrip("/")
+            if (overlay_root / rel).is_file():
+                cleaned["build_source"] = rel
+        repack_items.append(cleaned)
+    repack_profile["required_files"] = repack_items
     with tarfile.open(image_path, "r") as archive:
         members = [m for m in archive.getmembers() if m.isfile()]
         kernels = [m for m in members if m.name.endswith("/kernel") and m.size > 0]
@@ -332,7 +425,9 @@ def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_p
         try:
             with tempfile.TemporaryDirectory(prefix="repack-verify-") as tmp:
                 reports = Path(tmp)
-                device_image.verify_payload(archive, kernels[0], roots[0], repack_profile, repo, reports)
+                device_image.verify_payload(
+                    archive, kernels[0], roots[0], repack_profile, repo, reports, tree=overlay_root
+                )
                 return json.loads((reports / "verified-payload.json").read_text(encoding="utf-8"))
         finally:
             if prev_tag is None:
@@ -362,6 +457,8 @@ def main():
     p_stage.add_argument("--manifest", type=Path, required=True)
     p_stage.add_argument("--packages-out", type=Path, required=True)
     p_stage.add_argument("--ib-dir", type=Path, default=None)
+    p_stage.add_argument("--zwrt-theme-mode", choices=("base", "locked", "latest", "auto"), default="base")
+    p_stage.add_argument("--zwrt-meta-out", type=Path, default=None)
 
     p_meta = sub.add_parser("metadata")
     p_meta.add_argument("--repo", type=Path, default=Path.cwd())
@@ -377,6 +474,7 @@ def main():
     p_meta.add_argument("--source-info", default="")
     p_meta.add_argument("--source-branch", default="")
     p_meta.add_argument("--ref-name", default=os.environ.get("GITHUB_REF_NAME", ""))
+    p_meta.add_argument("--zwrt-meta", type=Path, default=None)
 
     p_verify = sub.add_parser("verify")
     p_verify.add_argument("--repo", type=Path, default=Path.cwd())
@@ -384,6 +482,7 @@ def main():
     p_verify.add_argument("--tag", required=True)
     p_verify.add_argument("--manifest", type=Path, default=None)
     p_verify.add_argument("--fwtool", type=Path, default=None)
+    p_verify.add_argument("--overlay-dir", type=Path, default=None)
 
     p_ib = sub.add_parser("patch-ib")
     p_ib.add_argument("--tree", type=Path, default=Path.cwd())
@@ -422,10 +521,20 @@ def main():
             )
             ib_defaults = default_packages_from_ib_info(info)
         staged = stage_overlay(args.repo, args.overlay, args.tag, ib_dir=args.ib_dir)
+        zwrt_info = stage_external_zwrt_theme(args.repo, args.overlay, mode=args.zwrt_theme_mode)
+        if args.zwrt_meta_out is not None:
+            ap3000m_assets.write_text(args.zwrt_meta_out, json.dumps(zwrt_info, indent=2) + "\n")
         pkgs = packages_from_manifest(args.manifest, ib_defaults=ib_defaults)
         ap3000m_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
-        print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest.")
+        extra_note = (
+            f", zwrt theme {zwrt_info['commit'][:12]} ({zwrt_info['mode']}, {len(zwrt_info['files'])} files)"
+            if zwrt_info.get("commit") else ""
+        )
+        print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest{extra_note}.")
     elif args.cmd == "metadata":
+        zwrt_info = None
+        if args.zwrt_meta is not None and args.zwrt_meta.is_file():
+            zwrt_info = json.loads(args.zwrt_meta.read_text(encoding="utf-8"))
         digest = write_ota_metadata(
             args.upload_dir,
             args.image,
@@ -440,6 +549,7 @@ def main():
             source_info=args.source_info or None,
             source_branch=args.source_branch or None,
             ref_name=args.ref_name or None,
+            zwrt_theme_info=zwrt_info,
         )
         print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
     elif args.cmd == "verify":
@@ -449,6 +559,7 @@ def main():
             args.tag,
             manifest_path=args.manifest,
             fwtool_path=args.fwtool,
+            overlay_dir=args.overlay_dir,
         )
         print(f"Verified repacked image DTB {evidence['dtb_compatible']} and {len(evidence['verified_files'])} files.")
     elif args.cmd == "patch-ib":

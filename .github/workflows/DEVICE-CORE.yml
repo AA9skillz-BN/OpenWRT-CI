@@ -236,7 +236,7 @@ jobs:
         WRT_RELEASE_TAG=$PREPARED_TAG
         {
           echo "WRT_INFO=${WRT_SOURCE%%/*}"
-          echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}"
+          echo "WRT_MARK=ZWRT"
           echo "WRT_DATE=$WRT_DATE"
           echo "WRT_RELEASE_TAG=$WRT_RELEASE_TAG"
         } >> "$GITHUB_ENV"

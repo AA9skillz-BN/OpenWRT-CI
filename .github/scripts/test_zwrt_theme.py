@@ -1,6 +1,7 @@
-"""Integration contract tests for external AA9skillz-BN/luci-theme-zwrt plugin lock."""
+"""Integration contract tests for ZWRT branding, external luci-theme-zwrt lock, and Fast-Repack sync."""
 import json
-import re
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +9,32 @@ from pathlib import Path
 from _test_helpers import REPO, load_module
 
 build = load_module("device-build.py", "zwrt_device_build")
+repack = load_module("ap3000m-repack.py", "zwrt_repack")
 
 
 class ZwrtThemeIntegrationTests(unittest.TestCase):
+    def test_zwrt_system_brand_identity_and_banner(self):
+        base_cfg = (REPO / "Config/BASE.txt").read_text(encoding="utf-8")
+        for line in (
+            "CONFIG_IMAGEOPT=y",
+            "CONFIG_VERSIONOPT=y",
+            'CONFIG_VERSION_DIST="ZWRT"',
+            'CONFIG_VERSION_MANUFACTURER="ZWRT"',
+        ):
+            self.assertIn(line, base_cfg)
+
+        core_wf = (REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8")
+        self.assertIn('echo "WRT_MARK=ZWRT"', core_wf)
+
+        banner = (REPO / "Scripts/AP3000M/banner").read_text(encoding="utf-8")
+        self.assertIn("ZWRT", banner)
+        # No OpenWrt base-files sed macros (%D/%V/...) so byte-for-byte payload verification stays exact.
+        self.assertNotIn("%", banner)
+
+        profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        by_path = {item["path"]: item for item in profile["required_files"]}
+        self.assertEqual(by_path["/etc/banner"]["source"], "Scripts/AP3000M/banner")
+
     def test_external_plugin_lock_profile_and_workflow_contract(self):
         self.assertFalse(
             (REPO / "Scripts/AP3000M/luci-theme-zwrt").exists(),
@@ -85,6 +109,93 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             (pkg / "ucode/template/themes/zwrt/header.ut").unlink()
             with self.assertRaises(build.PluginIncompatible):
                 build.default_plugin_validator(REPO, "AP3000M", "zwrt", tree)
+
+    def test_fast_repack_stages_external_zwrt_theme_and_auto_falls_back(self):
+        profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        zwrt_items = [
+            item for item in profile["required_files"]
+            if item.get("build_source", "").startswith(repack.ZWRT_BUILD_PREFIX)
+        ]
+        self.assertEqual(len(zwrt_items), 26)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            remote = root / "remote-zwrt"
+            remote.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-C", str(remote), *args],
+                    text=True,
+                ).strip()
+
+            git("init", "-q", "--initial-branch=main")
+            (remote / "Makefile").write_text("PKG_NAME:=luci-theme-zwrt\n", encoding="utf-8")
+            for item in zwrt_items:
+                rel = item["build_source"].removeprefix(repack.ZWRT_BUILD_PREFIX)
+                p = remote / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(f"v1:{rel}\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "v1")
+            sha_v1 = git("rev-parse", "HEAD")
+
+            # Commit v2 updates tokens.css cleanly
+            (remote / "htdocs/luci-static/zwrt/css/tokens.css").write_text("v2:tokens\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "v2")
+            sha_v2 = git("rev-parse", "HEAD")
+
+            fake_repo = root / "repo"
+            (fake_repo / "Profiles").mkdir(parents=True)
+            (fake_repo / "Profiles/AP3000M.json").write_text(json.dumps(profile), encoding="utf-8")
+            (fake_repo / "Profiles/packages.lock.json").write_text(
+                json.dumps({
+                    "zwrt": {
+                        "url": remote.as_uri(),
+                        "commit": sha_v1,
+                        "directory": "luci-theme-zwrt",
+                        "replaces": ["luci-theme-zwrt"],
+                    }
+                }),
+                encoding="utf-8",
+            )
+
+            # 1. base mode skips overlay
+            ov_base = root / "ov-base"
+            ov_base.mkdir()
+            info_base = repack.stage_external_zwrt_theme(fake_repo, ov_base, mode="base")
+            self.assertEqual(info_base["files"], [])
+            self.assertIsNone(info_base["commit"])
+
+            # 2. latest mode overlays v2 and sets +x on 30_luci-theme-zwrt
+            ov_latest = root / "ov-latest"
+            ov_latest.mkdir()
+            info_latest = repack.stage_external_zwrt_theme(fake_repo, ov_latest, mode="latest")
+            self.assertEqual(info_latest["commit"], sha_v2)
+            self.assertEqual(len(info_latest["files"]), 26)
+            self.assertEqual(
+                (ov_latest / "www/luci-static/zwrt/css/tokens.css").read_text(encoding="utf-8"),
+                "v2:tokens\n",
+            )
+            self.assertTrue((ov_latest / "www/luci-static/zwrt/wallpapers").is_dir())
+            if os.name != "nt":
+                self.assertTrue((ov_latest / "etc/uci-defaults/30_luci-theme-zwrt").stat().st_mode & 0o111)
+
+            # 3. auto mode falls back to locked v1 when latest breaks header.ut
+            (remote / "ucode/template/themes/zwrt/header.ut").unlink()
+            git("add", "-A")
+            git("commit", "-qm", "v3-broken")
+            ov_auto = root / "ov-auto"
+            ov_auto.mkdir()
+            info_auto = repack.stage_external_zwrt_theme(fake_repo, ov_auto, mode="auto")
+            self.assertTrue(info_auto["fallback"])
+            self.assertEqual(info_auto["commit"], sha_v1)
+            self.assertEqual(info_auto["mode"], "locked")
+            self.assertEqual(
+                (ov_auto / "www/luci-static/zwrt/css/tokens.css").read_text(encoding="utf-8"),
+                "v1:htdocs/luci-static/zwrt/css/tokens.css\n",
+            )
 
 
 if __name__ == "__main__":

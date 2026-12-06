@@ -155,6 +155,10 @@
       "build_source": "package/network/services/dnsmasq/files/dhcp.conf"
     },
     {
+      "path": "/etc/banner",
+      "source": "Scripts/AP3000M/banner"
+    },
+    {
       "path": "/etc/uci-defaults/98-ap3000m-gpt-fix",
       "source": "Scripts/AP3000M/98-ap3000m-gpt-fix",
       "executable": true

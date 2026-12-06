@@ -1,4 +1,13 @@
 # Shared single-device feature fragment. Selected explicitly by Profiles/*.json.
+# ZWRT 品牌发行版标识（同步写入 /etc/openwrt_release、/etc/device_info 与 LuCI 系统信息）
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="ZWRT"
+CONFIG_VERSION_MANUFACTURER="ZWRT"
+CONFIG_VERSION_MANUFACTURER_URL="https://github.com/AA9skillz-BN/OpenWRT-CI"
+CONFIG_VERSION_HOME_URL="https://github.com/AA9skillz-BN/OpenWRT-CI"
+CONFIG_VERSION_BUG_URL="https://github.com/AA9skillz-BN/OpenWRT-CI/issues"
+CONFIG_VERSION_SUPPORT_URL="https://github.com/AA9skillz-BN/OpenWRT-CI"
 CONFIG_CCACHE=y
 CONFIG_DEVEL=y
 CONFIG_FEED_video=n
