@@ -1,0 +1,240 @@
+{#
+  SPDX-License-Identifier: MIT
+  ZWRT Architectural Aurora Glass Theme — Standalone Optical Glass Login Page
+-#}
+{%
+	const boardinfo = ubus.call('system', 'board') ?? {};
+	const hostname = boardinfo.hostname ?? 'ZWRT';
+-%}
+{% include('header', { blank_page: true }) %}
+
+<div class="zw-login" id="zw-login">
+	<div class="zw-login-controls" aria-label="外观快速切换">
+		<div class="zw-accent-dots" role="group" aria-label="强调色">
+			<button type="button" class="zw-accent-dot" data-accent-pick="blue" title="钛光蓝" aria-label="钛光蓝"></button>
+			<button type="button" class="zw-accent-dot" data-accent-pick="teal" title="极光青" aria-label="极光青"></button>
+			<button type="button" class="zw-accent-dot" data-accent-pick="violet" title="星云紫" aria-label="星云紫"></button>
+			<button type="button" class="zw-accent-dot" data-accent-pick="emerald" title="翡翠玉" aria-label="翡翠玉"></button>
+			<button type="button" class="zw-accent-dot" data-accent-pick="amber" title="香槟金" aria-label="香槟金"></button>
+		</div>
+		<span class="zw-ctrl-sep" aria-hidden="true"></span>
+		<button type="button" class="zw-login-mode-btn" id="zw-login-mode" title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
+			<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+		</button>
+	</div>
+
+	<main class="zw-login-card" role="main">
+		<div class="zw-login-head">
+			<div class="zw-login-emblem" aria-hidden="true">
+				<svg viewBox="0 0 56 56" width="52" height="52" fill="none">
+					<rect x="2" y="2" width="52" height="52" rx="15" class="zw-mark-plate"/>
+					<path d="M16 17.5H40L21.5 38.5H40" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+					<circle cx="40" cy="17.5" r="2.8" class="zw-mark-dot"/>
+				</svg>
+			</div>
+			<div class="zw-login-brand-row">
+				<h1 class="zw-login-brand">ZWRT</h1>
+				<span class="zw-login-host-pill"><i></i>{{ entityencode(hostname, true) }}</span>
+			</div>
+			<p class="zw-login-sub">{{ _('Please enter your username and password.') }}</p>
+		</div>
+
+		{% if (auth_message): %}
+		<div class="zw-login-alert{% if (auth_plugin): %} is-warn{% endif %}" role="alert">
+			{{ auth_message }}
+		</div>
+		{% elif (fuser): %}
+		<div class="zw-login-alert is-error" role="alert">
+			{{ _('Invalid username and/or password! Please try again.') }}
+		</div>
+		{% endif %}
+
+		<form method="post" id="zw-login-form" class="zw-login-form" autocomplete="on">
+			<div class="zw-login-field">
+				<label for="luci_username">{{ _('Username') }}</label>
+				<div class="zw-input-box">
+					<span class="zw-input-ico" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+					</span>
+					<input
+						class="zw-input"
+						name="luci_username"
+						id="luci_username"
+						type="text"
+						autocomplete="username"
+						required
+						placeholder="{{ _('Username') }}"
+						value="{{ entityencode(duser ?? '', true) }}"
+					>
+				</div>
+			</div>
+
+			<div class="zw-login-field">
+				<label for="luci_password">{{ _('Password') }}</label>
+				<div class="zw-input-box">
+					<span class="zw-input-ico" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+					</span>
+					<input
+						class="zw-input zw-input-pass"
+						name="luci_password"
+						id="luci_password"
+						type="password"
+						autocomplete="current-password"
+						placeholder="{{ _('Password') }}"
+					>
+					<button type="button" class="zw-pass-eye" id="zw-pass-eye" aria-label="显示或隐藏密码" tabindex="-1">
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+					</button>
+				</div>
+			</div>
+
+			{% if (auth_fields): %}
+				{% for (let field in auth_fields): %}
+					<div class="zw-login-field">
+						<label for="{{ field.name }}">{{ _(field.label ?? field.name) }}</label>
+						<div class="zw-input-box zw-input-box-plain">
+							<input
+								class="zw-input"
+								name="{{ field.name }}"
+								id="{{ field.name }}"
+								type="{{ field.type ?? 'text' }}"
+								{% if (field.placeholder): %}placeholder="{{ field.placeholder }}"{% endif %}
+								{% if (field.inputmode): %}inputmode="{{ field.inputmode }}"{% endif %}
+								{% if (field.pattern): %}pattern="{{ field.pattern }}"{% endif %}
+								{% if (field.maxlength): %}maxlength="{{ field.maxlength }}"{% endif %}
+								{% if (field.autocomplete): %}autocomplete="{{ field.autocomplete }}"{% endif %}
+								{% if (field.required): %}required{% endif %}
+							>
+						</div>
+					</div>
+				{% endfor %}
+			{% endif %}
+
+			{% if (auth_html): %}
+				<div class="zw-login-field zw-auth-extra">
+					{{ auth_html }}
+				</div>
+			{% endif %}
+
+			{% if (luci_magic): %}
+				<input type="hidden" name="luci_magic" value="{{ entityencode(luci_magic, true) }}">
+			{% endif %}
+
+			<label class="zw-remember">
+				<input type="checkbox" id="zw-remember" checked>
+				<span>记住用户名</span>
+			</label>
+
+			<button type="submit" id="zw-login-submit" class="zw-login-submit">
+				<span>{{ _('Log in') }}</span>
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+			</button>
+		</form>
+
+		{% if (auth_assets): %}
+			{% for (let asset in auth_assets): %}
+				{% if (asset.type == 'script'): %}
+					<script src="{{ asset.src }}"></script>
+				{% endif %}
+			{% endfor %}
+		{% endif %}
+
+		<p class="zw-login-ver">{{ entityencode(version?.distname ?? 'OpenWrt', true) }} {{ entityencode(version?.distversion ?? '', true) }}{% if (version?.distrevision): %} ({{ entityencode(version.distrevision, true) }}){% endif %}</p>
+	</main>
+</div>
+
+<script>
+	(function () {
+		var root = document.documentElement;
+		if (window.zwWpUtil)
+			window.zwWpUtil.applyFromConfig();
+
+		// Sync active accent dot
+		var syncDots = function () {
+			var cur = root.getAttribute('data-accent') || 'blue';
+			document.querySelectorAll('[data-accent-pick]').forEach(function (el) {
+				el.classList.toggle('is-active', el.getAttribute('data-accent-pick') === cur);
+			});
+		};
+		syncDots();
+
+		document.querySelectorAll('[data-accent-pick]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				var pick = btn.getAttribute('data-accent-pick');
+				if (!pick) return;
+				root.setAttribute('data-accent', pick);
+				try { localStorage.setItem('zw-accent', pick); } catch (e) {}
+				syncDots();
+			});
+		});
+
+		// Dark / light quick switch
+		var modeBtn = document.getElementById('zw-login-mode');
+		var syncModeIcon = function () {
+			if (!modeBtn) return;
+			var isDark = root.getAttribute('data-theme') === 'dark';
+			modeBtn.innerHTML = isDark
+				? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+				: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+		};
+		syncModeIcon();
+		if (modeBtn) {
+			modeBtn.addEventListener('click', function () {
+				var next = (root.getAttribute('data-theme') === 'dark') ? 'light' : 'dark';
+				var isDark = (next === 'dark');
+				root.setAttribute('data-theme', next);
+				root.setAttribute('data-darkmode', isDark ? 'true' : 'false');
+				root.classList.toggle('dark', isDark);
+				try { localStorage.setItem('zw-theme', next); } catch (e) {}
+				var meta = document.getElementById('zw-meta-theme-color');
+				if (meta) meta.setAttribute('content', isDark ? '#090e1a' : '#eef2f8');
+				syncModeIcon();
+			});
+		}
+
+		// Remember username + focus
+		var userInput = document.getElementById('luci_username');
+		var passInput = document.getElementById('luci_password');
+		var rememberCb = document.getElementById('zw-remember');
+		try {
+			var savedUser = localStorage.getItem('zw-last-user');
+			if (userInput && savedUser && (!userInput.value || userInput.value === 'root'))
+				userInput.value = savedUser;
+		} catch (e) {}
+
+		if (userInput && userInput.value && passInput)
+			passInput.focus();
+		else if (userInput)
+			userInput.focus();
+
+		// Password visibility toggle
+		var eyeBtn = document.getElementById('zw-pass-eye');
+		if (eyeBtn && passInput) {
+			eyeBtn.addEventListener('click', function () {
+				var show = (passInput.type === 'password');
+				passInput.type = show ? 'text' : 'password';
+				eyeBtn.classList.toggle('is-open', show);
+				passInput.focus();
+			});
+		}
+
+		// Save remembered username; never disable submitBtn during submit (aborts Blink form POST)
+		var form = document.getElementById('zw-login-form');
+		var submitBtn = document.getElementById('zw-login-submit');
+		if (form) {
+			form.addEventListener('submit', function () {
+				try {
+					if (rememberCb && rememberCb.checked && userInput && userInput.value)
+						localStorage.setItem('zw-last-user', userInput.value);
+					else
+						localStorage.removeItem('zw-last-user');
+				} catch (e) {}
+				if (submitBtn)
+					submitBtn.classList.add('is-busy');
+			});
+		}
+	})();
+</script>
+
+{% include('footer', { blank_page: true }) %}

@@ -67,10 +67,13 @@ class Ap3000mRepackTests(unittest.TestCase):
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.js").exists())
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.css").exists())
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-dash/overview.js").exists())
+            self.assertFalse((bf / "www/luci-static/resources/menu-zwrt.js").exists())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/Makefile").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-dash/Makefile").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.css").is_file())
+            self.assertTrue((tree / "package/luci-theme-zwrt/Makefile").is_file())
+            self.assertTrue((tree / "package/luci-theme-zwrt/ucode/template/themes/zwrt/header.ut").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
             for entry in mod.SYSUPGRADE_KEEP:

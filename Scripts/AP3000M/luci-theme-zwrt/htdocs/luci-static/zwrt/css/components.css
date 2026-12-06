@@ -1,0 +1,979 @@
+/* SPDX-License-Identifier: MIT */
+/* ZWRT Core LuCI Components — Forms, Dropdowns, Tables, Badges, Modals, Alerts & Toasts */
+
+/* ==================== Buttons ==================== */
+.btn,
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+.cbi-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 34px;
+	padding: 6px 14px;
+	border-radius: var(--zw-radius-sm);
+	border: 1px solid var(--zw-input-border);
+	background: var(--zw-input-bg);
+	color: var(--zw-text);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 550;
+	line-height: 1.3;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.btn:hover,
+input[type="button"]:hover,
+input[type="submit"]:hover,
+input[type="reset"]:hover,
+.cbi-button:hover {
+	border-color: var(--zw-accent-border);
+	background: var(--zw-surface-elevated);
+	color: var(--zw-accent);
+}
+
+.btn:active,
+.cbi-button:active {
+	transform: translateY(0.5px);
+}
+
+.btn[disabled],
+.cbi-button[disabled],
+button[disabled] {
+	opacity: 0.48;
+	cursor: not-allowed;
+	pointer-events: none;
+}
+
+/* Primary / Apply Action */
+.btn.cbi-button-apply,
+.cbi-button.cbi-button-apply,
+.cbi-button-apply,
+.btn.primary,
+.btn.cbi-button-primary,
+.cbi-button-primary {
+	background: var(--zw-accent);
+	border-color: var(--zw-accent);
+	color: var(--zw-accent-contrast);
+	font-weight: 600;
+	box-shadow: 0 4px 14px -4px rgba(var(--zw-accent-rgb), 0.45);
+}
+.btn.cbi-button-apply:hover,
+.cbi-button.cbi-button-apply:hover,
+.cbi-button-apply:hover,
+.btn.primary:hover,
+.btn.cbi-button-primary:hover,
+.cbi-button-primary:hover {
+	background: var(--zw-accent-hover);
+	border-color: var(--zw-accent-hover);
+	color: var(--zw-accent-contrast);
+}
+
+/* Save / Positive / Add */
+.btn.cbi-button-save,
+.btn.cbi-button-positive,
+.btn.cbi-button-add,
+.cbi-button-save,
+.cbi-button-positive,
+.cbi-button-add,
+.btn.success {
+	background: var(--zw-accent-soft);
+	border-color: var(--zw-accent-border);
+	color: var(--zw-accent);
+	font-weight: 600;
+}
+.btn.cbi-button-save:hover,
+.btn.cbi-button-positive:hover,
+.btn.cbi-button-add:hover,
+.cbi-button-save:hover,
+.cbi-button-positive:hover,
+.cbi-button-add:hover,
+.btn.success:hover {
+	background: var(--zw-accent);
+	border-color: var(--zw-accent);
+	color: var(--zw-accent-contrast);
+}
+
+/* Action / Edit */
+.btn.cbi-button-action,
+.btn.cbi-button-edit,
+.cbi-button-action,
+.cbi-button-edit {
+	background: var(--zw-info-soft);
+	border-color: var(--zw-info-border);
+	color: var(--zw-info);
+}
+.btn.cbi-button-action:hover,
+.btn.cbi-button-edit:hover,
+.cbi-button-action:hover,
+.cbi-button-edit:hover {
+	background: var(--zw-info);
+	border-color: var(--zw-info);
+	color: #ffffff;
+}
+
+/* Danger / Remove / Reset */
+.btn.cbi-button-negative,
+.btn.cbi-button-remove,
+.btn.cbi-button-reset,
+.cbi-button-negative,
+.cbi-button-remove,
+.cbi-button-reset,
+.btn.danger {
+	background: var(--zw-danger-soft);
+	border-color: var(--zw-danger-border);
+	color: var(--zw-danger);
+}
+.btn.cbi-button-negative:hover,
+.btn.cbi-button-remove:hover,
+.btn.cbi-button-reset:hover,
+.cbi-button-negative:hover,
+.cbi-button-remove:hover,
+.cbi-button-reset:hover,
+.btn.danger:hover {
+	background: var(--zw-danger);
+	border-color: var(--zw-danger);
+	color: #ffffff;
+}
+
+.btn.cbi-button-neutral,
+.cbi-button-neutral {
+	background: var(--zw-surface-subtle);
+	border-color: var(--zw-divider-strong);
+	color: var(--zw-text-secondary);
+}
+
+/* Control groups */
+.control-group {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+br + .control-group {
+	margin-top: 8px;
+}
+
+/* ==================== Form Inputs, Selects & Textareas ==================== */
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="email"],
+input[type="url"],
+input[type="search"],
+input[type="tel"],
+select,
+textarea {
+	max-width: 100%;
+	min-height: 34px;
+	padding: 6px 11px;
+	border-radius: var(--zw-radius-sm);
+	border: 1px solid var(--zw-input-border);
+	background: var(--zw-input-bg);
+	color: var(--zw-text);
+	font-family: inherit;
+	font-size: 13.5px;
+	line-height: 1.4;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+input[type="text"]:hover,
+input[type="password"]:hover,
+input[type="number"]:hover,
+input[type="email"]:hover,
+input[type="url"]:hover,
+input[type="search"]:hover,
+select:hover,
+textarea:hover {
+	border-color: var(--zw-input-border-hover);
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+input[type="email"]:focus,
+input[type="url"]:focus,
+input[type="search"]:focus,
+select:focus,
+textarea:focus {
+	outline: none;
+	border-color: var(--zw-accent);
+	box-shadow: 0 0 0 3px var(--zw-accent-soft);
+}
+
+input[disabled],
+select[disabled],
+textarea[disabled] {
+	background: var(--zw-input-disabled-bg);
+	color: var(--zw-text-muted);
+	cursor: not-allowed;
+}
+
+textarea {
+	min-height: 88px;
+	resize: vertical;
+	font-family: var(--zw-font-mono);
+	font-size: 12.5px;
+	line-height: 1.55;
+}
+
+/* Single custom chevron for native <select> (prevents Chromium 135+ double arrow) */
+select {
+	-webkit-appearance: none !important;
+	-moz-appearance: none !important;
+	appearance: none !important;
+	padding-right: 30px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+	background-size: 12px 12px;
+}
+select::picker-icon {
+	display: none !important;
+}
+select[multiple] {
+	background-image: none;
+	padding-right: 11px;
+	min-height: 108px;
+}
+
+/* Checkboxes & Radios */
+input[type="checkbox"],
+input[type="radio"] {
+	accent-color: var(--zw-accent);
+	width: 15px;
+	height: 15px;
+	vertical-align: middle;
+	cursor: pointer;
+}
+
+.cbi-checkbox,
+.cbi-radio {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	cursor: pointer;
+}
+
+/* Fix narrow system localtime display */
+#localtime {
+	min-width: 320px;
+	max-width: 380px;
+}
+
+/* Invalid state */
+.cbi-input-invalid {
+	border-color: var(--zw-danger) !important;
+	box-shadow: 0 0 0 3px var(--zw-danger-soft) !important;
+}
+
+/* ==================== CBI Key-Value Rows ==================== */
+.cbi-value {
+	display: flex;
+	align-items: flex-start;
+	gap: 18px;
+	padding: 11px 0;
+	border-bottom: 1px solid var(--zw-divider);
+}
+
+.cbi-value:last-child {
+	border-bottom: 0;
+}
+
+.cbi-value-title {
+	flex: 0 0 230px;
+	max-width: 230px;
+	padding-top: 6px;
+	text-align: right;
+	font-size: 13px;
+	font-weight: 550;
+	color: var(--zw-text-secondary);
+	line-height: 1.45;
+}
+
+.cbi-value-field {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.cbi-value-field > div:first-child {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+/* Block-flow description so inline <code>/<a> never break across flex items */
+.cbi-value-description {
+	display: block;
+	position: relative;
+	margin-top: 6px;
+	padding-left: 19px;
+	font-size: 12px;
+	line-height: 1.55;
+	color: var(--zw-text-muted);
+}
+
+.cbi-value-description::before {
+	content: "i";
+	position: absolute;
+	left: 0;
+	top: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	border: 1px solid var(--zw-divider-strong);
+	background: var(--zw-surface-subtle);
+	color: var(--zw-text-muted);
+	font-size: 10px;
+	font-weight: 700;
+	font-style: italic;
+	line-height: 12px;
+	text-align: center;
+}
+
+.cbi-value-description:empty {
+	display: none;
+}
+
+/* Full-width nested section inside system/flash */
+.cbi-value > .cbi-section {
+	flex: 1 1 100%;
+	width: 100%;
+	margin-top: 0;
+}
+
+/* ==================== LuCI .cbi-dropdown & Split ComboButton ==================== */
+.cbi-dropdown {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	min-height: 34px;
+	min-width: 180px;
+	max-width: 100%;
+	padding: 0;
+	border-radius: var(--zw-radius-sm);
+	border: 1px solid var(--zw-input-border);
+	background: var(--zw-input-bg);
+	color: var(--zw-text);
+	cursor: pointer;
+	vertical-align: middle;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cbi-dropdown:hover {
+	border-color: var(--zw-input-border-hover);
+}
+
+.cbi-dropdown:focus-within,
+.cbi-dropdown[open] {
+	border-color: var(--zw-accent);
+	box-shadow: 0 0 0 3px var(--zw-accent-soft);
+}
+
+/* Button-styled dropdowns (e.g. "Save & Apply" L.ui.ComboButton) */
+.cbi-dropdown.btn,
+.cbi-dropdown.cbi-button {
+	min-width: auto;
+	padding: 0;
+}
+
+.cbi-dropdown.cbi-button-apply {
+	border-color: var(--zw-accent);
+	background: var(--zw-accent);
+	color: var(--zw-accent-contrast);
+}
+
+.cbi-dropdown > ul,
+.cbi-dropdown > ul > li {
+	list-style: none !important;
+}
+
+.cbi-dropdown > ul.preview {
+	list-style: none;
+	margin: 0;
+	padding: 5px 10px;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	flex: 1 1 auto;
+	min-width: 0;
+	color: inherit;
+}
+
+.cbi-dropdown > ul.preview > li {
+	display: none;
+	margin: 0;
+	padding: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.cbi-dropdown > ul.preview > li[display],
+.cbi-dropdown > ul.preview > li[selected] {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.cbi-dropdown > .open,
+.cbi-dropdown > .more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	padding: 0 9px;
+	min-height: 32px;
+	font-size: 11px;
+	color: inherit;
+	opacity: 0.72;
+	border-left: 1px solid var(--zw-divider);
+}
+
+.cbi-dropdown.cbi-button-apply > .open {
+	border-left-color: rgba(255, 255, 255, 0.25);
+	opacity: 0.92;
+}
+
+/* ONLY ul.dropdown floats above content (never ul.preview!) */
+.cbi-dropdown > ul.dropdown {
+	position: absolute;
+	left: -1px;
+	right: -1px;
+	top: calc(100% + 4px);
+	min-width: max(100%, 200px);
+	max-height: min(340px, 55vh) !important;
+	overflow-y: auto !important;
+	list-style: none;
+	margin: 0;
+	padding: 5px;
+	z-index: 1000;
+	border-radius: var(--zw-radius-md);
+	background: var(--zw-surface-solid);
+	border: 1px solid var(--zw-divider-strong);
+	box-shadow: 0 18px 42px -12px rgba(2, 6, 23, 0.34);
+	color: var(--zw-text);
+}
+
+.cbi-dropdown:not([open]) > ul.dropdown {
+	display: none;
+}
+
+.cbi-dropdown[open="top"] > ul.dropdown {
+	top: auto;
+	bottom: calc(100% + 4px);
+}
+
+.cbi-dropdown > ul.dropdown > li {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 10px;
+	border-radius: 6px;
+	font-size: 13px;
+	color: var(--zw-text);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cbi-dropdown > ul.dropdown > li:hover,
+.cbi-dropdown > ul.dropdown > li[focus] {
+	background: var(--zw-surface-hover);
+}
+
+.cbi-dropdown > ul.dropdown > li[selected] {
+	background: var(--zw-accent-soft);
+	color: var(--zw-accent);
+	font-weight: 600;
+}
+
+.cbi-dropdown > ul.dropdown > li.create-item-input {
+	padding: 4px;
+}
+
+/* ==================== Tables (Native <table> & LuCI Flex/Grid .table) ==================== */
+table,
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	margin: 0 0 14px;
+	font-size: 13px;
+}
+
+.table {
+	display: table;
+}
+
+.table .tr {
+	display: table-row;
+}
+
+.table .th,
+.table .td {
+	display: table-cell;
+	vertical-align: middle;
+}
+
+table th,
+.table .th {
+	padding: 9px 12px;
+	text-align: left;
+	font-size: 11.5px;
+	font-weight: 650;
+	letter-spacing: 0.03em;
+	color: var(--zw-text-muted);
+	border-bottom: 1.5px solid var(--zw-divider-strong);
+	background: var(--zw-surface-subtle);
+	white-space: nowrap;
+}
+
+table td,
+.table .td {
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--zw-divider);
+	color: var(--zw-text);
+	vertical-align: middle;
+	word-break: break-word;
+}
+
+table tbody tr:hover td,
+.table .tr.cbi-rowstyle-1:hover .td,
+.table .tr.cbi-rowstyle-2:hover .td,
+.table .tr:not(.table-titles):hover .td {
+	background: var(--zw-surface-hover);
+}
+
+.table .td.cbi-section-actions,
+table td.cbi-section-actions {
+	width: 1%;
+	white-space: nowrap;
+	text-align: right;
+}
+
+.table .td.cbi-section-actions > div {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+/* Empty LuCI CBI table placeholder */
+.table .tr.placeholder,
+table tr.placeholder {
+	background: transparent !important;
+}
+
+.table .tr.placeholder > .td,
+table tr.placeholder > td {
+	text-align: center;
+	padding: 22px 12px;
+	color: var(--zw-text-muted);
+	font-style: italic;
+}
+
+tbody:has(> tr.placeholder) {
+	display: table-caption;
+	caption-side: bottom;
+	width: 100%;
+}
+tbody:has(> tr.placeholder) > tr.placeholder {
+	display: block;
+	width: 100%;
+}
+tbody:has(> tr.placeholder) > tr.placeholder > td {
+	display: block;
+	width: 100%;
+}
+
+/* ==================== Dynamic List (.cbi-dynlist) ==================== */
+.cbi-dynlist {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 440px;
+}
+
+.cbi-dynlist > .item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 32px;
+	padding: 5px 10px;
+	border-radius: var(--zw-radius-sm);
+	border: 1px solid var(--zw-divider-strong);
+	background: var(--zw-surface-subtle);
+	font-size: 13px;
+}
+
+.cbi-dynlist > .item::after {
+	content: "×";
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
+	color: var(--zw-danger);
+	font-weight: 700;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.cbi-dynlist > .item.zw-dyn-enhanced::after {
+	display: none;
+}
+
+.zw-dyn-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.zw-dyn-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 22px;
+	padding: 0 7px;
+	border-radius: 5px;
+	border: 1px solid var(--zw-divider-strong);
+	background: var(--zw-input-bg);
+	color: var(--zw-text-secondary);
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.zw-dyn-btn:hover {
+	border-color: var(--zw-accent-border);
+	color: var(--zw-accent);
+}
+.zw-dyn-btn.is-del:hover {
+	border-color: var(--zw-danger-border);
+	background: var(--zw-danger-soft);
+	color: var(--zw-danger);
+}
+
+.cbi-dynlist > .add-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.cbi-dynlist > .add-item > input {
+	flex: 1 1 auto;
+}
+
+/* ==================== Interface, Zone & Status Badges ==================== */
+.ifacebox {
+	display: inline-flex;
+	flex-direction: column;
+	min-width: 118px;
+	border-radius: var(--zw-radius-sm);
+	border: 1px solid var(--zw-divider-strong) !important;
+	background: var(--zw-surface-subtle) !important;
+	overflow: hidden;
+	margin: 2px 4px 2px 0;
+}
+
+.ifacebox-head {
+	padding: 4px 10px;
+	font-size: 11.5px;
+	font-weight: 700;
+	background: var(--zw-accent-soft);
+	color: var(--zw-text);
+	border-bottom: 1px solid var(--zw-divider);
+}
+
+.ifacebox-body {
+	padding: 6px 10px;
+	font-size: 12px;
+	color: var(--zw-text-secondary);
+}
+
+.ifacebadge,
+.zonebadge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 9px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	border: 1px solid var(--zw-divider-strong);
+	background: var(--zw-surface-subtle);
+	color: var(--zw-text);
+	vertical-align: middle;
+}
+
+.zonebadge[style*="--zone-color-rgb"] {
+	background: rgba(var(--zone-color-rgb), 0.16);
+	border-color: rgba(var(--zone-color-rgb), 0.36);
+}
+
+/* Firewall / nftables pills (high specificity to override stock inline stylesheet) */
+#view .nft-rule {
+	font-family: var(--zw-font-mono);
+	font-size: 12px;
+	line-height: 1.7;
+}
+
+#view .nft-set,
+#view .nft-chain,
+#view .nft-verdict,
+#view .nft-match {
+	display: inline-block;
+	padding: 1px 7px;
+	margin: 1px 2px;
+	border-radius: 5px;
+	background: var(--zw-surface-subtle);
+	border: 1px solid var(--zw-divider-strong);
+	color: var(--zw-text);
+}
+
+#view .nft-verdict {
+	background: var(--zw-accent-soft);
+	border-color: var(--zw-accent-border);
+	color: var(--zw-accent);
+	font-weight: 600;
+}
+
+/* Package manager pager compactness */
+#view .controls > .pager {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+#view .controls > .pager > .btn {
+	min-height: 30px;
+	padding: 4px 10px;
+}
+
+/* ==================== Progress Bars ==================== */
+.cbi-progressbar {
+	position: relative;
+	height: 20px;
+	min-width: 140px;
+	border-radius: 999px;
+	background: var(--zw-surface-subtle);
+	border: 1px solid var(--zw-divider);
+	overflow: hidden;
+}
+
+.cbi-progressbar > div {
+	height: 100%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--zw-accent), var(--zw-accent-2));
+	transition: width 0.35s var(--zw-ease);
+}
+
+.cbi-progressbar::after {
+	content: attr(title);
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 11px;
+	font-weight: 650;
+	color: var(--zw-text);
+	text-shadow: 0 1px 2px rgba(255, 255, 255, 0.55);
+}
+
+/* ==================== Alerts, Modals, Tooltips & Logs ==================== */
+.alert-message {
+	padding: 13px 16px;
+	margin: 0 0 16px;
+	border-radius: var(--zw-radius-md);
+	border: 1px solid var(--zw-info-border);
+	background: var(--zw-info-soft);
+	color: var(--zw-text);
+}
+
+.alert-message.warning {
+	border-color: var(--zw-warn-border);
+	background: var(--zw-warn-soft);
+}
+
+.alert-message.danger,
+.alert-message.error {
+	border-color: var(--zw-danger-border);
+	background: var(--zw-danger-soft);
+}
+
+.alert-message.success,
+.alert-message.notice {
+	border-color: var(--zw-ok-border);
+	background: var(--zw-ok-soft);
+}
+
+.alert-message h4 {
+	margin: 0 0 4px;
+	font-size: 13.5px;
+}
+
+.alert-message p:last-child {
+	margin-bottom: 0;
+}
+
+/* LuCI Modal Overlay */
+#modal_overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 2000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	background: rgba(2, 6, 23, 0.52);
+	-webkit-backdrop-filter: blur(8px);
+	backdrop-filter: blur(8px);
+	overflow-y: auto;
+	visibility: hidden;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+body.modal-overlay-active #modal_overlay {
+	visibility: visible;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+#modal_overlay > .modal {
+	width: 100%;
+	max-width: 720px;
+	max-height: calc(100vh - 40px);
+	overflow-y: auto;
+	padding: 22px 24px;
+	border-radius: 16px;
+	background: var(--zw-surface-solid);
+	border: 1px solid var(--zw-divider-strong);
+	box-shadow: 0 28px 64px -16px rgba(2, 6, 23, 0.52);
+}
+
+#modal_overlay > .modal > h4 {
+	margin: 0 0 14px;
+	padding-bottom: 10px;
+	font-size: 1.08rem;
+	border-bottom: 1px solid var(--zw-divider);
+}
+
+/* Tooltips */
+.cbi-tooltip {
+	position: absolute;
+	z-index: 1100;
+	padding: 6px 10px;
+	border-radius: 7px;
+	background: var(--zw-surface-solid);
+	border: 1px solid var(--zw-divider-strong);
+	box-shadow: 0 10px 26px -8px rgba(2, 6, 23, 0.28);
+	color: var(--zw-text);
+	font-size: 12px;
+	pointer-events: none;
+}
+
+.cbi-tooltip:empty {
+	display: none !important;
+}
+
+.cbi-tooltip-container {
+	position: relative;
+	display: inline-block;
+}
+
+/* Logs */
+#syslog,
+#dmesg,
+textarea.cbi-input-textarea[readonly] {
+	width: 100%;
+	min-height: 360px;
+	font-family: var(--zw-font-mono);
+	font-size: 12px;
+	line-height: 1.55;
+	background: var(--zw-surface-subtle);
+}
+
+/* Spinning loader */
+.spinning {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 4px;
+	color: var(--zw-text-muted);
+	font-size: 13px;
+}
+
+.spinning::before {
+	content: "";
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	border: 2px solid var(--zw-divider-strong);
+	border-top-color: var(--zw-accent);
+	animation: zw-spin 0.72s linear infinite;
+	flex-shrink: 0;
+}
+
+@keyframes zw-spin {
+	to { transform: rotate(360deg); }
+}
+
+/* Toast Notification Stack (uci-applied / uci-reverted / settings feedback) */
+.zw-toast-stack {
+	position: fixed;
+	right: 20px;
+	bottom: 20px;
+	z-index: 2600;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	pointer-events: none;
+}
+
+.zw-toast {
+	pointer-events: auto;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 10px 15px;
+	border-radius: 10px;
+	background: var(--zw-surface-elevated);
+	border: 1px solid var(--zw-accent-border);
+	box-shadow: 0 14px 34px -10px rgba(2, 6, 23, 0.34);
+	color: var(--zw-text);
+	font-size: 13px;
+	font-weight: 550;
+	animation: zw-toast-in 0.22s var(--zw-ease);
+}
+.zw-toast.is-ok { border-color: var(--zw-ok-border); }
+.zw-toast.is-warn { border-color: var(--zw-warn-border); }
+.zw-toast.is-error { border-color: var(--zw-danger-border); }
+.zw-toast-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--zw-accent);
+	flex-shrink: 0;
+}
+.zw-toast.is-ok .zw-toast-dot { background: var(--zw-ok); }
+.zw-toast.is-warn .zw-toast-dot { background: var(--zw-warn); }
+.zw-toast.is-error .zw-toast-dot { background: var(--zw-danger); }
+
+@keyframes zw-toast-in {
+	from { opacity: 0; transform: translateY(10px) scale(0.97); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
+}

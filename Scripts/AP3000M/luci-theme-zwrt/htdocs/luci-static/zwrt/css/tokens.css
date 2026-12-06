@@ -1,0 +1,264 @@
+/* SPDX-License-Identifier: MIT */
+/* ZWRT Design Tokens — Light & Dark Palettes, 5 Hardware Finishes & Aurora Dashboard Bridge */
+
+:root {
+	color-scheme: light;
+
+	/* Typography */
+	--zw-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+	--zw-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+	/* Layout Geometry */
+	--zw-sidebar-w: 224px;
+	--zw-radius-view: 16px 6px 20px 6px;
+	--zw-radius-lg: 14px;
+	--zw-radius-md: 10px;
+	--zw-radius-sm: 7px;
+	--zw-radius-xs: 5px;
+	--zw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+	/* Default Finish: Titanium Blue */
+	--zw-accent: #2563eb;
+	--zw-accent-2: #06b6d4;
+	--zw-accent-rgb: 37, 99, 235;
+	--zw-accent-2-rgb: 6, 182, 212;
+	--zw-accent-hover: #1d4ed8;
+	--zw-accent-soft: rgba(37, 99, 235, 0.11);
+	--zw-accent-border: rgba(37, 99, 235, 0.28);
+	--zw-accent-contrast: #ffffff;
+
+	/* Light Mode: Porcelain Optical Mist */
+	--zw-bg-canvas: #edf2f8;
+	--zw-bg-canvas-2: #e3ecf6;
+	--zw-grid-line: rgba(37, 99, 235, 0.055);
+	--zw-sidebar-bg: rgba(255, 255, 255, 0.78);
+	--zw-sidebar-border: rgba(15, 23, 42, 0.08);
+	--zw-sidebar-shadow: 1px 0 24px -8px rgba(15, 23, 42, 0.08);
+
+	/* Single Frosted View Container */
+	--zw-view-bg: rgba(255, 255, 255, 0.82);
+	--zw-view-border: rgba(255, 255, 255, 0.94);
+	--zw-view-ring: rgba(15, 23, 42, 0.085);
+	--zw-view-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 64px);
+	--zw-view-shadow: 0 20px 48px -20px rgba(15, 23, 42, 0.16), 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+
+	/* Surfaces & Hairlines */
+	--zw-surface-solid: #ffffff;
+	--zw-surface-elevated: rgba(255, 255, 255, 0.94);
+	--zw-surface-subtle: rgba(241, 245, 249, 0.76);
+	--zw-surface-hover: rgba(15, 23, 42, 0.046);
+	--zw-divider: rgba(15, 23, 42, 0.095);
+	--zw-divider-strong: rgba(15, 23, 42, 0.16);
+
+	/* Dedicated Form Control Tokens (never disappear on glass) */
+	--zw-input-bg: rgba(255, 255, 255, 0.94);
+	--zw-input-border: rgba(15, 23, 42, 0.17);
+	--zw-input-border-hover: rgba(15, 23, 42, 0.30);
+	--zw-input-disabled-bg: rgba(241, 245, 249, 0.80);
+
+	/* Text Hierarchy */
+	--zw-text: #0f172a;
+	--zw-text-secondary: #334155;
+	--zw-text-muted: #64748b;
+	--zw-text-subtle: #8090a6;
+
+	/* Semantic Status */
+	--zw-ok: #059669;
+	--zw-ok-soft: rgba(5, 150, 105, 0.12);
+	--zw-ok-border: rgba(5, 150, 105, 0.28);
+	--zw-warn: #d97706;
+	--zw-warn-soft: rgba(217, 119, 6, 0.13);
+	--zw-warn-border: rgba(217, 119, 6, 0.30);
+	--zw-danger: #dc2626;
+	--zw-danger-soft: rgba(220, 38, 38, 0.11);
+	--zw-danger-border: rgba(220, 38, 38, 0.28);
+	--zw-info: #0284c7;
+	--zw-info-soft: rgba(2, 132, 199, 0.11);
+	--zw-info-border: rgba(2, 132, 199, 0.26);
+
+	/* Wallpaper Engine Defaults */
+	--zw-wp-overlay: 0.30;
+	--zw-wp-blur: 14px;
+	--zw-wp-scrim-rgb: 241, 245, 251;
+
+	/* Aurora-Compatible Bridge Tokens (native support for luci-app-ap3000m-dash) */
+	--surface: rgba(255, 255, 255, 0.72);
+	--surface-sunken: rgba(241, 245, 249, 0.80);
+	--surface-subtle: rgba(241, 245, 249, 0.78);
+	--hover-faint: rgba(15, 23, 42, 0.05);
+	--control-bg: rgba(241, 245, 249, 0.85);
+	--hairline: var(--zw-divider);
+	--text: var(--zw-text);
+	--text-muted: var(--zw-text-muted);
+	--text-subtle: var(--zw-text-subtle);
+	--brand: var(--zw-accent);
+	--brand-subtle: var(--zw-accent-soft);
+	--success: var(--zw-ok);
+	--success-surface: var(--zw-ok-soft);
+	--warning: var(--zw-warn);
+	--warning-surface: var(--zw-warn-soft);
+	--danger: var(--zw-danger);
+	--danger-surface: var(--zw-danger-soft);
+	--info: var(--zw-info);
+	--radius-base: 0.5rem;
+	--app-shadow-sm: 0 2px 12px -4px rgba(15, 23, 42, 0.08);
+	--font-sans: var(--zw-font-sans);
+	--font-mono: var(--zw-font-mono);
+}
+
+/* ==================== Dark Mode: Deep Obsidian Titanium ==================== */
+:root[data-theme="dark"] {
+	color-scheme: dark;
+
+	--zw-accent: #38bdf8;
+	--zw-accent-2: #6366f1;
+	--zw-accent-rgb: 56, 189, 248;
+	--zw-accent-2-rgb: 99, 102, 241;
+	--zw-accent-hover: #7dd3fc;
+	--zw-accent-soft: rgba(56, 189, 248, 0.14);
+	--zw-accent-border: rgba(56, 189, 248, 0.34);
+	--zw-accent-contrast: #061322;
+
+	--zw-bg-canvas: #090e1a;
+	--zw-bg-canvas-2: #0f172a;
+	--zw-grid-line: rgba(148, 163, 184, 0.065);
+	--zw-sidebar-bg: rgba(13, 20, 36, 0.78);
+	--zw-sidebar-border: rgba(148, 163, 184, 0.13);
+	--zw-sidebar-shadow: 1px 0 32px -10px rgba(2, 6, 23, 0.55);
+
+	--zw-view-bg: rgba(15, 23, 42, 0.78);
+	--zw-view-border: rgba(148, 163, 184, 0.17);
+	--zw-view-ring: rgba(2, 6, 23, 0.45);
+	--zw-view-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 68px);
+	--zw-view-shadow: 0 24px 56px -18px rgba(2, 6, 23, 0.65), 0 2px 10px -2px rgba(2, 6, 23, 0.40);
+
+	--zw-surface-solid: #111b2e;
+	--zw-surface-elevated: rgba(21, 32, 54, 0.94);
+	--zw-surface-subtle: rgba(30, 41, 59, 0.62);
+	--zw-surface-hover: rgba(148, 163, 184, 0.10);
+	--zw-divider: rgba(148, 163, 184, 0.14);
+	--zw-divider-strong: rgba(148, 163, 184, 0.24);
+
+	--zw-input-bg: rgba(15, 23, 42, 0.86);
+	--zw-input-border: rgba(148, 163, 184, 0.24);
+	--zw-input-border-hover: rgba(148, 163, 184, 0.40);
+	--zw-input-disabled-bg: rgba(30, 41, 59, 0.55);
+
+	--zw-text: #f1f5f9;
+	--zw-text-secondary: #cbd5e1;
+	--zw-text-muted: #94a3b8;
+	--zw-text-subtle: #64748b;
+
+	--zw-ok: #34d399;
+	--zw-ok-soft: rgba(52, 211, 153, 0.14);
+	--zw-ok-border: rgba(52, 211, 153, 0.30);
+	--zw-warn: #fbbf24;
+	--zw-warn-soft: rgba(251, 191, 36, 0.14);
+	--zw-warn-border: rgba(251, 191, 36, 0.32);
+	--zw-danger: #f87171;
+	--zw-danger-soft: rgba(248, 113, 113, 0.14);
+	--zw-danger-border: rgba(248, 113, 113, 0.32);
+	--zw-info: #38bdf8;
+	--zw-info-soft: rgba(56, 189, 248, 0.14);
+	--zw-info-border: rgba(56, 189, 248, 0.30);
+
+	--zw-wp-scrim-rgb: 7, 11, 22;
+
+	/* Aurora Bridge Dark Tokens */
+	--surface: rgba(19, 29, 49, 0.72);
+	--surface-sunken: rgba(11, 18, 34, 0.70);
+	--surface-subtle: rgba(30, 41, 59, 0.60);
+	--hover-faint: rgba(148, 163, 184, 0.10);
+	--control-bg: rgba(30, 41, 59, 0.72);
+	--app-shadow-sm: 0 4px 16px -6px rgba(2, 6, 23, 0.55);
+}
+
+/* ==================== 5 Hardware-Finish Accent Palettes ==================== */
+
+/* 2. Aurora Teal */
+:root[data-accent="teal"] {
+	--zw-accent: #0d9488;
+	--zw-accent-2: #0284c7;
+	--zw-accent-rgb: 13, 148, 136;
+	--zw-accent-2-rgb: 2, 132, 199;
+	--zw-accent-hover: #0f766e;
+	--zw-accent-soft: rgba(13, 148, 136, 0.12);
+	--zw-accent-border: rgba(13, 148, 136, 0.30);
+	--zw-grid-line: rgba(13, 148, 136, 0.055);
+}
+:root[data-theme="dark"][data-accent="teal"] {
+	--zw-accent: #2dd4bf;
+	--zw-accent-2: #38bdf8;
+	--zw-accent-rgb: 45, 212, 191;
+	--zw-accent-2-rgb: 56, 189, 248;
+	--zw-accent-hover: #5eead4;
+	--zw-accent-soft: rgba(45, 212, 191, 0.14);
+	--zw-accent-border: rgba(45, 212, 191, 0.34);
+	--zw-accent-contrast: #042f2e;
+}
+
+/* 3. Nebula Violet */
+:root[data-accent="violet"] {
+	--zw-accent: #6d28d9;
+	--zw-accent-2: #2563eb;
+	--zw-accent-rgb: 109, 40, 217;
+	--zw-accent-2-rgb: 37, 99, 235;
+	--zw-accent-hover: #5b21b6;
+	--zw-accent-soft: rgba(109, 40, 217, 0.11);
+	--zw-accent-border: rgba(109, 40, 217, 0.28);
+	--zw-grid-line: rgba(109, 40, 217, 0.05);
+}
+:root[data-theme="dark"][data-accent="violet"] {
+	--zw-accent: #a78bfa;
+	--zw-accent-2: #38bdf8;
+	--zw-accent-rgb: 167, 139, 250;
+	--zw-accent-2-rgb: 56, 189, 248;
+	--zw-accent-hover: #c4b5fd;
+	--zw-accent-soft: rgba(167, 139, 250, 0.15);
+	--zw-accent-border: rgba(167, 139, 250, 0.35);
+	--zw-accent-contrast: #1e1038;
+}
+
+/* 4. Jade Emerald */
+:root[data-accent="emerald"] {
+	--zw-accent: #059669;
+	--zw-accent-2: #0ea5e9;
+	--zw-accent-rgb: 5, 150, 105;
+	--zw-accent-2-rgb: 14, 165, 233;
+	--zw-accent-hover: #047857;
+	--zw-accent-soft: rgba(5, 150, 105, 0.11);
+	--zw-accent-border: rgba(5, 150, 105, 0.28);
+	--zw-grid-line: rgba(5, 150, 105, 0.05);
+}
+:root[data-theme="dark"][data-accent="emerald"] {
+	--zw-accent: #34d399;
+	--zw-accent-2: #22d3ee;
+	--zw-accent-rgb: 52, 211, 153;
+	--zw-accent-2-rgb: 34, 211, 238;
+	--zw-accent-hover: #6ee7b7;
+	--zw-accent-soft: rgba(52, 211, 153, 0.14);
+	--zw-accent-border: rgba(52, 211, 153, 0.34);
+	--zw-accent-contrast: #04281d;
+}
+
+/* 5. Champagne Gold */
+:root[data-accent="amber"] {
+	--zw-accent: #b45309;
+	--zw-accent-2: #ea580c;
+	--zw-accent-rgb: 180, 83, 9;
+	--zw-accent-2-rgb: 234, 88, 12;
+	--zw-accent-hover: #92400e;
+	--zw-accent-soft: rgba(180, 83, 9, 0.11);
+	--zw-accent-border: rgba(180, 83, 9, 0.28);
+	--zw-grid-line: rgba(180, 83, 9, 0.048);
+}
+:root[data-theme="dark"][data-accent="amber"] {
+	--zw-accent: #fbbf24;
+	--zw-accent-2: #f97316;
+	--zw-accent-rgb: 251, 191, 36;
+	--zw-accent-2-rgb: 249, 115, 22;
+	--zw-accent-hover: #fcd34d;
+	--zw-accent-soft: rgba(251, 191, 36, 0.14);
+	--zw-accent-border: rgba(251, 191, 36, 0.34);
+	--zw-accent-contrast: #241704;
+}

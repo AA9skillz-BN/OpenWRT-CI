@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MIT */
+/* ZWRT Theme fallback aggregate stylesheet (templates load each layer directly with dynamic ?v=). */
+@import url("./css/tokens.css");
+@import url("./css/base.css");
+@import url("./css/layout.css");
+@import url("./css/navigation.css");
+@import url("./css/container.css");
+@import url("./css/components.css");
+@import url("./css/background.css");
+@import url("./css/wallpaper.css");
+@import url("./css/dark.css");
+@import url("./css/responsive.css");
+@import url("./css/login.css");

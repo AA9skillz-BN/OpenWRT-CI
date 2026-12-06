@@ -1,0 +1,30 @@
+#!/bin/sh
+# Register ZWRT theme in LuCI and activate on fresh install without
+# overwriting an administrator's manual theme selection on upgrades.
+
+changed=0
+if ! uci -q get luci.themes.ZWRT >/dev/null 2>&1; then
+	uci set luci.themes.ZWRT=/luci-static/zwrt
+	changed=1
+fi
+
+if [ "${PKG_UPGRADE:-0}" != "1" ] && [ "$changed" = "1" ]; then
+	uci -q set luci.main.mediaurlbase=/luci-static/zwrt
+fi
+
+uci commit luci >/dev/null 2>&1 || true
+
+mkdir -p /www/luci-static/zwrt/wallpapers 2>/dev/null || true
+
+if ! uci -q get zwrt.theme >/dev/null 2>&1; then
+	touch /etc/config/zwrt
+	uci set zwrt.theme=zwrt
+	uci set zwrt.theme.mode='system'
+	uci set zwrt.theme.accent='blue'
+	uci set zwrt.theme.wallpaper_enabled='1'
+	uci set zwrt.theme.overlay='0.30'
+	uci set zwrt.theme.blur='14'
+	uci commit zwrt >/dev/null 2>&1 || true
+fi
+
+exit 0

@@ -44,7 +44,8 @@ CONFIG_PACKAGE_kmod-usb-serial-option=y
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-ttyd=y
 
-# 官方 Aurora 主题 + 原生适配 Aurora 的 AP3000M 5G 硬件仪表盘
+# ZWRT 默认极光玻璃主题 + 官方 Aurora 备用主题 + AP3000M 5G 硬件仪表盘
+CONFIG_PACKAGE_luci-theme-zwrt=y
 CONFIG_PACKAGE_luci-app-ap3000m-dash=y
 CONFIG_PACKAGE_luci-theme-aurora=y
 CONFIG_PACKAGE_luci-app-aurora-config=y

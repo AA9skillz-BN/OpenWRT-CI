@@ -104,9 +104,9 @@ class DeviceContractTests(unittest.TestCase):
         data = build.profile(REPO, "AP3000M")
         build.merge_config(REPO, self.tree, "AP3000M", data)
         # Settings.sh adds the workflow theme after fragment merging.
-        theme = "aurora"
+        theme = "zwrt"
         with (self.tree / ".config").open("a") as stream:
-            stream.write(f"CONFIG_PACKAGE_luci-theme-{theme}=y\nCONFIG_PACKAGE_luci-app-{theme}-config=y\n")
+            stream.write(f"CONFIG_PACKAGE_luci-theme-{theme}=y\n")
         build.check_config(self.tree, data)
 
     def test_config_gate_rejects_dropped_package(self):

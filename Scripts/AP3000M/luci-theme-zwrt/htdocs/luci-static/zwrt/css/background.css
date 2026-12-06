@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+/* ZWRT Architectural Aurora Backdrop — Pure Geometric Grid & Luminous Silk Ribbons */
+
+.zw-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: -2;
+	pointer-events: none;
+	overflow: clip;
+	contain: strict;
+	background: linear-gradient(145deg, var(--zw-bg-canvas) 0%, var(--zw-bg-canvas-2) 100%);
+}
+
+/* Precision architectural hairline grid with radial edge fade */
+.zw-backdrop-grid {
+	position: absolute;
+	inset: 0;
+	background-image:
+		linear-gradient(to right, var(--zw-grid-line) 1px, transparent 1px),
+		linear-gradient(to bottom, var(--zw-grid-line) 1px, transparent 1px);
+	background-size: 36px 36px;
+	-webkit-mask-image: radial-gradient(ellipse 84% 78% at 54% 38%, #000 32%, transparent 98%);
+	mask-image: radial-gradient(ellipse 84% 78% at 54% 38%, #000 32%, transparent 98%);
+}
+
+/* Flowing aurora silk ribbons synced dynamically to active hardware finish */
+.zw-backdrop-aurora {
+	position: absolute;
+	border-radius: 50%;
+	filter: blur(78px);
+	will-change: transform;
+	opacity: 0.72;
+}
+
+.zw-aurora-a {
+	width: 58vw;
+	height: 44vh;
+	top: -14vh;
+	right: -8vw;
+	background: radial-gradient(ellipse at center,
+		rgba(var(--zw-accent-rgb), 0.28) 0%,
+		rgba(var(--zw-accent-2-rgb), 0.16) 46%,
+		transparent 74%);
+	transform: rotate(-12deg);
+}
+
+.zw-aurora-b {
+	width: 52vw;
+	height: 46vh;
+	bottom: -16vh;
+	left: -6vw;
+	background: radial-gradient(ellipse at center,
+		rgba(var(--zw-accent-2-rgb), 0.24) 0%,
+		rgba(var(--zw-accent-rgb), 0.12) 48%,
+		transparent 75%);
+	transform: rotate(14deg);
+}
+
+.zw-aurora-c {
+	width: 38vw;
+	height: 30vh;
+	top: 32vh;
+	left: 34vw;
+	background: radial-gradient(ellipse at center,
+		rgba(var(--zw-accent-rgb), 0.13) 0%,
+		transparent 70%);
+}
+
+:root[data-theme="dark"] .zw-backdrop-aurora {
+	opacity: 0.92;
+}
+
+:root[data-theme="dark"] .zw-aurora-a {
+	background: radial-gradient(ellipse at center,
+		rgba(var(--zw-accent-rgb), 0.34) 0%,
+		rgba(var(--zw-accent-2-rgb), 0.22) 48%,
+		transparent 74%);
+}
+
+:root[data-theme="dark"] .zw-aurora-b {
+	background: radial-gradient(ellipse at center,
+		rgba(var(--zw-accent-2-rgb), 0.28) 0%,
+		rgba(var(--zw-accent-rgb), 0.15) 50%,
+		transparent 76%);
+}
+
+/* Custom wallpaper seamlessly replaces the geometric aurora layer */
+body.zw-has-wallpaper .zw-backdrop {
+	display: none;
+}
