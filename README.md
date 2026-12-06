@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- | --- |
 | AirPi AP3000M | [AP3000M](.github/workflows/AP3000M.yml) | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) / `master` | `192.168.10.1` | `AP3000M` / `12345678` | [AP3000M](docs/AP3000M.md) |
 
-新建无线配置时，国家码默认为 `CN`，2.4 GHz 使用 `HE20` + WPA2-PSK / CCMP，5 GHz 使用 `HE80` + WPA2/WPA3 混合模式（`sae-mixed`、`uapsd=0`），全机型默认使用官方 `Aurora` 主题（`AP3000M` 额外内置深度适配 Aurora 明暗双模的 5G 硬件仪表盘，并保留 `ap3000m` 备选主题）。保留配置升级时，后台地址和 Wi-Fi 等以恢复的用户配置为准。
+新建无线配置时，国家码默认为 `CN`，2.4 GHz 使用 `HE20` + WPA2-PSK / CCMP，5 GHz 使用 `HE80` + WPA2/WPA3 混合模式（`sae-mixed`、`uapsd=0`），全机型默认使用官方 `Aurora` 主题（`AP3000M` 额外内置深度适配 Aurora 明暗双模的独立 5G 硬件仪表盘 `luci-app-ap3000m-dash`）。保留配置升级时，后台地址和 Wi-Fi 等以恢复的用户配置为准。
 
 ## 如何构建
 

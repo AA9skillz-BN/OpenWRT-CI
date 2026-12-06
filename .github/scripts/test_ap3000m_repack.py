@@ -63,14 +63,14 @@ class Ap3000mRepackTests(unittest.TestCase):
             (bf / "etc/sysupgrade.conf").write_text("# upstream\n/etc/upstream.conf\n", encoding="utf-8")
             staged = mod.ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-tag-1")
             self.assertTrue(staged)
-            # LuCI OTA and theme files belong in their own packages, not package/base-files/files.
+            # LuCI OTA and dashboard files belong in their own packages, not package/base-files/files.
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.js").exists())
             self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-ota/overview.css").exists())
-            self.assertFalse((bf / "www/luci-static/ap3000m/cascade.css").exists())
+            self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-dash/overview.js").exists())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/Makefile").is_file())
             self.assertTrue((tree / "package/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.css").is_file())
-            self.assertTrue((tree / "package/luci-theme-ap3000m/Makefile").is_file())
-            self.assertTrue((tree / "package/luci-theme-ap3000m/htdocs/luci-static/ap3000m/cascade.css").is_file())
+            self.assertTrue((tree / "package/luci-app-ap3000m-dash/Makefile").is_file())
+            self.assertTrue((tree / "package/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.css").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
             for entry in mod.SYSUPGRADE_KEEP:

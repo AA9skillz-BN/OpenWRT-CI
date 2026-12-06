@@ -3,7 +3,7 @@
 
 .dt-page {
 	/* Semantic bridge mapped directly to official luci-theme-aurora CSS variables,
-	   with clean fallbacks for luci-theme-ap3000m / bootstrap / any LuCI theme. */
+	   with clean fallbacks for bootstrap / any LuCI theme. */
 	--dt-card-bg: var(--surface, #ffffff);
 	--dt-sunken: var(--surface-sunken, var(--surface-subtle, #f4f7fa));
 	--dt-hover: var(--hover-faint, var(--control-bg, #ebeff2));

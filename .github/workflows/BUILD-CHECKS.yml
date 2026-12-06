@@ -50,8 +50,7 @@ jobs:
       - name: Check LuCI JavaScript syntax
         run: |
           node --check Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js
-          node --check Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/resources/menu-ap3000m.js
-          node --check Scripts/AP3000M/luci-theme-ap3000m/htdocs/luci-static/resources/view/ap3000m-dash/overview.js
+          node --check Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js
 
       - name: Check generated standalone OTA clients
         run: python3 .github/scripts/render-ota.py --check

@@ -7,7 +7,7 @@
 			"path": "ap3000m-dash/overview"
 		},
 		"depends": {
-			"acl": [ "luci-theme-ap3000m-dash" ]
+			"acl": [ "luci-app-ap3000m-dash" ]
 		}
 	}
 }

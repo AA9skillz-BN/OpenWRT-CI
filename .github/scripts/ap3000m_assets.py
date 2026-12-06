@@ -36,8 +36,8 @@ RC_SYMLINKS = (
 )
 
 LUCI_OTA_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-ota/"
-LUCI_THEME_PREFIX = "Scripts/AP3000M/luci-theme-ap3000m/"
-PACKAGE_OWNED_PREFIXES = (LUCI_OTA_PREFIX, LUCI_THEME_PREFIX)
+LUCI_DASH_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-dash/"
+PACKAGE_OWNED_PREFIXES = (LUCI_OTA_PREFIX, LUCI_DASH_PREFIX)
 OPENCLASH_PRESERVE_CORE = "\n# Preserve the verified, already stripped official Mihomo ELF bytes.\nRSTRIP:=:\n"
 OPENCLASH_ANCHOR = "\ninclude $(INCLUDE_DIR)/package.mk\n"
 OPENCLASH_RSTRIP_RE = re.compile(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=")
@@ -230,7 +230,7 @@ def stage_base_files(repo, tree, tag):
         if p.exists() or p.is_symlink():
             p.unlink()
 
-    for pkg_name in ("luci-app-ap3000m-ota", "luci-theme-ap3000m"):
+    for pkg_name in ("luci-app-ap3000m-ota", "luci-app-ap3000m-dash"):
         pkg_src = repo / "Scripts/AP3000M" / pkg_name
         if not pkg_src.is_dir():
             raise FileNotFoundError(f"Missing required LuCI package: {pkg_src}")
