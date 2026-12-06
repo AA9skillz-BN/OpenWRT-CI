@@ -181,6 +181,23 @@ def run_hook_check(cmd):
 
 
 def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
+    if key == "zwrt":
+        pkg = probe_tree / "package/luci-theme-zwrt"
+        required = (
+            "Makefile",
+            "ucode/template/themes/zwrt/header.ut",
+            "ucode/template/themes/zwrt/footer.ut",
+            "ucode/template/themes/zwrt/sysauth.ut",
+            "root/usr/share/ucode/luci/zwrt/config.uc",
+            "root/usr/share/luci/menu.d/luci-theme-zwrt.json",
+            "root/usr/share/rpcd/ucode/zwrt-theme.uc",
+            "htdocs/luci-static/resources/menu-zwrt.js",
+            "htdocs/luci-static/resources/view/zwrt/settings.js",
+        )
+        missing = [rel for rel in required if not (pkg / rel).is_file()]
+        if missing:
+            raise PluginIncompatible("luci-theme-zwrt missing required files: " + ", ".join(missing))
+        return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():

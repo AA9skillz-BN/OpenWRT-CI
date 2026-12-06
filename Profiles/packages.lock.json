@@ -40,6 +40,14 @@
       "luci-app-natmapt"
     ]
   },
+  "zwrt": {
+    "url": "https://github.com/AA9skillz-BN/luci-theme-zwrt.git",
+    "commit": "bbc5cbc4d38f496c82719ea428c1e208cf29332f",
+    "directory": "luci-theme-zwrt",
+    "replaces": [
+      "luci-theme-zwrt"
+    ]
+  },
   "aurora": {
     "url": "https://github.com/eamonxg/luci-theme-aurora.git",
     "commit": "298dbcc74ddf820923a51285fb0826d429e5d7ca",

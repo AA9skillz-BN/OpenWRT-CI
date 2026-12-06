@@ -51,9 +51,6 @@ jobs:
         run: |
           node --check Scripts/AP3000M/luci-app-ap3000m-ota/htdocs/luci-static/resources/view/ap3000m-ota/overview.js
           node --check Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js
-          node --check Scripts/AP3000M/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js
-          node --check Scripts/AP3000M/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js
-          node --check Scripts/AP3000M/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/settings.js
 
       - name: Check generated standalone OTA clients
         run: python3 .github/scripts/render-ota.py --check

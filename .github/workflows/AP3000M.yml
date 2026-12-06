@@ -5,6 +5,7 @@
 # 机型清单与插件锁：Profiles/AP3000M.json、Profiles/packages.lock.json
 #
 # 集成插件（公共核心按机型清单安装）：
+#   AA9skillz-BN/luci-theme-zwrt              ZWRT 专用极光玻璃默认主题（含内置主题与壁纸设置）
 #   LianXia233/luci-app-fm350                 Fibocom FM350-GL 5G 模组管理（Rust 后端 fm350d）
 #   LianXia233/luci-app-airpi3000m-fancontrol AP3000M 风扇温控（LuCI JS + Rust airpi-fanctl + kmod-airpi-gpio-fan）
 #

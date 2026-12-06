@@ -128,4 +128,4 @@ ap3000m-ota self-update                  # 从兼容的正式 Release 更新 CLI
 * [VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)：原始 CI 框架参考。
 * [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)：固件主线源码。
 * [LianXia233/luci-app-fm350](https://github.com/LianXia233/luci-app-fm350)、[LianXia233/luci-app-airpi3000m-fancontrol](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)。
-* [OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。
+* [ZWRT Theme](https://github.com/AA9skillz-BN/luci-theme-zwrt)、[OpenClash](https://github.com/vernesong/OpenClash)、[Arthur TurboACC](https://github.com/Arthur97172/luci-app-turboacc)、[Aurora](https://github.com/eamonxg/luci-theme-aurora)。
