@@ -29,6 +29,10 @@ class ThemeAndDashboardTests(unittest.TestCase):
         for token in ("--surface", "--control-bg", "--hairline", "--text", "--brand", "--danger"):
             self.assertIn(token, css)
 
+        dash_css = (THEME_DIR / "htdocs/luci-static/resources/view/ap3000m-dash/overview.css").read_text(encoding="utf-8")
+        for aurora_token in ("--surface-sunken", "--success", "--warning", "--radius-base", "body[data-bg]"):
+            self.assertIn(aurora_token, dash_css)
+
         menu = json.loads((THEME_DIR / "root/usr/share/luci/menu.d/luci-theme-ap3000m-dash.json").read_text(encoding="utf-8"))
         self.assertEqual(menu["admin/status/dashboard"]["order"], 0)
         self.assertEqual(menu["admin/status/dashboard"]["action"]["path"], "ap3000m-dash/overview")

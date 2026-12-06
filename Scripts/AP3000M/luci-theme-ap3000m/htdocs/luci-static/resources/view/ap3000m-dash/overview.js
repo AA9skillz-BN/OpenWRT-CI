@@ -67,22 +67,22 @@ function renderScope(container, rxHist, txHist) {
 		'<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
 		'<defs>' +
 		'<linearGradient id="dtRxGrad" x1="0" y1="0" x2="0" y2="1">' +
-		'<stop offset="0%" stop-color="var(--brand,#3b82f6)" stop-opacity="0.34"/>' +
-		'<stop offset="100%" stop-color="var(--brand,#3b82f6)" stop-opacity="0.01"/>' +
+		'<stop offset="0%" stop-color="var(--dt-brand,var(--brand,#0086bf))" stop-opacity="0.32"/>' +
+		'<stop offset="100%" stop-color="var(--dt-brand,var(--brand,#0086bf))" stop-opacity="0.01"/>' +
 		'</linearGradient>' +
 		'<linearGradient id="dtTxGrad" x1="0" y1="0" x2="0" y2="1">' +
-		'<stop offset="0%" stop-color="var(--ok,#10b981)" stop-opacity="0.28"/>' +
-		'<stop offset="100%" stop-color="var(--ok,#10b981)" stop-opacity="0.01"/>' +
+		'<stop offset="0%" stop-color="var(--dt-ok,var(--success,#10b981))" stop-opacity="0.26"/>' +
+		'<stop offset="100%" stop-color="var(--dt-ok,var(--success,#10b981))" stop-opacity="0.01"/>' +
 		'</linearGradient>' +
 		'</defs>' +
-		'<line x1="0" y1="22" x2="' + w + '" y2="22" stroke="var(--hairline)" stroke-dasharray="4 4"/>' +
-		'<line x1="0" y1="50" x2="' + w + '" y2="50" stroke="var(--hairline)" stroke-dasharray="4 4"/>' +
+		'<line x1="0" y1="22" x2="' + w + '" y2="22" stroke="var(--dt-border,var(--hairline))" stroke-dasharray="4 4"/>' +
+		'<line x1="0" y1="50" x2="' + w + '" y2="50" stroke="var(--dt-border,var(--hairline))" stroke-dasharray="4 4"/>' +
 		(rx.area ? '<path d="' + rx.area + '" fill="url(#dtRxGrad)"/>' : '') +
 		(tx.area ? '<path d="' + tx.area + '" fill="url(#dtTxGrad)"/>' : '') +
-		(rx.line ? '<path d="' + rx.line + '" fill="none" stroke="var(--brand,#3b82f6)" stroke-width="2.1" stroke-linecap="round"/>' : '') +
-		(tx.line ? '<path d="' + tx.line + '" fill="none" stroke="var(--ok,#10b981)" stroke-width="1.8" stroke-linecap="round"/>' : '') +
-		(rx.line ? '<circle cx="' + rx.lastX.toFixed(1) + '" cy="' + rx.lastY.toFixed(1) + '" r="3.2" fill="var(--brand,#3b82f6)"/>' : '') +
-		(tx.line ? '<circle cx="' + tx.lastX.toFixed(1) + '" cy="' + tx.lastY.toFixed(1) + '" r="2.8" fill="var(--ok,#10b981)"/>' : '') +
+		(rx.line ? '<path d="' + rx.line + '" fill="none" stroke="var(--dt-brand,var(--brand,#0086bf))" stroke-width="2.1" stroke-linecap="round"/>' : '') +
+		(tx.line ? '<path d="' + tx.line + '" fill="none" stroke="var(--dt-ok,var(--success,#10b981))" stroke-width="1.8" stroke-linecap="round"/>' : '') +
+		(rx.line ? '<circle cx="' + rx.lastX.toFixed(1) + '" cy="' + rx.lastY.toFixed(1) + '" r="3.2" fill="var(--dt-brand,var(--brand,#0086bf))"/>' : '') +
+		(tx.line ? '<circle cx="' + tx.lastX.toFixed(1) + '" cy="' + tx.lastY.toFixed(1) + '" r="2.8" fill="var(--dt-ok,var(--success,#10b981))"/>' : '') +
 		'</svg>';
 }
 
@@ -125,8 +125,8 @@ function buildChassisSvg(hasModem, hasFan) {
 
 	var rfWaves = hasModem ? (
 		'<g id="dt-rf-waves" transform="translate(230 28)">' +
-		'<path class="dt-rf-arc" d="M-28,12 Q0,-6 28,12" fill="none" stroke="var(--ok,#10b981)" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>' +
-		'<path class="dt-rf-arc dt-rf-arc-2" d="M-44,6 Q0,-18 44,6" fill="none" stroke="var(--brand,#3b82f6)" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>' +
+		'<path class="dt-rf-arc" d="M-28,12 Q0,-6 28,12" fill="none" stroke="var(--dt-ok,var(--success,#10b981))" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>' +
+		'<path class="dt-rf-arc dt-rf-arc-2" d="M-44,6 Q0,-18 44,6" fill="none" stroke="var(--dt-brand,var(--brand,#0086bf))" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>' +
 		'</g>'
 	) : '';
 
@@ -229,7 +229,7 @@ function buildChassisSvg(hasModem, hasFan) {
 		'<rect x="14" y="23" width="38" height="3.2" rx="1.6" fill="var(--dt-port-recess)" opacity="0.72"/>' +
 		'<rect x="14" y="30" width="38" height="3.2" rx="1.6" fill="var(--dt-port-recess)" opacity="0.72"/>' +
 		/* Internal M.2 5G light-pipe glow inside vent */
-		'<rect id="dt-led-5g-bar" x="18" y="23.8" width="30" height="1.6" rx="0.8" fill="var(--ok,#10b981)" opacity="0.75"/>' +
+		'<rect id="dt-led-5g-bar" x="18" y="23.8" width="30" height="1.6" rx="0.8" fill="var(--dt-ok,var(--success,#10b981))" opacity="0.75"/>' +
 		/* Micro-SIM tray slot + eject pinhole */
 		'<rect x="62" y="22" width="20" height="6.5" rx="2" fill="none" stroke="var(--dt-al-rim)" stroke-width="0.8" opacity="0.6"/>' +
 		'<circle cx="79" cy="25.2" r="1.1" fill="var(--dt-port-recess)"/>' +
@@ -364,7 +364,7 @@ return view.extend({
 			document.head.appendChild(E('link', {
 				'id': 'ap3000m-dash-css',
 				'rel': 'stylesheet',
-				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=5.0.0'
+				'href': L.resource('view/ap3000m-dash/overview.css') + '?v=6.0.0'
 			}));
 		}
 
