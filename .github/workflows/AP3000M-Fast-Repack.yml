@@ -27,6 +27,11 @@ on:
         type: choice
         options: [auto, latest, locked, base]
         default: auto
+      ZWRT_FAN_MODE:
+        description: 'ZWRT 风扇温控插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
+        type: choice
+        options: [auto, latest, locked, base]
+        default: auto
       PUBLISH:
         description: '是否按正式发布门禁（Build logic checks + 草稿摘要校验）发布为 GitHub Release'
         required: false
@@ -87,6 +92,7 @@ jobs:
           BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
           ZWRT_THEME_MODE: ${{ inputs.ZWRT_THEME_MODE || 'auto' }}
           ZWRT_OTA_MODE: ${{ inputs.ZWRT_OTA_MODE || 'auto' }}
+          ZWRT_FAN_MODE: ${{ inputs.ZWRT_FAN_MODE || 'auto' }}
         run: |
           set -euo pipefail
           python3 .github/scripts/ap3000m-repack.py stage \
@@ -99,7 +105,9 @@ jobs:
             --zwrt-theme-mode "$ZWRT_THEME_MODE" \
             --zwrt-meta-out /mnt/repack_ib/zwrt-theme.json \
             --zwrt-ota-mode "$ZWRT_OTA_MODE" \
-            --zwrt-ota-meta-out /mnt/repack_ib/zwrt-ota.json
+            --zwrt-ota-meta-out /mnt/repack_ib/zwrt-ota.json \
+            --zwrt-fan-mode "$ZWRT_FAN_MODE" \
+            --zwrt-fan-meta-out /mnt/repack_ib/zwrt-fan.json
 
           PACKAGES=$(cat /mnt/repack_ib/packages.txt)
           make -C "$IB_DIR" image \
@@ -132,7 +140,7 @@ jobs:
             --manifest "$repacked_manifest"
             --fwtool "$fwtool_bin"
           )
-          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ]; then
+          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ] || [ "$ZWRT_FAN_MODE" != "base" ]; then
             verify_args+=(--overlay-dir /mnt/repack_overlay)
           fi
           python3 .github/scripts/ap3000m-repack.py verify "${verify_args[@]}"
@@ -157,6 +165,7 @@ jobs:
             --ref-name "$GITHUB_REF_NAME"
             --zwrt-meta /mnt/repack_ib/zwrt-theme.json
             --zwrt-ota-meta /mnt/repack_ib/zwrt-ota.json
+            --zwrt-fan-meta /mnt/repack_ib/zwrt-fan.json
           )
           if [ "$ZWRT_OTA_MODE" != "base" ]; then
             meta_args+=(--ota-source /mnt/repack_overlay)

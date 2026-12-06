@@ -219,6 +219,31 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
         if missing:
             raise PluginIncompatible("luci-app-zwrt-ota missing required files: " + ", ".join(missing))
         return
+    if key == "zwrt-fancontrol":
+        pkg = probe_tree / "package/luci-app-zwrt-fancontrol"
+        required = (
+            "luci-app-zwrt-fancontrol/Makefile",
+            "luci-app-zwrt-fancontrol/root/etc/config/zwrt_fancontrol",
+            "luci-app-zwrt-fancontrol/root/etc/init.d/zwrt-fancontrol",
+            "luci-app-zwrt-fancontrol/root/etc/uci-defaults/99-zwrt-fancontrol",
+            "luci-app-zwrt-fancontrol/root/lib/upgrade/keep.d/luci-app-zwrt-fancontrol",
+            "luci-app-zwrt-fancontrol/root/usr/share/ucode/zwrt_fan/core.uc",
+            "luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fand",
+            "luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fanctl",
+            "luci-app-zwrt-fancontrol/root/usr/bin/airpi-fanctl",
+            "luci-app-zwrt-fancontrol/root/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
+            "luci-app-zwrt-fancontrol/root/usr/share/rpcd/acl.d/luci-app-zwrt-fancontrol.json",
+            "luci-app-zwrt-fancontrol/root/usr/share/rpcd/ucode/zwrt-fancontrol.uc",
+            "luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.js",
+            "luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.css",
+            "airpi-gpio-fan/Makefile",
+            "airpi-gpio-fan/src/Makefile",
+            "airpi-gpio-fan/src/airpi-gpio-fan.c",
+        )
+        missing = [rel for rel in required if not (pkg / rel).is_file()]
+        if missing:
+            raise PluginIncompatible("luci-app-zwrt-fancontrol missing required files: " + ", ".join(missing))
+        return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
@@ -231,9 +256,6 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
     if key == "turboacc":
         run_hook_check([sys.executable, str(repo / ".github/scripts/ap3000m-turboacc.py"),
                         str(probe_tree / "package/luci-app-turboacc")])
-    elif key == "fancontrol":
-        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fancontrol/fix-confirm.py"),
-                        str(probe_tree / "package/luci-app-airpi3000m-fancontrol")])
     elif key == "fm350":
         run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
                         str(probe_tree / "package/luci-app-fm350")])

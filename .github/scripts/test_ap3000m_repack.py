@@ -268,6 +268,8 @@ class Ap3000mRepackTests(unittest.TestCase):
         self.assertIn("ZWRT_THEME_MODE", repack_wf)
         self.assertIn("ZWRT_OTA_MODE", repack_wf)
         self.assertIn("--zwrt-ota-mode", repack_wf)
+        self.assertIn("ZWRT_FAN_MODE", repack_wf)
+        self.assertIn("--zwrt-fan-mode", repack_wf)
         self.assertIn("--fwtool", repack_wf)
         self.assertIn("--ib-dir \"$IB_DIR\"", repack_wf)
         self.assertIn("release-evidence.py logic", repack_wf)

@@ -99,12 +99,25 @@ function readThermalAndFan() {
 		}
 	}
 
-	let has_fan = access('/usr/bin/airpi-fanctl', 'x') != null;
+	let has_zwrt_fan = access('/usr/bin/zwrt-fanctl', 'x') != null;
+	let has_fan = has_zwrt_fan || access('/usr/bin/airpi-fanctl', 'x') != null;
 	let pwm = has_fan ? readNum('/sys/class/hwmon/hwmon2/pwm1') : null;
 	let fan_mode = 'auto';
 	let fan_mode_cn = '智能';
 	let fan_daemon = false;
-	if (has_fan) {
+	if (has_zwrt_fan) {
+		let jraw = runCmd('/usr/bin/zwrt-fanctl status --json 2>/dev/null');
+		try {
+			let jst = json(jraw);
+			if (jst && jst.fan) {
+				if (jst.fan.duty != null)
+					pwm = int(jst.fan.duty);
+				fan_mode = jst.fan.mode_effective || (jst.config && jst.config.mode) || 'auto';
+				fan_mode_cn = (fan_mode == 'auto') ? '智能' : (fan_mode == 'manual' ? '手动' : (fan_mode == 'crit_guard' ? '高温守护' : (fan_mode == 'selftest' ? '自检' : '兜底')));
+				fan_daemon = !!jst.daemon_running;
+			}
+		} catch (e) {}
+	} else if (has_fan) {
 		let fout = runCmd('/usr/bin/airpi-fanctl status 2>/dev/null');
 		for (let line in split(fout, '\n')) {
 			let kv = split(trim(line), '=');
@@ -317,7 +330,9 @@ const methods = {
 		call: function() {
 			let u = cursor();
 			let has_modem = access('/usr/sbin/fm350d', 'x') != null || access('/usr/bin/fm350d', 'x') != null;
-			let has_fan = access('/usr/bin/airpi-fanctl', 'x') != null;
+			let has_zwrt_fan = access('/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json') != null || access('/usr/bin/zwrt-fanctl', 'x') != null;
+			let has_fan = has_zwrt_fan || access('/usr/bin/airpi-fanctl', 'x') != null;
+			let fan_path = has_zwrt_fan ? 'admin/status/zwrt-fancontrol' : 'admin/status/airpi-fancontrol';
 			let has_zwrt_ota = access('/usr/share/luci/menu.d/luci-app-zwrt-ota.json') != null;
 			let has_ota = has_zwrt_ota || access('/usr/share/luci/menu.d/luci-app-ap3000m-ota.json') != null;
 			let ota_path = has_zwrt_ota ? 'admin/system/zwrt-ota' : 'admin/system/ap3000m-ota';
@@ -343,6 +358,7 @@ const methods = {
 				capabilities: {
 					modem: has_modem,
 					fan: has_fan,
+					fan_path,
 					ota: has_ota,
 					ota_path,
 					openbox: has_openbox

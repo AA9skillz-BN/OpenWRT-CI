@@ -33,7 +33,7 @@ class Fm350ModeTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, success, result.stderr)
                 if success:
                     invoked = result.stdout.splitlines()
-                    self.assertIn("/repo/Scripts/AP3000M/fancontrol/fix-confirm.py", invoked)
+                    self.assertNotIn("/repo/Scripts/AP3000M/fancontrol/fix-confirm.py", invoked)
                     self.assertIn("/repo/Scripts/AP3000M/fm350/fix-pdp-dns.py", invoked)
                     self.assertIn("/repo/Scripts/AP3000M/fm350/fix-packaging.py", invoked)
                     self.assertIn("/repo/.github/scripts/ap3000m_assets.py", invoked)

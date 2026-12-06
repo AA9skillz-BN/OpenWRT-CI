@@ -10,7 +10,6 @@ import unittest
 INTEGRATION_TESTS = frozenset((
     "test_ap_openclash.py",
     "test_ap_turboacc.py",
-    "test_fancontrol_ui.py",
     "test_fm350_packaging.py",
     "test_fm350_pdp.py",
     "test_ota_mirrors.py",

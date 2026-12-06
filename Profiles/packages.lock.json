@@ -97,11 +97,12 @@
       "luci-app-fm350"
     ]
   },
-  "fancontrol": {
-    "url": "https://github.com/LianXia233/luci-app-airpi3000m-fancontrol.git",
-    "commit": "27e9c67f85fde1850db6e265d1b4273786eb075a",
-    "directory": "luci-app-airpi3000m-fancontrol",
+  "zwrt-fancontrol": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol.git",
+    "commit": "b268e88571f83724ca5f9a78710f7df90aae06bf",
+    "directory": "luci-app-zwrt-fancontrol",
     "replaces": [
+      "luci-app-zwrt-fancontrol",
       "luci-app-airpi-fancontrol",
       "airpi-gpio-fan"
     ]

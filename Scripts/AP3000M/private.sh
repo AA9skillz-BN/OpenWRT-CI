@@ -25,8 +25,6 @@ python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/system-defaults.py" --tree .
 python3 "$GITHUB_WORKSPACE/.github/scripts/ap3000m-repack.py" patch-ib --tree .
 
 # Apply the unified structural-anchor patches (compatible with locked, latest, and auto modes).
-python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/fancontrol/fix-confirm.py" \
-	package/luci-app-airpi3000m-fancontrol
 python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/fm350/fix-pdp-dns.py" \
 	package/luci-app-fm350
 python3 "$GITHUB_WORKSPACE/Scripts/AP3000M/fm350/fix-packaging.py" \

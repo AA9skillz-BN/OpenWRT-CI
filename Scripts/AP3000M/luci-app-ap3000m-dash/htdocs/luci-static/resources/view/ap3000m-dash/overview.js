@@ -547,7 +547,7 @@ return view.extend({
 			quickNav.innerHTML = '';
 			if (hasModem) quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/modem/fm350') }, 'FM350'));
 			if (caps.openbox) quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/services/openbox') }, 'Open-Box'));
-			if (caps.fan) quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/status/airpi-fancontrol') }, '风扇'));
+			if (caps.fan) quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url(caps.fan_path || 'admin/status/zwrt-fancontrol') }, '风扇'));
 			if (caps.ota) quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url(caps.ota_path || 'admin/system/zwrt-ota') }, 'OTA'));
 			quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/network/network') }, '接口'));
 			quickNav.appendChild(E('a', { 'class': 'dt-qlink', 'href': L.url('admin/status/overview') }, '原生详览'));

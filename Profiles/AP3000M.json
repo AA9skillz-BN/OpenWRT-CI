@@ -16,7 +16,7 @@
     "kmod-nft-offload",
     "kmod-tcp-bbr",
     "luci-app-fm350",
-    "luci-app-airpi-fancontrol",
+    "luci-app-zwrt-fancontrol",
     "luci-app-zwrt-ota",
     "jq",
     "kmod-airpi-gpio-fan",
@@ -61,7 +61,7 @@
     "aurora",
     "aurora-config",
     "fm350",
-    "fancontrol",
+    "zwrt-fancontrol",
     "turboacc",
     "openclash"
   ],
@@ -133,18 +133,63 @@
       "executable": true
     },
     {
-      "path": "/www/luci-static/resources/view/airpi-fancontrol/fancontrol.js",
-      "build_source": "package/luci-app-airpi3000m-fancontrol/luci-app-airpi-fancontrol/htdocs/luci-static/resources/view/airpi-fancontrol/fancontrol.js"
+      "path": "/etc/config/zwrt_fancontrol",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/config/zwrt_fancontrol"
     },
     {
-      "path": "/usr/share/luci/menu.d/luci-app-airpi-fancontrol.json",
-      "build_source": "package/luci-app-airpi3000m-fancontrol/luci-app-airpi-fancontrol/files/usr/share/luci/menu.d/luci-app-airpi-fancontrol.json",
-      "luci_view_entry": "admin/status/airpi-fancontrol",
-      "luci_view_build_root": "package/luci-app-airpi3000m-fancontrol/luci-app-airpi-fancontrol/htdocs/luci-static/resources/view"
+      "path": "/etc/init.d/zwrt-fancontrol",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/init.d/zwrt-fancontrol",
+      "executable": true
     },
     {
-      "path": "/etc/config/airpi-fan",
-      "build_source": "package/luci-app-airpi3000m-fancontrol/luci-app-airpi-fancontrol/files/etc/config/airpi-fan"
+      "path": "/etc/uci-defaults/99-zwrt-fancontrol",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/uci-defaults/99-zwrt-fancontrol",
+      "executable": true
+    },
+    {
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fancontrol",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/lib/upgrade/keep.d/luci-app-zwrt-fancontrol"
+    },
+    {
+      "path": "/usr/share/ucode/zwrt_fan/core.uc",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/ucode/zwrt_fan/core.uc"
+    },
+    {
+      "path": "/usr/bin/zwrt-fand",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fand",
+      "executable": true
+    },
+    {
+      "path": "/usr/bin/zwrt-fanctl",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fanctl",
+      "executable": true
+    },
+    {
+      "path": "/usr/bin/airpi-fanctl",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/airpi-fanctl",
+      "executable": true
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
+      "luci_view_entry": "admin/status/zwrt-fancontrol",
+      "luci_view_build_root": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fancontrol.json",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/rpcd/acl.d/luci-app-zwrt-fancontrol.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/zwrt-fancontrol.uc",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/rpcd/ucode/zwrt-fancontrol.uc"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fancontrol/overview.js",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fancontrol/overview.css",
+      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.css"
     },
     {
       "path": "/bin/config_generate",
