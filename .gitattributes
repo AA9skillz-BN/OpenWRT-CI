@@ -5,3 +5,10 @@
 Scripts/** text eol=lf
 .github/** text eol=lf
 docs/** text eol=lf
+# 二进制资源必须声明 binary，避免被 Scripts/** 的 text eol=lf 破坏 PNG 魔数（\r\n）
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

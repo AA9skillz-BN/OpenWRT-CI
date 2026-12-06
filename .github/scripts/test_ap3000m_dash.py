@@ -32,6 +32,10 @@ class Ap3000mDashboardTests(unittest.TestCase):
         for aurora_token in ("--surface-sunken", "--success", "--warning", "--radius-base", "body[data-bg]"):
             self.assertIn(aurora_token, dash_css)
 
+        png_bytes = (DASH_DIR / "htdocs/luci-static/resources/view/ap3000m-dash/ap3000m-model.png").read_bytes()
+        self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"),
+                        "ap3000m-model.png must retain valid PNG binary header (check .gitattributes)")
+
         menu = json.loads((DASH_DIR / "root/usr/share/luci/menu.d/luci-app-ap3000m-dash.json").read_text(encoding="utf-8"))
         self.assertEqual(menu["admin/status/dashboard"]["order"], 0)
         self.assertEqual(menu["admin/status/dashboard"]["action"]["path"], "ap3000m-dash/overview")
