@@ -99,7 +99,7 @@
   },
   "zwrt-fancontrol": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol.git",
-    "commit": "b268e88571f83724ca5f9a78710f7df90aae06bf",
+    "commit": "1ac7d6fa25d20d4c7a5cd6c2ec96f866577c331a",
     "directory": "luci-app-zwrt-fancontrol",
     "replaces": [
       "luci-app-zwrt-fancontrol",
