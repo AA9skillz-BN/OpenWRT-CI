@@ -8,6 +8,7 @@ import re
 import subprocess
 
 from build_snapshot import replay
+import profile_registry
 
 EXCLUDED = {"video", "pon_drivers", "pon_userspace", "routing", "telephony"}
 
@@ -25,7 +26,18 @@ def sha(value):
 def resolve(repo, name, url, branch, mode):
     if mode not in ("locked", "latest"):
         raise ValueError("source mode must be locked or latest")
-    data = json.loads((repo / "Profiles/sources.lock.json").read_text(encoding="utf-8"))[name]
+    locks = json.loads((repo / "Profiles/sources.lock.json").read_text(encoding="utf-8"))
+    lock_key = name
+    if lock_key not in locks and (repo / "Profiles" / f"{name}.json").is_file():
+        prof = profile_registry.load_profile(repo, name)
+        candidate = profile_registry.source_lock_key(name, prof)
+        if candidate in locks:
+            lock_key = candidate
+    if lock_key not in locks:
+        if mode == "latest":
+            return {"url": url, "branch": branch, "commit": "", "feeds": {}}
+        raise ValueError(f"source lock missing entry for {name}")
+    data = locks[lock_key]
     if mode == "locked":
         if (url.removesuffix(".git"), branch) != (data["url"].removesuffix(".git"), data["branch"]):
             raise ValueError("source differs from version lock; select latest explicitly or update the lock")

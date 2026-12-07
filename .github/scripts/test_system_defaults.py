@@ -6,7 +6,7 @@ import unittest
 
 from _test_helpers import BASH, REPO, load_module, run_bash, write_lf
 
-sys_defaults = load_module("Scripts/AP3000M/system-defaults.py", "ap3000m_system_defaults")
+sys_defaults = load_module("Devices/AP3000M/hooks/system-defaults.py", "ap3000m_system_defaults")
 
 IMMORTAL_CONFIG_GENERATE = """#!/bin/sh
 generate_static_network() {
@@ -113,19 +113,19 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             "/etc/uci-defaults/99-ap3000m-rdnis-cron",
         ):
             self.assertIn(retired, profile["forbidden_files"])
-        self.assertFalse((REPO / "Scripts/AP3000M/net-tune/20-ap3000m-net-tune").exists())
-        self.assertFalse((REPO / "Scripts/AP3000M/rdnis-guard/99-ap3000m-rdnis-cron").exists())
-        self.assertFalse((REPO / "Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard-boot").exists())
+        self.assertFalse((REPO / "Devices/AP3000M/files/net-tune/20-ap3000m-net-tune").exists())
+        self.assertFalse((REPO / "Devices/AP3000M/files/rdnis-guard/99-ap3000m-rdnis-cron").exists())
+        self.assertFalse((REPO / "Devices/AP3000M/files/rdnis-guard/ap3000m-rdnis-guard-boot").exists())
         required = {item["path"]: item for item in profile["required_files"]}
         expected_sources = {
-            "/usr/share/ap3000m/fm350-common.sh": ("Scripts/AP3000M/fm350/fm350-common.sh", False),
-            "/etc/uci-defaults/98-ap3000m-gpt-fix": ("Scripts/AP3000M/98-ap3000m-gpt-fix", True),
-            "/etc/hotplug.d/net/90-ap3000m-net-tune": ("Scripts/AP3000M/net-tune/90-ap3000m-net-tune", True),
-            "/etc/hotplug.d/iface/90-ap3000m-iface-tune": ("Scripts/AP3000M/net-tune/90-ap3000m-iface-tune", True),
-            "/etc/sysctl.d/99-ap3000m-tune.conf": ("Scripts/AP3000M/net-tune/99-ap3000m-tune.conf", False),
-            "/usr/sbin/ap3000m": ("Scripts/AP3000M/toolbox/ap3000m", True),
-            "/usr/sbin/ap": ("Scripts/AP3000M/toolbox/ap", True),
-            "/etc/zwrt-ota.env": ("Scripts/AP3000M/zwrt-ota.env", False),
+            "/usr/share/ap3000m/fm350-common.sh": ("Devices/AP3000M/files/fm350/fm350-common.sh", False),
+            "/etc/uci-defaults/98-ap3000m-gpt-fix": ("Devices/AP3000M/files/98-ap3000m-gpt-fix", True),
+            "/etc/hotplug.d/net/90-ap3000m-net-tune": ("Devices/AP3000M/files/net-tune/90-ap3000m-net-tune", True),
+            "/etc/hotplug.d/iface/90-ap3000m-iface-tune": ("Devices/AP3000M/files/net-tune/90-ap3000m-iface-tune", True),
+            "/etc/sysctl.d/99-ap3000m-tune.conf": ("Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf", False),
+            "/usr/sbin/ap3000m": ("Devices/AP3000M/files/toolbox/ap3000m", True),
+            "/usr/sbin/ap": ("Devices/AP3000M/files/toolbox/ap", True),
+            "/etc/zwrt-ota.env": ("Devices/AP3000M/files/zwrt-ota.env", False),
         }
         for path, (src, exe) in expected_sources.items():
             self.assertEqual(required[path]["source"], src)
@@ -144,13 +144,13 @@ class Ap3000mDefaultsTests(unittest.TestCase):
         )
         self.assertEqual(required["/bin/config_generate"]["build_source"], "package/base-files/files/bin/config_generate")
         self.assertEqual(required["/etc/config/dhcp"]["build_source"], "package/network/services/dnsmasq/files/dhcp.conf")
-        tune_conf = (REPO / "Scripts/AP3000M/net-tune/99-ap3000m-tune.conf").read_text(encoding="utf-8")
+        tune_conf = (REPO / "Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf").read_text(encoding="utf-8")
         self.assertIn("net.core.rps_sock_flow_entries=32768", tune_conf)
         self.assertIn("net.core.netdev_budget=600", tune_conf)
 
     @unittest.skipUnless(BASH, "bash required")
     def test_gpt_fix_runs_only_for_ap3000m_with_unaligned_backup_header(self):
-        source = (REPO / "Scripts/AP3000M/98-ap3000m-gpt-fix").read_text(encoding="utf-8")
+        source = (REPO / "Devices/AP3000M/files/98-ap3000m-gpt-fix").read_text(encoding="utf-8")
         adapted = (
             source.replace("/tmp/sysinfo/board_name", '"$TASK_TMP/board_name"')
             .replace('[ -b /dev/mmcblk0 ]', '[ -e "$TASK_TMP/mmcblk0" ]')

@@ -9,7 +9,7 @@ from pathlib import Path
 from _test_helpers import REPO, load_module
 
 build = load_module("device-build.py", "zwrt_device_build")
-repack = load_module("ap3000m-repack.py", "zwrt_repack")
+repack = load_module("device-repack.py", "zwrt_repack")
 
 
 class ZwrtThemeIntegrationTests(unittest.TestCase):
@@ -26,18 +26,18 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
         core_wf = (REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8")
         self.assertIn('echo "WRT_MARK=ZWRT"', core_wf)
 
-        banner = (REPO / "Scripts/AP3000M/banner").read_text(encoding="utf-8")
+        banner = (REPO / "Devices/AP3000M/files/banner").read_text(encoding="utf-8")
         self.assertIn("ZWRT", banner)
         # No OpenWrt base-files sed macros (%D/%V/...) so byte-for-byte payload verification stays exact.
         self.assertNotIn("%", banner)
 
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         by_path = {item["path"]: item for item in profile["required_files"]}
-        self.assertEqual(by_path["/etc/banner"]["source"], "Scripts/AP3000M/banner")
+        self.assertEqual(by_path["/etc/banner"]["source"], "Devices/AP3000M/files/banner")
 
     def test_external_plugin_lock_profile_and_workflow_contract(self):
         self.assertFalse(
-            (REPO / "Scripts/AP3000M/luci-theme-zwrt").exists(),
+            (REPO / "Devices/AP3000M/luci-theme-zwrt").exists(),
             "luci-theme-zwrt is maintained in AA9skillz-BN/luci-theme-zwrt; avoid inline duplication",
         )
 
@@ -53,7 +53,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
         self.assertIn("zwrt", profile["packages"])
         self.assertIn("luci-theme-zwrt", profile["required_packages"])
         self.assertIn("luci-theme-aurora", profile["required_packages"])
-        self.assertIn("luci-app-ap3000m-dash", profile["required_packages"])
+        self.assertIn("luci-app-zwrt-dash", profile["required_packages"])
 
         by_path = {item["path"]: item for item in profile["required_files"]}
         for path, expected_build_src in (
@@ -79,7 +79,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
         self.assertEqual(menu_entry.get("luci_view_build_root"), "package/luci-theme-zwrt/htdocs/luci-static/resources/view")
         self.assertTrue(by_path["/etc/uci-defaults/30_luci-theme-zwrt"].get("executable"))
 
-        ap_cfg = (REPO / "Config/AP3000M.txt").read_text(encoding="utf-8")
+        ap_cfg = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-theme-zwrt=y", ap_cfg)
         ap_wf = (REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8")
         self.assertIn("WRT_THEME: zwrt", ap_wf)
@@ -112,9 +112,10 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
 
     def test_fast_repack_stages_external_zwrt_theme_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        prefix = "package/luci-theme-zwrt/"
         zwrt_items = [
             item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(repack.ZWRT_BUILD_PREFIX)
+            if item.get("build_source", "").startswith(prefix)
         ]
         self.assertEqual(len(zwrt_items), 26)
 
@@ -132,7 +133,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-theme-zwrt\n", encoding="utf-8")
             for item in zwrt_items:
-                rel = item["build_source"].removeprefix(repack.ZWRT_BUILD_PREFIX)
+                rel = item["build_source"].removeprefix(prefix)
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -156,6 +157,8 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
                         "commit": sha_v1,
                         "directory": "luci-theme-zwrt",
                         "replaces": ["luci-theme-zwrt"],
+                        "repack_prefix": prefix,
+                        "repack_dirs": ["www/luci-static/zwrt/wallpapers"],
                     }
                 }),
                 encoding="utf-8",
@@ -164,14 +167,14 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             # 1. base mode skips overlay
             ov_base = root / "ov-base"
             ov_base.mkdir()
-            info_base = repack.stage_external_zwrt_theme(fake_repo, ov_base, mode="base")
+            info_base = repack.stage_external_plugin(fake_repo, ov_base, "zwrt", device="AP3000M", mode="base")
             self.assertEqual(info_base["files"], [])
             self.assertIsNone(info_base["commit"])
 
             # 2. latest mode overlays v2 and sets +x on 30_luci-theme-zwrt
             ov_latest = root / "ov-latest"
             ov_latest.mkdir()
-            info_latest = repack.stage_external_zwrt_theme(fake_repo, ov_latest, mode="latest")
+            info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
             self.assertEqual(len(info_latest["files"]), 26)
             self.assertEqual(
@@ -188,7 +191,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             git("commit", "-qm", "v3-broken")
             ov_auto = root / "ov-auto"
             ov_auto.mkdir()
-            info_auto = repack.stage_external_zwrt_theme(fake_repo, ov_auto, mode="auto")
+            info_auto = repack.stage_external_plugin(fake_repo, ov_auto, "zwrt", device="AP3000M", mode="auto")
             self.assertTrue(info_auto["fallback"])
             self.assertEqual(info_auto["commit"], sha_v1)
             self.assertEqual(info_auto["mode"], "locked")

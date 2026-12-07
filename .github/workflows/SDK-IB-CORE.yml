@@ -1,0 +1,404 @@
+# SPDX-License-Identifier: MIT
+# ZWRT L2 Official SDK + ImageBuilder reusable core (5-8 min builds for upstream-supported stable devices).
+# Builder and publisher run in isolated jobs with strict read-only vs write permissions.
+name: SDK-IB-CORE
+
+on:
+  workflow_call:
+    inputs:
+      WRT_PROFILE:
+        description: Required device profile in Profiles/
+        required: true
+        type: string
+      WRT_RELEASE_VERSION:
+        description: Upstream release version (e.g. 24.10.1); defaults to profile.sdk_ib.release_version
+        required: false
+        default: ''
+        type: string
+      WRT_MIRROR_BASE:
+        description: Upstream download base URL; defaults to profile.sdk_ib.mirror_base
+        required: false
+        default: ''
+        type: string
+      WRT_PLUGIN_MODE:
+        description: Resolve plugin branch commits with per-plugin lock fallback (auto), strict latest, or locked
+        default: auto
+        required: false
+        type: string
+      WRT_EXTRA_PACKAGES:
+        description: Optional space-separated ImageBuilder package overrides
+        required: false
+        default: ''
+        type: string
+      WRT_PUBLISH:
+        description: Publish a validated release; false uploads firmware artifacts only
+        required: false
+        default: true
+        type: boolean
+
+env:
+  WRT_PROFILE: ${{ inputs.WRT_PROFILE }}
+  WRT_PLUGIN_MODE: ${{ inputs.WRT_PLUGIN_MODE }}
+
+jobs:
+  prepare-release:
+    name: Prepare immutable build identity
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      date: ${{ steps.identity.outputs.date }}
+      tag: ${{ steps.identity.outputs.tag }}
+      tag_created: ${{ steps.reserve.outputs.created }}
+    steps:
+      - name: Fail fast if Build logic checks failed
+        if: ${{ inputs.WRT_PUBLISH }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_REF#refs/heads/}"
+          for attempt in $(seq 1 20); do
+            query_logic() {
+              jq -r --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg sha "$GITHUB_SHA" '
+                [.workflow_runs[]
+                 | select(.head_repository.full_name == $repo and .head_branch == $branch
+                          and .head_sha == $sha and (.event == "push" or .event == "workflow_dispatch"))]
+                | sort_by(.id) | last
+                | if . == null then "missing"
+                  elif .status == "completed" then (.conclusion // "unknown")
+                  else .status end
+              '
+            }
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/BUILD-CHECKS.yml/runs?head_sha=$GITHUB_SHA&per_page=100")
+            status=$(query_logic <<< "$runs")
+            if [ "$status" = "missing" ]; then
+              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/BUILD-CHECKS.yml/runs?per_page=100")
+              status=$(query_logic <<< "$runs")
+            fi
+            case "$status" in
+              success)
+                echo "Build logic checks already passed for $GITHUB_SHA"
+                exit 0
+                ;;
+              queued|in_progress|waiting|requested|pending)
+                echo "Build logic checks for $GITHUB_SHA are $status (wait $attempt/20)..."
+                sleep 15
+                ;;
+              missing)
+                if [ "$attempt" -le 3 ]; then
+                  sleep 10
+                else
+                  echo "No Build logic checks run found for $GITHUB_SHA on $branch." >&2
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "Build logic checks for $GITHUB_SHA ended with '$status'." >&2
+                exit 1
+                ;;
+            esac
+          done
+
+      - name: Select build date and tag
+        id: identity
+        env:
+          REQ_VERSION: ${{ inputs.WRT_RELEASE_VERSION }}
+        run: |
+          set -euo pipefail
+          WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")
+          SAFE_VER=${REQ_VERSION:-sdkib}
+          SAFE_VER=${SAFE_VER//\//-}
+          WRT_RELEASE_TAG="${WRT_PROFILE}-sdkib-${SAFE_VER}-${WRT_DATE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            WRT_RELEASE_TAG="preview-$WRT_RELEASE_TAG"
+          fi
+          git check-ref-format "refs/tags/$WRT_RELEASE_TAG"
+          echo "date=$WRT_DATE" >> "$GITHUB_OUTPUT"
+          echo "tag=$WRT_RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Reserve exact release tag before compilation
+        id: reserve
+        if: ${{ inputs.WRT_PUBLISH }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.identity.outputs.tag }}
+        run: |
+          set -euo pipefail
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG")
+          existing=$(jq -r --arg ref "refs/tags/$RELEASE_TAG" '.[] | select(.ref == $ref) | .object | .type + ":" + .sha' <<< "$refs")
+          if [ -n "$existing" ]; then
+            test "$existing" = "commit:$GITHUB_SHA" || { echo 'Release tag points to a different object' >&2; exit 1; }
+            echo 'created=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
+          test "$head" = "$GITHUB_SHA" || {
+            echo 'Branch advanced before tag reservation.' >&2
+            exit 1
+          }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" > reserved-tag.json
+          jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg sha "$GITHUB_SHA" \
+            '.ref == $ref and .object.type == "commit" and .object.sha == $sha' reserved-tag.json
+          echo 'created=true' >> "$GITHUB_OUTPUT"
+
+  core:
+    name: SDK-IB ${{ inputs.WRT_PROFILE }}
+    needs: prepare-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+      firmware_artifact: ${{ steps.resolve.outputs.firmware_artifact }}
+    env:
+      WRT_DATE: ${{ needs.prepare-release.outputs.date }}
+      WRT_RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+    steps:
+      - name: Checkout Projects
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install SDK and ImageBuilder host prerequisites
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -yqq update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential device-tree-compiler file gawk gettext git \
+            libncurses-dev libssl-dev python3 rsync squashfs-tools \
+            u-boot-tools unzip zstd
+          sudo mkdir -p /mnt/sdk_ib/cache /mnt/sdk_ib/sdk /mnt/sdk_ib/ib /mnt/sdk_ib/overlay /mnt/sdk_ib/stage/wrt/upload /mnt/sdk_ib/stage/build-reports
+          sudo chown -R "$USER:$USER" /mnt/sdk_ib
+
+      - name: Resolve official SDK and ImageBuilder digests
+        id: resolve
+        env:
+          REQ_VERSION: ${{ inputs.WRT_RELEASE_VERSION }}
+          REQ_MIRROR: ${{ inputs.WRT_MIRROR_BASE }}
+        run: |
+          set -euo pipefail
+          echo "release_tag=$WRT_RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "firmware_artifact=firmware-$WRT_PROFILE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 .github/scripts/sdk-ib-build.py resolve \
+            --profile "$WRT_PROFILE" \
+            --repo . \
+            --version "$REQ_VERSION" \
+            --mirror-base "$REQ_MIRROR" \
+            --out /mnt/sdk_ib/stage/build-reports/sdk-ib-manifest.json
+
+      - name: Restore official SDK and ImageBuilder archive cache
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: /mnt/sdk_ib/cache
+          key: ${{ steps.resolve.outputs.cache_key }}
+
+      - name: Fetch, SHA-256 verify, and extract SDK and ImageBuilder
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/sdk-ib-build.py fetch \
+            --manifest /mnt/sdk_ib/stage/build-reports/sdk-ib-manifest.json \
+            --cache-dir /mnt/sdk_ib/cache \
+            --sdk-dir /mnt/sdk_ib/sdk \
+            --ib-dir /mnt/sdk_ib/ib
+
+      - name: Compile Firmware
+        env:
+          EXTRA_PACKAGES: ${{ inputs.WRT_EXTRA_PACKAGES }}
+          IMAGE_DEVICE: ${{ steps.resolve.outputs.image_device }}
+          WRT_BUILD_REPORTS: /mnt/sdk_ib/stage/build-reports
+        run: |
+          set -euo pipefail
+          # Clone & validate declared external/ZWRT packages into SDK.
+          python3 .github/scripts/device-build.py packages \
+            --profile "$WRT_PROFILE" \
+            --repo "$GITHUB_WORKSPACE" \
+            --tree /mnt/sdk_ib/sdk
+
+          python3 .github/scripts/sdk-ib-build.py prepare-packages \
+            --profile "$WRT_PROFILE" \
+            --repo "$GITHUB_WORKSPACE" \
+            --sdk-dir /mnt/sdk_ib/sdk \
+            --ib-dir /mnt/sdk_ib/ib \
+            --extra-packages "$EXTRA_PACKAGES" \
+            --packages-out /mnt/sdk_ib/packages.txt \
+            --compile-targets-out /mnt/sdk_ib/compile-targets.txt
+
+          if [ -s /mnt/sdk_ib/compile-targets.txt ]; then
+            (
+              cd /mnt/sdk_ib/sdk
+              make defconfig
+              while IFS= read -r pkg; do
+                [ -n "$pkg" ] || continue
+                make "package/${pkg}/compile" -j"$(nproc)" || make "package/${pkg}/compile" -j1 V=s
+              done < /mnt/sdk_ib/compile-targets.txt
+            )
+            python3 .github/scripts/sdk-ib-build.py prepare-packages \
+              --profile "$WRT_PROFILE" \
+              --repo "$GITHUB_WORKSPACE" \
+              --sdk-dir /mnt/sdk_ib/sdk \
+              --ib-dir /mnt/sdk_ib/ib \
+              --extra-packages "$EXTRA_PACKAGES" \
+              --packages-out /mnt/sdk_ib/packages.txt
+          fi
+
+          python3 .github/scripts/device_assets.py stage-overlay \
+            --profile "$WRT_PROFILE" \
+            --repo "$GITHUB_WORKSPACE" \
+            --overlay /mnt/sdk_ib/overlay \
+            --tag "$WRT_RELEASE_TAG" \
+            --ib-dir /mnt/sdk_ib/ib \
+            --clean
+
+          PACKAGES=$(cat /mnt/sdk_ib/packages.txt)
+          make -C /mnt/sdk_ib/ib image \
+            PROFILE="$IMAGE_DEVICE" \
+            PACKAGES="$PACKAGES" \
+            FILES="/mnt/sdk_ib/overlay"
+
+      - name: Verify and Package Device Firmware
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/sdk-ib-build.py package \
+            --profile "$WRT_PROFILE" \
+            --repo "$GITHUB_WORKSPACE" \
+            --ib-dir /mnt/sdk_ib/ib \
+            --sdk-dir /mnt/sdk_ib/sdk \
+            --overlay-dir /mnt/sdk_ib/overlay \
+            --upload-dir /mnt/sdk_ib/stage/wrt/upload \
+            --reports-dir /mnt/sdk_ib/stage/build-reports \
+            --manifest /mnt/sdk_ib/stage/build-reports/sdk-ib-manifest.json \
+            --packages-file /mnt/sdk_ib/packages.txt \
+            --tag "$WRT_RELEASE_TAG" \
+            --ci-commit "$GITHUB_SHA"
+
+      - name: Upload Validated Firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.resolve.outputs.firmware_artifact }}
+          path: |
+            /mnt/sdk_ib/stage/wrt/upload/*
+            /mnt/sdk_ib/stage/build-reports/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload ImageBuilder Artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: imagebuilder-${{ inputs.WRT_PROFILE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /mnt/sdk_ib/cache/*imagebuilder*.tar.*
+            /mnt/sdk_ib/ib/bin/targets/*/*/*.manifest
+            /mnt/sdk_ib/stage/build-reports/sdk-ib-manifest.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish:
+    name: Publish verified device artifact
+    needs: core
+    if: ${{ inputs.WRT_PUBLISH && needs.core.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: firmware-release-${{ needs.core.outputs.release_tag }}
+      cancel-in-progress: false
+    env:
+      BUILD_SHA: ${{ github.sha }}
+      RELEASE_TAG: ${{ needs.core.outputs.release_tag }}
+    steps:
+      - name: Checkout trusted release verification
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            Profiles
+      - name: Require successful build logic checks for the built commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/release-evidence.py logic
+      - name: Download this run artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.core.outputs.firmware_artifact }}
+          path: ./release
+      - name: Verify transferred firmware provenance and checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/release-evidence.py local
+      - name: Verify reserved tag points to the built commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/release-evidence.py tag
+      - name: Refuse overwriting any existing release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/release-evidence.py new
+      - name: Mark pipeline draft ownership
+        run: |
+          printf '\n<!-- firmware-ci: repo=%s run=%s attempt=%s sha=%s tag=%s started=%s -->\n' \
+            "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" \
+            "$RELEASE_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> ./release/build-reports/release-notes.md
+      - name: Create validated draft
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/release-evidence.py draft
+      - name: Verify uploaded release asset digests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+        run: python3 .github/scripts/release-evidence.py uploaded
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+        run: python3 .github/scripts/release-evidence.py publish
+      - name: Remove this run's failed draft
+        if: ${{ failure() || cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          marker="<!-- firmware-ci: repo=$GITHUB_REPOSITORY run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT sha=$GITHUB_SHA tag=$RELEASE_TAG started="
+          id=$(jq -r --arg tag "$RELEASE_TAG" --arg marker "$marker" \
+            '[.[][] | select(.draft == true and .tag_name == $tag and ((.body // "") | contains($marker)))]
+             | if length == 1 then .[0].id else empty end' releases.json)
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/$id" > draft.json
+            if jq -e --arg tag "$RELEASE_TAG" --arg marker "$marker" \
+              '.draft == true and .tag_name == $tag and ((.body // "") | contains($marker))' draft.json >/dev/null; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            fi
+          fi
+
+  cleanup-build-tag:
+    name: Remove this run's unbuilt tag
+    needs: [prepare-release, core]
+    if: ${{ always() && needs.prepare-release.outputs.tag_created == 'true' && needs.core.result != 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Remove only the unchanged reserved tag without a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          if jq -e --arg tag "$RELEASE_TAG" '.[][] | select(.tag_name == $tag)' releases.json >/dev/null; then
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > reserved-tag.json
+          if jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha' reserved-tag.json >/dev/null; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE_TAG"
+          fi

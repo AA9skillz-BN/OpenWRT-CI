@@ -21,12 +21,12 @@ TAG = "AP3000M-immortalwrt-master-26.11.26-12.30.45-123-1"
 
 class ReleaseRecoveryTests(unittest.TestCase):
     def test_logic_tag_and_attachments_gate_all_publication_paths(self):
-        for name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "AP3000M-Fast-Repack.yml"):
+        for name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
             workflow = yaml.safe_load((REPO / ".github/workflows" / name).read_text(encoding="utf-8"))
             job = workflow["jobs"]["publish"]
             phases = [step.get("run", "").split("release-evidence.py ", 1)[1].strip()
                       for step in job["steps"] if "release-evidence.py " in step.get("run", "")]
-            tag = "tag" if name == "DEVICE-CORE.yml" else "tag --create-tag"
+            tag = "tag" if name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml") else "tag --create-tag"
             self.assertLess(phases.index("logic"), phases.index(tag), name)
             self.assertLess(phases.index(tag), phases.index("draft"), name)
             self.assertLess(phases.index("draft"), phases.index("uploaded"), name)

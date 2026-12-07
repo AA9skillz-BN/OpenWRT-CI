@@ -243,7 +243,7 @@ jobs:
         echo "release_tag=$WRT_RELEASE_TAG" >> "$GITHUB_OUTPUT"
         echo "firmware_artifact=firmware-$WRT_PROFILE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
         test -f "Profiles/$WRT_PROFILE.json"
-        test -f "Config/$WRT_PROFILE.txt"
+        python3 -c 'import sys; sys.path.insert(0, ".github/scripts"); import profile_registry as pr; from pathlib import Path; p = pr.config_path(Path("."), sys.argv[1], pr.load_profile(Path("."), sys.argv[1])); assert p.is_file(), f"Missing device config: {p}"' "$WRT_PROFILE"
     - name: Clone Code
       id: clone-code
       run: |
@@ -273,11 +273,26 @@ jobs:
         cd ./wrt/
         python3 "$GITHUB_WORKSPACE/.github/scripts/device-build.py" packages
         bash "$GITHUB_WORKSPACE/Scripts/Handles.sh"
+    - name: Apply Non-Upstream Target Patches
+      working-directory: ./wrt
+      run: python3 "$GITHUB_WORKSPACE/.github/scripts/apply-target-patches.py" --profile "$WRT_PROFILE" --repo "$GITHUB_WORKSPACE" --tree .
     - name: Apply Device Source and Files
       working-directory: ./wrt
       env:
         GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-      run: bash "$GITHUB_WORKSPACE/Scripts/$WRT_PROFILE/private.sh"
+      run: |
+        set -euo pipefail
+        hook=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import profile_registry as pr; from pathlib import Path; p = pr.prepare_hook(Path(sys.argv[2]), sys.argv[3]); print(p or "")' "$GITHUB_WORKSPACE/.github/scripts" "$GITHUB_WORKSPACE" "$WRT_PROFILE")
+        if [ -n "$hook" ]; then
+          bash "$hook"
+        else
+          echo "No device prepare hook configured for $WRT_PROFILE; staging base files directly."
+          python3 "$GITHUB_WORKSPACE/.github/scripts/device_assets.py" stage-base-files \
+            --profile "$WRT_PROFILE" \
+            --repo "$GITHUB_WORKSPACE" \
+            --tree . \
+            --tag "${WRT_RELEASE_TAG:?missing release tag}"
+        fi
     - name: Custom Settings
       run: |
         cd ./wrt/
@@ -299,7 +314,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ~/.rustup/toolchains/${{ steps.rust-ver.outputs.version }}-x86_64-unknown-linux-gnu
-        key: ci-rustup-ubuntu2404-aarch64-musl-${{ steps.rust-ver.outputs.version }}
+        key: ci-rustup-ubuntu2404-${{ inputs.WRT_PROFILE }}-${{ steps.rust-ver.outputs.version }}
     - name: Prepare Rust Toolchain
       if: ${{ !inputs.WRT_TEST }}
       working-directory: ./wrt
@@ -560,7 +575,9 @@ jobs:
       with:
         ref: ${{ github.sha }}
         persist-credentials: false
-        sparse-checkout: .github/scripts
+        sparse-checkout: |
+          .github/scripts
+          Profiles
     - name: Require successful build logic checks for the built commit
       env:
         GH_TOKEN: ${{secrets.GITHUB_TOKEN}}

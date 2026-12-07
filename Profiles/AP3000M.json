@@ -1,12 +1,86 @@
 {
   "title": "AirPi AP3000M",
+  "model_id": "ap3000m",
+  "workflow": ".github/workflows/AP3000M.yml",
+  "legacy_workflows": [
+    "AP3000M-Fast-Repack.yml"
+  ],
+  "build_mode": "source",
+  "target": "mediatek",
+  "subtarget": "filogic",
+  "arch": "aarch64_cortex-a53",
+  "openclash_arch": "arm64",
+  "openclash_metadata_name": "ap3000m-core.json",
+  "source_channel": "AP3000M",
+  "device_dir": "Devices/AP3000M",
+  "config_file": "Devices/AP3000M/config.txt",
+  "prepare_hook": "Devices/AP3000M/hooks/private.sh",
+  "system_defaults_hook": "Devices/AP3000M/hooks/system-defaults.py",
+  "target_patches_dir": "Devices/AP3000M/target-patches",
+  "ib_device_mk": "target/linux/mediatek/image/filogic.mk",
+  "wifi_radio_defaults": "ap3000m",
+  "image_format": "sysupgrade-tar",
   "image_device": "airpi_ap3000m",
   "supported_device": "airpi,ap3000m",
+  "ota": {
+    "enabled": true,
+    "compat_symlink": "usr/sbin/ap3000m-ota"
+  },
+  "repack_plugins": [
+    "zwrt",
+    "zwrt-dash",
+    "zwrt-ota",
+    "zwrt-fancontrol",
+    "zwrt-turboacc"
+  ],
+  "plugin_hooks": {
+    "fm350": [
+      "Devices/AP3000M/hooks/fm350/fix-pdp-dns.py",
+      "Devices/AP3000M/hooks/fm350/fix-packaging.py"
+    ]
+  },
+  "sysupgrade_keep": [
+    "/etc/zwrt-ota-pending",
+    "/etc/zwrt-ota-result",
+    "/etc/zwrt-ota-backups",
+    "/etc/zwrt-ota-post.sh",
+    "/etc/zwrt-ota-post.pending",
+    "/etc/zwrt-ota-post.log",
+    "/etc/ap3000m-openbox-tune.state",
+    "/opt/open-box",
+    "/etc/init.d/openbox",
+    "/etc/init.d/openbox-panel",
+    "/etc/rc.d/S98openbox-panel",
+    "/etc/rc.d/S99openbox",
+    "/usr/share/luci/menu.d/luci-app-openbox.json",
+    "/usr/share/rpcd/acl.d/luci-app-openbox.json",
+    "/www/luci-static/resources/view/openbox"
+  ],
+  "rc_symlinks": [
+    [
+      "etc/rc.d/S90ap3000m-fm350-usb-compat",
+      "../init.d/ap3000m-fm350-usb-compat"
+    ],
+    [
+      "etc/rc.d/S94ap3000m-fm350-prepare",
+      "../init.d/ap3000m-fm350-prepare"
+    ],
+    [
+      "etc/rc.d/S99zwrt-ota-boot",
+      "../init.d/zwrt-ota-boot"
+    ]
+  ],
+  "legacy_base_cleanup": [
+    "etc/init.d/ap3000m-rdnis-guard",
+    "etc/rc.d/S98ap3000m-rdnis-guard",
+    "etc/uci-defaults/99-ap3000m-rdnis-cron",
+    "etc/hotplug.d/net/20-ap3000m-net-tune"
+  ],
   "required_packages": [
     "luci-app-ttyd",
     "ttyd",
     "luci-theme-zwrt",
-    "luci-app-ap3000m-dash",
+    "luci-app-zwrt-dash",
     "luci-theme-aurora",
     "luci-app-aurora-config",
     "kmod-usb-net-rndis",
@@ -56,6 +130,7 @@
     "stuntman",
     "luci-natmapt",
     "zwrt",
+    "zwrt-dash",
     "zwrt-ota",
     "aurora",
     "aurora-config",
@@ -64,7 +139,7 @@
     "zwrt-turboacc",
     "openclash"
   ],
-  "release_note": "eMMC \u673a\u578b sysupgrade \u56fa\u4ef6\uff1b\u5185\u7f6e FM350 \u9996\u542f\u914d\u7f6e\u3001\u98ce\u6247\u7ba1\u7406\u3001OTA \u548c RNDIS \u81ea\u6108\u3002",
+  "release_note": "eMMC 机型 sysupgrade 固件；内置 ZWRT 主题/仪表盘/OTA/风扇温控/TurboACC 及 FM350 首启配置与 RNDIS 自愈。",
   "device_symbol": "CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_airpi_ap3000m",
   "config_fragments": [
     "Config/BASE.txt",
@@ -201,16 +276,16 @@
     },
     {
       "path": "/etc/banner",
-      "source": "Scripts/AP3000M/banner"
+      "source": "Devices/AP3000M/files/banner"
     },
     {
       "path": "/etc/uci-defaults/98-ap3000m-gpt-fix",
-      "source": "Scripts/AP3000M/98-ap3000m-gpt-fix",
+      "source": "Devices/AP3000M/files/98-ap3000m-gpt-fix",
       "executable": true
     },
     {
       "path": "/etc/init.d/ap3000m-fm350-usb-compat",
-      "source": "Scripts/AP3000M/ap3000m-fm350-usb-compat",
+      "source": "Devices/AP3000M/files/ap3000m-fm350-usb-compat",
       "executable": true
     },
     {
@@ -219,16 +294,16 @@
     },
     {
       "path": "/usr/share/ap3000m/fm350-common.sh",
-      "source": "Scripts/AP3000M/fm350/fm350-common.sh"
+      "source": "Devices/AP3000M/files/fm350/fm350-common.sh"
     },
     {
       "path": "/usr/sbin/ap3000m-fm350-prepare",
-      "source": "Scripts/AP3000M/fm350/ap3000m-fm350-prepare",
+      "source": "Devices/AP3000M/files/fm350/ap3000m-fm350-prepare",
       "executable": true
     },
     {
       "path": "/etc/init.d/ap3000m-fm350-prepare",
-      "source": "Scripts/AP3000M/fm350/ap3000m-fm350-prepare.init",
+      "source": "Devices/AP3000M/files/fm350/ap3000m-fm350-prepare.init",
       "executable": true
     },
     {
@@ -237,50 +312,50 @@
     },
     {
       "path": "/etc/zwrt-ota.env",
-      "source": "Scripts/AP3000M/zwrt-ota.env"
+      "source": "Devices/AP3000M/files/zwrt-ota.env"
     },
     {
       "path": "/etc/uci-defaults/09-ap3000m-optional-services",
-      "source": "Scripts/AP3000M/09-ap3000m-optional-services",
+      "source": "Devices/AP3000M/files/09-ap3000m-optional-services",
       "executable": true
     },
     {
       "path": "/usr/sbin/ap3000m-rdnis-guard",
-      "source": "Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard",
+      "source": "Devices/AP3000M/files/rdnis-guard/ap3000m-rdnis-guard",
       "executable": true
     },
     {
       "path": "/usr/sbin/ap3000m-net-tune",
-      "source": "Scripts/AP3000M/net-tune/ap3000m-net-tune",
+      "source": "Devices/AP3000M/files/net-tune/ap3000m-net-tune",
       "executable": true
     },
     {
       "path": "/etc/hotplug.d/net/90-ap3000m-net-tune",
-      "source": "Scripts/AP3000M/net-tune/90-ap3000m-net-tune",
+      "source": "Devices/AP3000M/files/net-tune/90-ap3000m-net-tune",
       "executable": true
     },
     {
       "path": "/etc/hotplug.d/iface/90-ap3000m-iface-tune",
-      "source": "Scripts/AP3000M/net-tune/90-ap3000m-iface-tune",
+      "source": "Devices/AP3000M/files/net-tune/90-ap3000m-iface-tune",
       "executable": true
     },
     {
       "path": "/etc/sysctl.d/99-ap3000m-tune.conf",
-      "source": "Scripts/AP3000M/net-tune/99-ap3000m-tune.conf"
+      "source": "Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf"
     },
     {
       "path": "/usr/sbin/ap3000m",
-      "source": "Scripts/AP3000M/toolbox/ap3000m",
+      "source": "Devices/AP3000M/files/toolbox/ap3000m",
       "executable": true
     },
     {
       "path": "/usr/sbin/ap",
-      "source": "Scripts/AP3000M/toolbox/ap",
+      "source": "Devices/AP3000M/files/toolbox/ap",
       "executable": true
     },
     {
       "path": "/etc/uci-defaults/99-ap3000m-fm350",
-      "source": "Scripts/AP3000M/fm350-ap3000m",
+      "source": "Devices/AP3000M/files/fm350-ap3000m",
       "executable": true
     },
     {
@@ -341,28 +416,35 @@
       "build_source": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view/zwrt-ota/overview.css"
     },
     {
-      "path": "/www/luci-static/resources/view/ap3000m-dash/overview.js",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js"
+      "path": "/www/luci-static/resources/view/zwrt-dash/overview.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/overview.js"
     },
     {
-      "path": "/www/luci-static/resources/view/ap3000m-dash/overview.css",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.css"
+      "path": "/www/luci-static/resources/view/zwrt-dash/overview.css",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/overview.css"
     },
     {
-      "path": "/www/luci-static/resources/view/ap3000m-dash/ap3000m-model.png",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/ap3000m-model.png"
+      "path": "/www/luci-static/resources/view/zwrt-dash/ap3000m-model.png",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/ap3000m-model.png"
     },
     {
-      "path": "/usr/share/luci/menu.d/luci-app-ap3000m-dash.json",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/luci/menu.d/luci-app-ap3000m-dash.json"
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+      "build_source": "package/luci-app-zwrt-dash/root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+      "luci_view_entry": "admin/status/dashboard",
+      "luci_view_build_root": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view"
     },
     {
-      "path": "/usr/share/rpcd/acl.d/luci-app-ap3000m-dash.json",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/rpcd/acl.d/luci-app-ap3000m-dash.json"
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json",
+      "build_source": "package/luci-app-zwrt-dash/root/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json"
     },
     {
-      "path": "/usr/share/rpcd/ucode/ap3000m-dash.uc",
-      "source": "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/rpcd/ucode/ap3000m-dash.uc"
+      "path": "/usr/share/rpcd/ucode/zwrt-dash.uc",
+      "build_source": "package/luci-app-zwrt-dash/root/usr/share/rpcd/ucode/zwrt-dash.uc"
+    },
+    {
+      "path": "/etc/uci-defaults/95-zwrt-dash",
+      "build_source": "package/luci-app-zwrt-dash/root/etc/uci-defaults/95-zwrt-dash",
+      "executable": true
     },
     {
       "path": "/usr/share/ucode/luci/template/themes/zwrt/header.ut",
@@ -542,6 +624,8 @@
     "/etc/hotplug.d/net/20-ap3000m-net-tune",
     "/etc/init.d/ap3000m-rdnis-guard",
     "/etc/rc.d/S98ap3000m-rdnis-guard",
-    "/etc/uci-defaults/99-ap3000m-rdnis-cron"
+    "/etc/uci-defaults/99-ap3000m-rdnis-cron",
+    "/www/luci-static/resources/view/ap3000m-dash/overview.js",
+    "/usr/share/rpcd/ucode/ap3000m-dash.uc"
   ]
 }

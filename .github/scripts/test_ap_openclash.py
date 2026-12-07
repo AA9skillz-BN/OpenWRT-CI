@@ -18,7 +18,7 @@ import urllib.request
 
 from _test_helpers import REPO, load_module
 
-core = load_module("ap3000m-openclash-core.py", "ap_openclash_core")
+core = load_module("openclash-core.py", "ap_openclash_core")
 
 
 def fixture_binary(machine=183, loader=False):

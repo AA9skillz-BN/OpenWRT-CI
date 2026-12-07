@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single-device build contract. Uses only the Python standard library."""
+"""Multi-device declarative build contract for ZWRT. Uses only the Python standard library."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -13,10 +13,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+
 from actions_evidence import sha
-import ap3000m_assets
 from build_snapshot import replay
+import device_assets
 from device_image import verify_payload
+import profile_registry
 import toolchain_cache
 
 
@@ -40,19 +42,19 @@ def read_config(path):
 
 
 def write(path, text):
-    ap3000m_assets.write_text(path, text)
+    device_assets.write_text(path, text)
 
 
 def profile(repo, name):
-    if name != "AP3000M":
-        raise ValueError(f"unsupported device profile: {name}")
-    return json.loads((repo / "Profiles" / f"{name}.json").read_text(encoding="utf-8"))
+    return profile_registry.load_profile(repo, name)
 
 
 def merge_config(repo, tree, name, data):
     values = {}
-    for item in [*data["config_fragments"], f"Config/{name}.txt"]:
+    device_cfg = profile_registry.config_path(repo, name, data)
+    for item in data.get("config_fragments", ()):
         values.update(read_config(repo / item))
+    values.update(read_config(device_cfg))
     private = repo / "Config/PRIVATE.txt"
     if private.exists():
         values.update(read_config(private))
@@ -180,10 +182,10 @@ def run_hook_check(cmd):
         raise RuntimeError("\n".join(detail) or f"hook exited with {result.returncode}")
 
 
-def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
-    if key == "zwrt":
-        pkg = probe_tree / "package/luci-theme-zwrt"
-        required = (
+ZWRT_REQUIRED_FILES = {
+    "zwrt": (
+        "package/luci-theme-zwrt",
+        (
             "Makefile",
             "ucode/template/themes/zwrt/header.ut",
             "ucode/template/themes/zwrt/footer.ut",
@@ -193,14 +195,24 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
             "root/usr/share/rpcd/ucode/zwrt-theme.uc",
             "htdocs/luci-static/resources/menu-zwrt.js",
             "htdocs/luci-static/resources/view/zwrt/settings.js",
-        )
-        missing = [rel for rel in required if not (pkg / rel).is_file()]
-        if missing:
-            raise PluginIncompatible("luci-theme-zwrt missing required files: " + ", ".join(missing))
-        return
-    if key == "zwrt-ota":
-        pkg = probe_tree / "package/luci-app-zwrt-ota"
-        required = (
+        ),
+    ),
+    "zwrt-dash": (
+        "package/luci-app-zwrt-dash",
+        (
+            "Makefile",
+            "htdocs/luci-static/resources/view/zwrt-dash/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-dash/overview.css",
+            "htdocs/luci-static/resources/view/zwrt-dash/ap3000m-model.png",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json",
+            "root/usr/share/rpcd/ucode/zwrt-dash.uc",
+            "root/etc/uci-defaults/95-zwrt-dash",
+        ),
+    ),
+    "zwrt-ota": (
+        "package/luci-app-zwrt-ota",
+        (
             "Makefile",
             "root/usr/sbin/zwrt-ota",
             "root/usr/share/zwrt-ota/runtime-abi",
@@ -214,14 +226,11 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
             "root/usr/share/rpcd/ucode/zwrt-ota.uc",
             "htdocs/luci-static/resources/view/zwrt-ota/overview.js",
             "htdocs/luci-static/resources/view/zwrt-ota/overview.css",
-        )
-        missing = [rel for rel in required if not (pkg / rel).is_file()]
-        if missing:
-            raise PluginIncompatible("luci-app-zwrt-ota missing required files: " + ", ".join(missing))
-        return
-    if key == "zwrt-fancontrol":
-        pkg = probe_tree / "package/luci-app-zwrt-fancontrol"
-        required = (
+        ),
+    ),
+    "zwrt-fancontrol": (
+        "package/luci-app-zwrt-fancontrol",
+        (
             "luci-app-zwrt-fancontrol/Makefile",
             "luci-app-zwrt-fancontrol/root/etc/config/zwrt_fancontrol",
             "luci-app-zwrt-fancontrol/root/etc/init.d/zwrt-fancontrol",
@@ -239,14 +248,11 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
             "airpi-gpio-fan/Makefile",
             "airpi-gpio-fan/src/Makefile",
             "airpi-gpio-fan/src/airpi-gpio-fan.c",
-        )
-        missing = [rel for rel in required if not (pkg / rel).is_file()]
-        if missing:
-            raise PluginIncompatible("luci-app-zwrt-fancontrol missing required files: " + ", ".join(missing))
-        return
-    if key == "zwrt-turboacc":
-        pkg = probe_tree / "package/luci-app-zwrt-turboacc"
-        required = (
+        ),
+    ),
+    "zwrt-turboacc": (
+        "package/luci-app-zwrt-turboacc",
+        (
             "Makefile",
             "root/etc/config/turboacc",
             "root/etc/init.d/turboacc",
@@ -260,29 +266,49 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
             "root/usr/share/ucode/zwrt_turboacc/main.uc",
             "htdocs/luci-static/resources/view/zwrt-turboacc/overview.js",
             "htdocs/luci-static/resources/view/zwrt-turboacc/overview.css",
-        )
+        ),
+    ),
+}
+
+BUILTIN_VALIDATED_PLUGINS = frozenset((*ZWRT_REQUIRED_FILES, "openclash"))
+
+
+def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
+    if key in ZWRT_REQUIRED_FILES:
+        rel_root, required = ZWRT_REQUIRED_FILES[key]
+        pkg = probe_tree / rel_root
         missing = [rel for rel in required if not (pkg / rel).is_file()]
         if missing:
-            raise PluginIncompatible("luci-app-zwrt-turboacc missing required files: " + ", ".join(missing))
+            raise PluginIncompatible(f"{Path(rel_root).name} missing required files: " + ", ".join(missing))
         return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"
         if not (pkg / "Makefile").is_file() or not (pkg / "root/etc/config/openclash").is_file():
             raise PluginIncompatible("OpenClash Makefile or default config missing")
         try:
-            ap3000m_assets.preserve_openclash_package_core((pkg / "Makefile").read_text(encoding="utf-8"))
+            device_assets.preserve_openclash_package_core((pkg / "Makefile").read_text(encoding="utf-8"))
         except ValueError as exc:
             raise PluginIncompatible(str(exc)) from exc
         return
-    if key == "fm350":
-        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-pdp-dns.py"),
-                        str(probe_tree / "package/luci-app-fm350")])
-        run_hook_check([sys.executable, str(repo / "Scripts/AP3000M/fm350/fix-packaging.py"),
-                        str(probe_tree / "package/luci-app-fm350")])
+    # Profile-declared plugin validation hooks (e.g. fm350 structural patch scripts).
+    hooks = ()
+    pkg_dir = None
+    if profile_name and (Path(repo) / "Profiles" / f"{profile_name}.json").is_file():
+        prof = profile_registry.load_profile(repo, profile_name)
+        hooks = tuple(prof.get("plugin_hooks", {}).get(key, ()))
+    locks_path = Path(repo) / "Profiles/packages.lock.json"
+    if hooks and locks_path.is_file():
+        locks = json.loads(locks_path.read_text(encoding="utf-8"))
+        entry = locks.get(key) or {}
+        pkg_dir = entry.get("subdirectory") or entry.get("directory")
+    if hooks:
+        target = probe_tree / "package" / (pkg_dir or key)
+        for rel_hook in hooks:
+            run_hook_check([sys.executable, str(Path(repo) / rel_hook), str(target)])
 
 
 def append_compatibility_note(reports, note):
-    ap3000m_assets.append_compatibility_note(reports, note)
+    device_assets.append_compatibility_note(reports, note)
 
 
 def copy_plugin_targets(item, src_tree, dst_tree):
@@ -306,8 +332,6 @@ def install_packages(repo, tree, data, reports, profile_name=None, validator=Non
     if preview is not None and (preview["mode"] != mode or set(preview["plugins"]) != set(data["packages"])):
         raise ValueError("preview plugin mode or package set differs")
     resolve_mode = "latest" if mode in ("latest", "auto") else "locked"
-    # Resolve moving branches in parallel (deterministic order preserved), then fetch
-    # exact SHAs in parallel after a single indexed feeds/ replacement pass.
     resolved, resolution = {}, {}
     if preview is None:
         if len(data["packages"]) > 1:
@@ -417,27 +441,33 @@ def defconfig(tree, data, reports):
 
 def check_config(tree, data):
     cfg = read_config(tree / ".config")
-    expected = data["device_symbol"]
-    devices = {k for k, v in cfg.items() if k.startswith("CONFIG_TARGET_DEVICE_")
-               and "_DEVICE_" in k and v == "y"}
-    if devices != {expected}:
-        raise ValueError(f"expected only {expected}; got {sorted(devices)}")
-    required = ["CONFIG_TARGET_mediatek", "CONFIG_TARGET_mediatek_filogic",
-                "CONFIG_CCACHE", *[f"CONFIG_PACKAGE_{p}" for p in data["required_packages"]]]
+    expected = data.get("device_symbol")
+    if expected:
+        devices = {k for k, v in cfg.items() if k.startswith("CONFIG_TARGET_DEVICE_")
+                   and "_DEVICE_" in k and v == "y"}
+        if devices != {expected}:
+            raise ValueError(f"expected only {expected}; got {sorted(devices)}")
+    target, subtarget = profile_registry.target_subtarget(data)
+    required = [
+        f"CONFIG_TARGET_{target}",
+        f"CONFIG_TARGET_{target}_{subtarget}",
+        "CONFIG_CCACHE",
+        *[f"CONFIG_PACKAGE_{p}" for p in data["required_packages"]],
+    ]
     missing = [key for key in required if cfg.get(key) != "y"]
     if missing:
         raise ValueError("defconfig dropped required options: " + ", ".join(missing))
 
 
 def verify_image(tree, data, reports, repo=None):
-    target = tree / "bin/targets/mediatek/filogic"
-    # The matching manifest must belong to the same device/image prefix.
-    images = list(target.glob(f"*{data['image_device']}*-sysupgrade.bin"))
+    target_name, subtarget_name = profile_registry.target_subtarget(data)
+    target_rel = f"{target_name}/{subtarget_name}"
+    target = tree / "bin/targets" / target_name / subtarget_name
+    image_glob = data.get("image_glob") or f"*{data['image_device']}*-sysupgrade.bin"
+    images = list(target.glob(image_glob))
     if len(images) != 1:
         raise ValueError(f"expected exactly one sysupgrade image, got {images}")
     image = images[0]
-    # Image/Manifest uses IMG_PREFIX[-PROFILE_SANITIZED]. A normal single-device
-    # source build leaves PROFILE unset and emits the target-wide IMG_PREFIX.
     end = image.name.index(data["image_device"]) + len(data["image_device"])
     manifest = image.with_name(image.name[:end] + ".manifest")
     if not manifest.is_file():
@@ -445,41 +475,45 @@ def verify_image(tree, data, reports, repo=None):
         generic = image.with_name(prefix + ".manifest")
         if not generic.is_file():
             raise ValueError(f"missing matching manifest: {manifest} or {generic}")
-        # A target-wide manifest is valid only for our enforced single-device
-        # configuration. Never select an arbitrary manifest from the directory.
         check_config(tree, data)
         manifest = generic
     installed = {line.split()[0] for line in manifest.read_text().splitlines() if line.strip()}
     missing = set(data["required_packages"]) - installed
     if missing:
         raise ValueError("manifest missing: " + ", ".join(sorted(missing)))
-    with tarfile.open(image) as archive:
-        members = archive.getmembers()
-        kernels = [m for m in members if m.isfile() and m.name.endswith("/kernel") and m.size > 0]
-        roots = [m for m in members if m.isfile() and m.name.endswith("/root") and m.size > 0]
-        if len(kernels) != 1 or len(roots) != 1:
-            raise ValueError("sysupgrade must contain a nonempty kernel and root filesystem")
-        if kernels[0].name.rsplit("/", 1)[0] != roots[0].name.rsplit("/", 1)[0]:
-            raise ValueError("kernel/root belong to different sysupgrade directories")
-        verify_payload(archive, kernels[0], roots[0], data,
-                       repo or Path(os.environ["GITHUB_WORKSPACE"]), reports, tree=tree)
-    # fwtool validates the actual embedded metadata, not the archive filename.
-    fwtool = tree / "staging_dir/host/bin/fwtool"
-    metadata = reports / "image-metadata.json"
-    subprocess.run([str(fwtool), "-i", str(metadata), str(image)], check=True)
-    meta = json.loads(metadata.read_text())
-    supported = meta.get("new_supported_devices", meta.get("supported_devices", []))
-    if data["supported_device"] not in supported:
-        raise ValueError(f"wrong supported_devices: {supported}")
-    if meta.get("version", {}).get("target") != "mediatek/filogic":
-        raise ValueError("image metadata has the wrong target")
+
+    image_format = data.get("image_format", "sysupgrade-tar")
+    supported = [data["supported_device"]]
+    if image_format == "sysupgrade-tar":
+        with tarfile.open(image) as archive:
+            members = archive.getmembers()
+            kernels = [m for m in members if m.isfile() and m.name.endswith("/kernel") and m.size > 0]
+            roots = [m for m in members if m.isfile() and m.name.endswith("/root") and m.size > 0]
+            if len(kernels) != 1 or len(roots) != 1:
+                raise ValueError("sysupgrade must contain a nonempty kernel and root filesystem")
+            if kernels[0].name.rsplit("/", 1)[0] != roots[0].name.rsplit("/", 1)[0]:
+                raise ValueError("kernel/root belong to different sysupgrade directories")
+            verify_payload(archive, kernels[0], roots[0], data,
+                           repo or Path(os.environ["GITHUB_WORKSPACE"]), reports, tree=tree)
+        fwtool = tree / "staging_dir/host/bin/fwtool"
+        metadata = reports / "image-metadata.json"
+        subprocess.run([str(fwtool), "-i", str(metadata), str(image)], check=True)
+        meta = json.loads(metadata.read_text())
+        supported = meta.get("new_supported_devices", meta.get("supported_devices", []))
+        if data["supported_device"] not in supported:
+            raise ValueError(f"wrong supported_devices: {supported}")
+        if meta.get("version", {}).get("target") != target_rel:
+            raise ValueError("image metadata has the wrong target")
+    elif image.stat().st_size == 0:
+        raise ValueError(f"sysupgrade image is empty: {image}")
+
     write(reports / "verified-image.json", json.dumps({"image": image.name,
-          "manifest": manifest.name, "supported_devices": supported}, indent=2) + "\n")
+          "manifest": manifest.name, "target": target_rel, "supported_devices": supported}, indent=2) + "\n")
     return image, manifest
 
 
 def package_ota_update(repo, upload, tag, name="AP3000M", *, ota_source=None):
-    ap3000m_assets.write_ota_update_assets(repo, upload, tag, name=name, ota_source=ota_source)
+    return device_assets.write_ota_update_assets(repo, upload, tag, name=name, ota_source=ota_source)
 
 
 # Compact provenance files published on GitHub Releases; heavy diagnostics
@@ -492,6 +526,7 @@ RELEASE_PROVENANCE_FILES = (
     "packages.lock.json",
     "plugin-resolution.json",
     "openclash-core.json",
+    "target-patches.json",
     "compatibility.txt",
 )
 
@@ -504,14 +539,17 @@ def package(tree, repo, name, data, reports):
     tag = os.environ["WRT_RELEASE_TAG"]
     shutil.copy2(tree / ".config", upload / f"Config-{tag}.txt")
     branch = os.environ["WRT_BRANCH"].replace("/", "-")
-    outname = f"{image.stem}-{os.environ['WRT_INFO']}-{branch}-{os.environ['WRT_DATE']}.bin"
+    suffix = image.suffix or ".bin"
+    outname = f"{image.stem}-{os.environ['WRT_INFO']}-{branch}-{os.environ['WRT_DATE']}{suffix}"
     shutil.copy2(image, upload / outname)
     shutil.copy2(manifest, upload / manifest.name)
-    package_ota_update(repo, upload, tag, name, ota_source=tree / "package/luci-app-zwrt-ota")
+    if data.get("ota", {}).get("enabled", True):
+        ota_pkg = tree / "package/luci-app-zwrt-ota"
+        if ota_pkg.is_dir():
+            package_ota_update(repo, upload, tag, name, ota_source=ota_pkg)
     for file in reports.iterdir():
         if file.is_file() and file.name in RELEASE_PROVENANCE_FILES:
             shutil.copy2(file, upload / file.name)
-    # Do not discard evidence needed to reproduce or diagnose this release.
     checksums = []
     for file in sorted(upload.iterdir()):
         if file.is_file() and file.name != "sha256sums":
@@ -519,8 +557,9 @@ def package(tree, repo, name, data, reports):
                 digest = hashlib.file_digest(stream, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(stream.read()).hexdigest()
             checksums.append(f"{digest}  {file.name}\n")
     write(upload / "sha256sums", "".join(checksums))
-    text = (f"<!-- firmware-model: {name.lower()} -->\n"
-            f"**{data['title']} 单机型固件**\n\n"
+    model = profile_registry.model_id(name, data)
+    text = (f"<!-- firmware-model: {model} -->\n"
+            f"**ZWRT · {data['title']} 单机型固件**\n\n"
             f"设备：`{data['supported_device']}`\n\n"
             f"{data['release_note']}\n\n"
             f"源码：{os.environ['WRT_REPO']}\n\n分支：{os.environ['WRT_BRANCH']}\n\n"
@@ -534,8 +573,6 @@ def package(tree, repo, name, data, reports):
 
 
 def download_key(tree, prefix, source, feeds, packages, config):
-    # Locks alone do not describe latest mode, user package choices or patched
-    # source URLs/versions. Read the actual post-patch recipes as well.
     recipes = {}
     for folder in ("tools", "toolchain", "include", "package", "feeds"):
         for file in sorted((tree / folder).rglob("*")):
@@ -566,6 +603,8 @@ def verify_cargo_locks(tree, reports):
 
 
 def cache_keys(repo, tree, name, reports):
+    data = profile(repo, name)
+    target_name, _subtarget = profile_registry.target_subtarget(data)
     feeds = {p.name: run("git", "rev-parse", "HEAD", cwd=p)
              for p in sorted((tree / "feeds").iterdir()) if (p / ".git").exists()}
     config = (tree / ".config").read_text()
@@ -578,26 +617,27 @@ def cache_keys(repo, tree, name, reports):
               "os": Path("/etc/os-release").read_text(), "gcc": compiler,
               "rust": run("rustc", "-vV"), "host": (reports / "host-toolchains.txt").read_text(),
               "scripts": {}, "packages": json.loads((reports / "packages.lock.json").read_text())}
-    for folder in (repo / ".github/scripts", repo / "Scripts" / name, repo / "Profiles"):
+    device_folder = profile_registry.device_dir(repo, name, data)
+    for folder in (repo / ".github/scripts", device_folder, repo / "Profiles"):
+        if not folder.is_dir():
+            continue
         for file in sorted(folder.rglob("*")):
             if file.is_file() and "__pycache__" not in file.parts:
                 if folder.name == "scripts" and file.name.startswith("test_"):
                     continue
                 inputs["scripts"][str(file.relative_to(repo))] = hashlib.sha256(file.read_bytes()).hexdigest()
-    # Hash only mediatek target & firewall4 source patches (avoid walking 40+ unrelated OpenWrt targets).
-    for folder in (tree / "target/linux/mediatek", tree / "package/network/config/firewall4"):
+    # Hash only the device's target & firewall4 source patches (avoid walking 40+ unrelated OpenWrt targets).
+    for folder in (tree / "target/linux" / target_name, tree / "package/network/config/firewall4"):
         if folder.is_dir():
             for file in sorted(folder.rglob("*")):
                 if file.is_file():
                     inputs["scripts"]["source/" + str(file.relative_to(tree))] = hashlib.sha256(file.read_bytes()).hexdigest()
     serialized = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
     write(reports / "build-inputs.json", serialized + "\n")
-    # Full provenance remains above; installed tools have their own dependencies.
     staging, tool_inputs = toolchain_cache.fingerprint(tree)
     toolchain_cache.write(reports / toolchain_cache.INPUTS, {"key": staging, "inputs": tool_inputs})
     prefix = f"wrt-v2-{name.lower()}-linux-x64"
     downloads = download_key(tree, prefix, inputs["source"], feeds, inputs["packages"], config)
-    # ccache validates compiler/content itself; toolchain staging never falls back.
     ccache = hashlib.sha256((compiler + inputs["os"]).encode()).hexdigest()[:16]
     cargo_locks = cargo_lock_digests(tree)
     cargo_prefix = f"{prefix}-cargo-v2-"

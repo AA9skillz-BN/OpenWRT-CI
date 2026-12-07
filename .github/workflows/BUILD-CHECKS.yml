@@ -41,14 +41,23 @@ jobs:
           changed=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
           echo "Changed files:"
           printf '%s\n' "$changed"
-          if printf '%s\n' "$changed" | grep -Eq '^(Profiles/(sources|packages|openclash-core)\.lock\.json|Profiles/AP3000M\.json|Config/|Scripts/AP3000M/fm350/|Scripts/Settings\.sh|\.github/workflows/BUILD-CHECKS\.yml|\.github/scripts/(toolchain_cache|ap3000m-openclash-core|wifi-defaults|run-build-tests|test_ap_openclash|test_fm350_packaging|test_fm350_pdp|test_ota_mirrors|test_toolchain_upstream|test_ucitrack|test_wifi_defaults)\.py)$'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(Profiles/.*\.json|Config/|Devices/|Scripts/Settings\.sh|\.github/workflows/BUILD-CHECKS\.yml|\.github/scripts/(toolchain_cache|openclash-core|wifi-defaults|run-build-tests|test_ap_openclash|test_fm350_packaging|test_fm350_pdp|test_ota_mirrors|test_toolchain_upstream|test_ucitrack|test_wifi_defaults)\.py)$'; then
             echo "run_integration=true" >> "$GITHUB_OUTPUT"
           else
             echo "run_integration=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Check LuCI JavaScript syntax
-        run: node --check Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js
+      - name: Check inline JavaScript syntax (if present under Devices/)
+        run: |
+          set -euo pipefail
+          mapfile -t js_files < <(find Devices -type f -name '*.js' 2>/dev/null | sort)
+          if [ "${#js_files[@]}" -eq 0 ]; then
+            echo "No inline JS files under Devices/; skipping node --check."
+            exit 0
+          fi
+          for f in "${js_files[@]}"; do
+            node --check "$f"
+          done
 
       - name: Check shell syntax
         run: python3 .github/scripts/check-shell-syntax.py

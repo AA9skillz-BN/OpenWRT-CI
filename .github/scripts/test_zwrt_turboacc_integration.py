@@ -9,7 +9,7 @@ import unittest
 from _test_helpers import REPO, load_module
 
 build = load_module("device-build.py", "zwrt_turboacc_device_build")
-repack = load_module("ap3000m-repack.py", "zwrt_turboacc_repack")
+repack = load_module("device-repack.py", "zwrt_turboacc_repack")
 
 
 class ZwrtTurboaccIntegrationTests(unittest.TestCase):
@@ -26,20 +26,21 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
 
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         self.assertIn("zwrt-turboacc", profile["packages"])
+        self.assertIn("zwrt-turboacc", profile["repack_plugins"])
         self.assertNotIn("turboacc", profile["packages"])
         self.assertIn("luci-app-zwrt-turboacc", profile["required_packages"])
         self.assertNotIn("luci-app-turboacc", profile["required_packages"])
         self.assertNotIn("luci-i18n-turboacc-zh-cn", profile["required_packages"])
 
-        config = (REPO / "Config/AP3000M.txt").read_text(encoding="utf-8")
+        config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-turboacc=y", config)
         self.assertNotIn("CONFIG_PACKAGE_luci-app-turboacc=y", config)
         self.assertNotIn("CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn=y", config)
 
         # Retired monkey-patcher must not exist or be invoked by private.sh.
         self.assertFalse((REPO / ".github/scripts/ap3000m-turboacc.py").exists())
-        self.assertFalse((REPO / "Scripts/AP3000M/turboacc").exists())
-        private_sh = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")
+        self.assertFalse((REPO / "Devices/AP3000M/turboacc").exists())
+        private_sh = (REPO / "Devices/AP3000M/hooks/private.sh").read_text(encoding="utf-8")
         self.assertNotIn("ap3000m-turboacc.py", private_sh)
 
     def test_plugin_validator_accepts_complete_package_and_rejects_missing_files(self):
@@ -71,22 +72,12 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(build.PluginIncompatible, "core.uc"):
                 build.default_plugin_validator(REPO, "AP3000M", "zwrt-turboacc", tree)
 
-    def test_dashboard_targets_zwrt_turboacc_with_legacy_fallback(self):
-        dash_uc = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/rpcd/ucode/ap3000m-dash.uc"
-        ).read_text(encoding="utf-8")
-        dash_js = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js"
-        ).read_text(encoding="utf-8")
-        self.assertIn("luci-app-zwrt-turboacc.json", dash_uc)
-        self.assertIn("admin/network/zwrt-turboacc", dash_uc)
-        self.assertIn("caps.turboacc_path", dash_js)
-
     def test_fast_repack_stages_external_zwrt_turboacc_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        prefix = "package/luci-app-zwrt-turboacc/"
         ta_items = [
             item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(repack.ZWRT_TURBOACC_BUILD_PREFIX)
+            if item.get("build_source", "").startswith(prefix)
         ]
         self.assertEqual(len(ta_items), 12)
 
@@ -104,7 +95,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-app-zwrt-turboacc\n", encoding="utf-8")
             for item in ta_items:
-                rel = item["build_source"].removeprefix(repack.ZWRT_TURBOACC_BUILD_PREFIX)
+                rel = item["build_source"].removeprefix(prefix)
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -127,6 +118,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
                         "commit": sha_v1,
                         "directory": "luci-app-zwrt-turboacc",
                         "replaces": ["luci-app-zwrt-turboacc", "luci-app-turboacc"],
+                        "repack_prefix": prefix,
                     }
                 }),
                 encoding="utf-8",
@@ -134,11 +126,11 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
 
             ov_base = root / "ov-base"
             ov_base.mkdir()
-            self.assertEqual(repack.stage_external_zwrt_turboacc(fake_repo, ov_base, mode="base")["files"], [])
+            self.assertEqual(repack.stage_external_plugin(fake_repo, ov_base, "zwrt-turboacc", device="AP3000M", mode="base")["files"], [])
 
             ov_latest = root / "ov-latest"
             ov_latest.mkdir()
-            info_latest = repack.stage_external_zwrt_turboacc(fake_repo, ov_latest, mode="latest")
+            info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-turboacc", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
             self.assertEqual(len(info_latest["files"]), 12)
             self.assertEqual(
@@ -154,7 +146,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             git("commit", "-qm", "v3-broken")
             ov_auto = root / "ov-auto"
             ov_auto.mkdir()
-            info_auto = repack.stage_external_zwrt_turboacc(fake_repo, ov_auto, mode="auto")
+            info_auto = repack.stage_external_plugin(fake_repo, ov_auto, "zwrt-turboacc", device="AP3000M", mode="auto")
             self.assertTrue(info_auto["fallback"])
             self.assertEqual(info_auto["commit"], sha_v1)
             self.assertEqual(info_auto["mode"], "locked")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage AP3000M runtime overlay, select verified base ImageBuilder, patch IB rules, and verify repacked images."""
+"""Profile-driven fast ImageBuilder repack: base selection, overlay & declarative plugin sync, IB rules patch, and verification."""
 import argparse
 import hashlib
 import importlib.util
@@ -20,18 +20,16 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 from actions_evidence import (
-    DEVICE_WORKFLOWS,
     artifact_for_run,
     device_run,
     download_zip,
+    get_device_workflows,
     number,
     require,
     require_steps,
 )
-import ap3000m_assets
-
-SYSUPGRADE_KEEP = ap3000m_assets.SYSUPGRADE_KEEP
-RC_SYMLINKS = ap3000m_assets.RC_SYMLINKS
+import device_assets
+import profile_registry
 
 # Pseudo-packages listed in manifests that ImageBuilder resolves internally.
 MANIFEST_SKIP = {"kernel", "libc", "libgcc1", "libpthread", "librt"}
@@ -54,12 +52,12 @@ IMAGE_MK_PATCHES = (
     ),
 )
 
-AP3000M_DEVICE_BLOCK = re.compile(r"(define Device/airpi_ap3000m\n.*?^endef\n)", re.MULTILINE | re.DOTALL)
-AP3000M_DEFAULT_N = "  DEFAULT := n\n"
+DEFAULT_N_LINE = "  DEFAULT := n\n"
+VALID_PLUGIN_MODES = ("base", "locked", "latest", "auto")
 
 
-def patch_single_device_imagebuilder(tree):
-    """Patch OpenWrt build rules so CONFIG_IB=y builds only airpi_ap3000m and exposes it in ImageBuilder."""
+def patch_single_device_imagebuilder(tree, *, image_device="airpi_ap3000m", ib_device_mk="target/linux/mediatek/image/filogic.mk"):
+    """Patch OpenWrt build rules so CONFIG_IB=y builds only the selected device and exposes it in ImageBuilder."""
     tree = Path(tree)
     changed = False
 
@@ -76,23 +74,28 @@ def patch_single_device_imagebuilder(tree):
             raise ValueError(f"Expected 1 {label} CONFIG_IB anchor in {image_mk}, found {count}")
         updated = updated.replace(old, new, 1)
     if updated != text:
-        ap3000m_assets.write_text(image_mk, updated)
+        device_assets.write_text(image_mk, updated)
         changed = True
 
-    filogic_mk = tree / "target/linux/mediatek/image/filogic.mk"
-    if not filogic_mk.is_file():
-        raise FileNotFoundError(f"Missing mediatek filogic.mk: {filogic_mk}")
-    filogic_text = filogic_mk.read_text(encoding="utf-8")
-    blocks = AP3000M_DEVICE_BLOCK.findall(filogic_text)
-    if len(blocks) != 1:
-        raise ValueError(f"Expected 1 Device/airpi_ap3000m block in {filogic_mk}, found {len(blocks)}")
-    block = blocks[0]
-    if AP3000M_DEFAULT_N in block:
-        if block.count(AP3000M_DEFAULT_N) != 1:
-            raise ValueError(f"Unexpected DEFAULT := n count in Device/airpi_ap3000m ({filogic_mk})")
-        new_block = block.replace(AP3000M_DEFAULT_N, "", 1)
-        ap3000m_assets.write_text(filogic_mk, filogic_text.replace(block, new_block, 1))
-        changed = True
+    if ib_device_mk:
+        device_mk = tree / ib_device_mk
+        if not device_mk.is_file():
+            raise FileNotFoundError(f"Missing target device image Makefile: {device_mk}")
+        mk_text = device_mk.read_text(encoding="utf-8")
+        pattern = re.compile(
+            r"(define Device/" + re.escape(image_device) + r"\n.*?^endef\n)",
+            re.MULTILINE | re.DOTALL,
+        )
+        blocks = pattern.findall(mk_text)
+        if len(blocks) != 1:
+            raise ValueError(f"Expected 1 Device/{image_device} block in {device_mk}, found {len(blocks)}")
+        block = blocks[0]
+        if DEFAULT_N_LINE in block:
+            if block.count(DEFAULT_N_LINE) != 1:
+                raise ValueError(f"Unexpected DEFAULT := n count in Device/{image_device} ({device_mk})")
+            new_block = block.replace(DEFAULT_N_LINE, "", 1)
+            device_assets.write_text(device_mk, mk_text.replace(block, new_block, 1))
+            changed = True
 
     targetinfo = tree / "tmp/.targetinfo"
     if targetinfo.exists():
@@ -143,16 +146,25 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
     return [*exclusions, *packages]
 
 
-ZWRT_BUILD_PREFIX = "package/luci-theme-zwrt/"
-ZWRT_OTA_BUILD_PREFIX = "package/luci-app-zwrt-ota/"
-ZWRT_FAN_BUILD_PREFIX = "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
-ZWRT_TURBOACC_BUILD_PREFIX = "package/luci-app-zwrt-turboacc/"
-EXTERNAL_BUILD_PREFIXES = (
-    ZWRT_BUILD_PREFIX,
-    ZWRT_OTA_BUILD_PREFIX,
-    ZWRT_FAN_BUILD_PREFIX,
-    ZWRT_TURBOACC_BUILD_PREFIX,
-)
+def parse_plugin_overrides(raw_spec, allowed_keys=None):
+    """Parse optional 'key=mode,key2=mode2' per-plugin override string."""
+    overrides = {}
+    if not raw_spec or not raw_spec.strip():
+        return overrides
+    allowed = set(allowed_keys) if allowed_keys is not None else None
+    for token in re.split(r"[\s,;]+", raw_spec.strip()):
+        if not token:
+            continue
+        if "=" not in token:
+            raise ValueError(f"Invalid plugin override (expected key=mode): {token!r}")
+        key, mode = token.split("=", 1)
+        key, mode = key.strip(), mode.strip()
+        if allowed is not None and key not in allowed:
+            raise ValueError(f"Unknown repack plugin override '{key}'; allowed: {sorted(allowed)}")
+        if mode not in VALID_PLUGIN_MODES:
+            raise ValueError(f"Unsupported mode '{mode}' for plugin '{key}'; expected one of {VALID_PLUGIN_MODES}")
+        overrides[key] = mode
+    return overrides
 
 
 def _load_device_build():
@@ -163,19 +175,46 @@ def _load_device_build():
     return mod
 
 
-def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data external plugin files from Profiles/packages.lock.json."""
-    if mode not in ("base", "locked", "latest", "auto"):
+def external_repack_prefixes(repo, device="AP3000M"):
+    """Resolve build_source prefixes for all repack_plugins declared by a device profile."""
+    repo = Path(repo)
+    profile = profile_registry.load_profile(repo, device)
+    locks = json.loads((repo / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
+    prefixes = []
+    for key in profile_registry.repack_plugins(profile):
+        entry = locks.get(key) or {}
+        prefix = entry.get("repack_prefix")
+        if not prefix and entry.get("directory"):
+            prefix = f"package/{entry['directory']}/"
+        if prefix:
+            prefixes.append(prefix)
+    return tuple(prefixes)
+
+
+def stage_external_plugin(
+    repo,
+    overlay,
+    lock_key,
+    *,
+    device="AP3000M",
+    build_prefix=None,
+    mode="auto",
+    validator=None,
+):
+    """Fetch and overlay pure-data external plugin files declared in Profiles/packages.lock.json."""
+    if mode not in VALID_PLUGIN_MODES:
         raise ValueError(f"unsupported {lock_key} mode: {mode}")
     if mode == "base":
-        return {"mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": []}
+        return {"key": lock_key, "mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": []}
 
     repo = Path(repo)
     overlay = Path(overlay)
+    profile = profile_registry.load_profile(repo, device)
     locks = json.loads((repo / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
     if lock_key not in locks:
         raise ValueError(f"Profiles/packages.lock.json missing '{lock_key}' plugin lock")
     lock = locks[lock_key]
+    prefix = build_prefix or lock.get("repack_prefix") or f"package/{lock['directory']}/"
     db = _load_device_build()
     validate = validator or db.default_plugin_validator
     resolve_mode = "latest" if mode in ("latest", "auto") else "locked"
@@ -189,7 +228,7 @@ def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *,
         (tree / "feeds").mkdir()
         db.fetch_plugin_revision(lock_key, resolved, tree, effective_commit, skip_replace=True)
         try:
-            validate(repo, "AP3000M", lock_key, tree)
+            validate(repo, device, lock_key, tree)
         except db.PluginIncompatible:
             if mode != "auto":
                 raise
@@ -197,13 +236,12 @@ def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *,
             effective_mode = "locked"
             fallback = True
             db.fetch_plugin_revision(lock_key, lock, tree, effective_commit, skip_replace=True)
-            validate(repo, "AP3000M", lock_key, tree)
+            validate(repo, device, lock_key, tree)
 
-        profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         staged = []
         for item in profile["required_files"]:
             bs = item.get("build_source", "")
-            if not bs.startswith(build_prefix):
+            if not bs.startswith(prefix):
                 continue
             src = tree / bs
             if not src.is_file():
@@ -214,19 +252,23 @@ def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *,
             if os.name != "nt":
                 dst.chmod(0o755 if item.get("executable") else 0o644)
             staged.append(item["path"])
-        if lock_key == "zwrt":
-            (overlay / "www/luci-static/zwrt/wallpapers").mkdir(parents=True, exist_ok=True)
-        elif lock_key == "zwrt-ota":
-            compat_link = overlay / "usr/sbin/ap3000m-ota"
-            compat_link.parent.mkdir(parents=True, exist_ok=True)
-            if compat_link.exists() or compat_link.is_symlink():
-                compat_link.unlink()
-            if os.name == "nt":
-                ap3000m_assets.write_text(compat_link, "zwrt-ota\n")
-            else:
-                os.symlink("zwrt-ota", compat_link)
+        for extra_dir in lock.get("repack_dirs", ()):
+            (overlay / extra_dir.lstrip("/")).mkdir(parents=True, exist_ok=True)
+        if lock_key == "zwrt-ota":
+            compat_rel = (profile.get("ota") or {}).get("compat_symlink")
+            if compat_rel:
+                compat_link = overlay / compat_rel.lstrip("/")
+                compat_link.parent.mkdir(parents=True, exist_ok=True)
+                if compat_link.exists() or compat_link.is_symlink():
+                    compat_link.unlink()
+                if os.name == "nt":
+                    device_assets.write_text(compat_link, "zwrt-ota\n")
+                else:
+                    os.symlink("zwrt-ota", compat_link)
 
     return {
+        "key": lock_key,
+        "label": lock.get("label") or lock_key,
         "mode": effective_mode,
         "requested_mode": mode,
         "url": lock["url"],
@@ -238,33 +280,26 @@ def stage_external_plugin(repo, overlay, lock_key, build_prefix, mode="auto", *,
     }
 
 
-def stage_external_zwrt_theme(repo, overlay, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data luci-theme-zwrt files from Profiles/packages.lock.json."""
-    return stage_external_plugin(repo, overlay, "zwrt", ZWRT_BUILD_PREFIX, mode=mode, validator=validator)
+def stage_all_external_plugins(repo, overlay, *, device="AP3000M", default_mode="auto", overrides=None, validator=None):
+    """Declaratively stage every plugin listed in profile['repack_plugins']."""
+    profile = profile_registry.load_profile(repo, device)
+    keys = profile_registry.repack_plugins(profile)
+    override_map = parse_plugin_overrides(overrides, allowed_keys=keys) if isinstance(overrides, str) else dict(overrides or {})
+    results = {}
+    for key in keys:
+        mode = override_map.get(key, default_mode)
+        results[key] = stage_external_plugin(repo, overlay, key, device=device, mode=mode, validator=validator)
+    return results
 
 
-def stage_external_zwrt_ota(repo, overlay, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data luci-app-zwrt-ota files from Profiles/packages.lock.json."""
-    return stage_external_plugin(repo, overlay, "zwrt-ota", ZWRT_OTA_BUILD_PREFIX, mode=mode, validator=validator)
-
-
-def stage_external_zwrt_fancontrol(repo, overlay, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data luci-app-zwrt-fancontrol files from Profiles/packages.lock.json."""
-    return stage_external_plugin(repo, overlay, "zwrt-fancontrol", ZWRT_FAN_BUILD_PREFIX, mode=mode, validator=validator)
-
-
-def stage_external_zwrt_turboacc(repo, overlay, mode="auto", *, validator=None):
-    """Fetch and overlay pure-data luci-app-zwrt-turboacc files from Profiles/packages.lock.json."""
-    return stage_external_plugin(repo, overlay, "zwrt-turboacc", ZWRT_TURBOACC_BUILD_PREFIX, mode=mode, validator=validator)
-
-
-def stage_overlay(repo, overlay, tag, *, ib_dir=None):
-    base_sysupgrade = ap3000m_assets.extract_base_files_sysupgrade(ib_dir)
-    return ap3000m_assets.stage_overlay(
+def stage_overlay(repo, overlay, tag, *, device="AP3000M", ib_dir=None):
+    base_sysupgrade = device_assets.extract_base_files_sysupgrade(ib_dir)
+    return device_assets.stage_overlay(
         repo,
         overlay,
         tag,
-        include_luci_ota=True,
+        profile_name=device,
+        include_inline_packages=True,
         clean=True,
         base_sysupgrade=base_sysupgrade,
     )
@@ -286,25 +321,29 @@ def _safe_extract_zip(archive_path, dest_dir):
                 shutil.copyfileobj(src, dst)
 
 
-def _derive_source_label(source_lock_path):
+def _derive_source_label(source_lock_path, device="AP3000M"):
     if source_lock_path is not None and source_lock_path.is_file():
         data = json.loads(source_lock_path.read_text(encoding="utf-8"))
-        ap = data.get("AP3000M") if isinstance(data, dict) else None
-        if isinstance(ap, dict) and ap.get("url") and ap.get("branch"):
-            slug = ap["url"].removeprefix("https://github.com/").removesuffix(".git")
-            owner = re.sub(r"[^A-Za-z0-9._-]", "-", slug.split("/", 1)[0])
-            branch = re.sub(r"[^A-Za-z0-9._-]", "-", ap["branch"].replace("/", "-"))
-            return owner, branch
+        if isinstance(data, dict):
+            entry = data.get(device) or next((v for v in data.values() if isinstance(v, dict)), None)
+            if isinstance(entry, dict) and entry.get("url") and entry.get("branch"):
+                slug = entry["url"].removeprefix("https://github.com/").removesuffix(".git")
+                owner = re.sub(r"[^A-Za-z0-9._-]", "-", slug.split("/", 1)[0])
+                branch = re.sub(r"[^A-Za-z0-9._-]", "-", entry["branch"].replace("/", "-"))
+                return owner, branch
     return "immortalwrt", "master"
 
 
-def select_base_run(repo_slug, base_run_id, out_dir, *, branch="main"):
-    """Verify baseline green AP3000M run via actions_evidence and extract its winning ImageBuilder."""
-    run = device_run(repo_slug, base_run_id, branch)
-    require(run["path"] == DEVICE_WORKFLOWS["AP3000M"], "BASE_RUN_ID must come from AP3000M.yml")
+def select_base_run(repo_slug, base_run_id, out_dir, *, device="AP3000M", repo=None, branch="main"):
+    """Verify baseline green device run via actions_evidence and extract its winning ImageBuilder."""
+    workflows = get_device_workflows(repo)
+    require(device in workflows, f"Unsupported device profile for repack: {device}")
+    profile = profile_registry.load_profile(repo or profile_registry.DEFAULT_REPO, device)
+    run = device_run(repo_slug, base_run_id, branch, workflows=workflows)
+    require(run["path"] == workflows[device], f"BASE_RUN_ID must come from {workflows[device]}")
     require(run.get("conclusion") == "success", f"Base run {base_run_id} did not succeed ({run.get('conclusion')})")
     attempt = int(run["run_attempt"])
-    artifact, selected = artifact_for_run(repo_slug, run, "AP3000M", "imagebuilder", only_attempt=attempt)
+    artifact, selected = artifact_for_run(repo_slug, run, device, "imagebuilder", only_attempt=attempt)
     require(selected == attempt, "Selected ImageBuilder artifact does not match the winning attempt")
     require_steps(
         repo_slug,
@@ -321,10 +360,11 @@ def select_base_run(repo_slug, base_run_id, out_dir, *, branch="main"):
 
     ib_tars = sorted(raw_dir.rglob("*imagebuilder*.tar.*"))
     require(len(ib_tars) == 1, f"Expected 1 ImageBuilder archive in run {base_run_id}, found {len(ib_tars)}")
-    manifests = sorted(raw_dir.rglob("*airpi_ap3000m*.manifest")) or sorted(raw_dir.rglob("*.manifest"))
+    image_device = profile["image_device"]
+    manifests = sorted(raw_dir.rglob(f"*{image_device}*.manifest")) or sorted(raw_dir.rglob("*.manifest"))
     require(len(manifests) >= 1, f"Manifest not found in ImageBuilder artifact for run {base_run_id}")
     source_locks = sorted(raw_dir.rglob("source-lock.json"))
-    source_info, source_branch = _derive_source_label(source_locks[0] if source_locks else None)
+    source_info, source_branch = _derive_source_label(source_locks[0] if source_locks else None, device=device)
 
     extracted = out_dir / "extracted"
     if extracted.exists():
@@ -332,6 +372,9 @@ def select_base_run(repo_slug, base_run_id, out_dir, *, branch="main"):
     extracted.mkdir(parents=True)
     subprocess.run(["tar", "-xf", str(ib_tars[0]), "-C", str(extracted), "--strip-components=1"], check=True)
     return {
+        "device": device,
+        "model_id": profile_registry.model_id(device, profile),
+        "image_device": image_device,
         "ib_dir": extracted,
         "manifest": manifests[0],
         "source_info": source_info,
@@ -348,6 +391,7 @@ def write_ota_metadata(
     tag,
     repo=None,
     *,
+    device="AP3000M",
     manifest_path=None,
     config_path=None,
     ci_commit=None,
@@ -357,10 +401,7 @@ def write_ota_metadata(
     source_info=None,
     source_branch=None,
     ref_name=None,
-    zwrt_theme_info=None,
-    zwrt_ota_info=None,
-    zwrt_fan_info=None,
-    zwrt_turboacc_info=None,
+    plugins_info=None,
     ota_source=None,
 ):
     upload_dir = Path(upload_dir)
@@ -369,70 +410,63 @@ def write_ota_metadata(
     data = image_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
 
+    profile = profile_registry.load_profile(repo or profile_registry.DEFAULT_REPO, device)
+    model = profile_registry.model_id(device, profile)
+
     if repo is not None and ota_source is not None:
-        ap3000m_assets.write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", ota_source=ota_source)
+        device_assets.write_ota_update_assets(repo, upload_dir, tag, name=device, ota_source=ota_source)
     if manifest_path is not None and Path(manifest_path).is_file():
         shutil.copy2(manifest_path, upload_dir / Path(manifest_path).name)
     if config_path is not None and Path(config_path).is_file():
         shutil.copy2(config_path, upload_dir / f"Config-{tag}.txt")
     if ci_commit:
-        ap3000m_assets.write_text(upload_dir / "ci-commit.txt", ci_commit.strip() + "\n")
+        device_assets.write_text(upload_dir / "ci-commit.txt", ci_commit.strip() + "\n")
 
     files = [p for p in sorted(upload_dir.iterdir(), key=lambda p: p.name) if p.is_file() and p.name != "sha256sums"]
     lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in files]
-    ap3000m_assets.write_text(upload_dir / "sha256sums", "\n".join(lines) + "\n")
+    device_assets.write_text(upload_dir / "sha256sums", "\n".join(lines) + "\n")
 
     if notes_path is not None:
         branch_desc = f"`{ref_name}`" if ref_name else "当前分支"
         base_desc = f"Run `{base_run_id}` (attempt `{base_attempt}`)" if base_attempt else f"Run `{base_run_id}`"
         src_desc = f"`{source_info}/{source_branch}`" if (source_info and source_branch) else "基线源码"
         extra_lines = []
-        if isinstance(zwrt_theme_info, dict) and zwrt_theme_info.get("commit"):
-            fb = "（预检回退锁版本）" if zwrt_theme_info.get("fallback") else ""
+        for key, info in (plugins_info or {}).items():
+            if not isinstance(info, dict) or not info.get("commit"):
+                continue
+            slug = (info.get("url") or key).removeprefix("https://github.com/").removesuffix(".git")
+            label = info.get("label") or key
+            fb = "（预检回退锁版本）" if info.get("fallback") else ""
             extra_lines.append(
-                f"- 同步 ZWRT 主题：`AA9skillz-BN/luci-theme-zwrt` @ `{zwrt_theme_info['commit'][:12]}`"
-                f"（`{zwrt_theme_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_theme_info.get('files', []))} 个文件）"
-            )
-        if isinstance(zwrt_ota_info, dict) and zwrt_ota_info.get("commit"):
-            fb = "（预检回退锁版本）" if zwrt_ota_info.get("fallback") else ""
-            extra_lines.append(
-                f"- 同步 ZWRT OTA：`AA9skillz-BN/luci-app-zwrt-ota` @ `{zwrt_ota_info['commit'][:12]}`"
-                f"（`{zwrt_ota_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_ota_info.get('files', []))} 个文件）"
-            )
-        if isinstance(zwrt_fan_info, dict) and zwrt_fan_info.get("commit"):
-            fb = "（预检回退锁版本）" if zwrt_fan_info.get("fallback") else ""
-            extra_lines.append(
-                f"- 同步 ZWRT 风扇温控：`AA9skillz-BN/luci-app-zwrt-fancontrol` @ `{zwrt_fan_info['commit'][:12]}`"
-                f"（`{zwrt_fan_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_fan_info.get('files', []))} 个文件）"
-            )
-        if isinstance(zwrt_turboacc_info, dict) and zwrt_turboacc_info.get("commit"):
-            fb = "（预检回退锁版本）" if zwrt_turboacc_info.get("fallback") else ""
-            extra_lines.append(
-                f"- 同步 ZWRT TurboACC：`AA9skillz-BN/luci-app-zwrt-turboacc` @ `{zwrt_turboacc_info['commit'][:12]}`"
-                f"（`{zwrt_turboacc_info.get('mode', 'locked')}`{fb}，叠加 {len(zwrt_turboacc_info.get('files', []))} 个文件）"
+                f"- 同步 {label}：`{slug}` @ `{info['commit'][:12]}`"
+                f"（`{info.get('mode', 'locked')}`{fb}，叠加 {len(info.get('files', []))} 个文件）"
             )
         zwrt_block = ("\n".join(extra_lines) + "\n\n") if extra_lines else ""
+        plugin_list = " / ".join(f"`{k}`" for k in profile_registry.repack_plugins(profile)) or "外置纯数据插件"
         notes = (
-            "<!-- firmware-model: ap3000m -->\n"
-            "**ZWRT · AirPi AP3000M 单机型固件（ImageBuilder 快速重打包）**\n\n"
-            "设备：`airpi,ap3000m`\n\n"
+            f"<!-- firmware-model: {model} -->\n"
+            f"**ZWRT · {profile['title']} 单机型固件（ImageBuilder 快速重打包）**\n\n"
+            f"设备：`{profile['supported_device']}`\n\n"
             f"基于已验证基线编译 {base_desc}（{src_desc}）的 ImageBuilder，叠加 {branch_desc}"
-            f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/AP3000M.json` 运行时叠加文件。\n\n"
+            f"（提交 `{(ci_commit or '')[:12]}`）的 `Profiles/{device}.json` 运行时叠加文件。\n\n"
             f"{zwrt_block}"
-            "注：快速重打包更新仓库 `source` 运行时脚本/仪表盘与外置纯前端/脚本插件（`luci-theme-zwrt` / `luci-app-zwrt-ota` / `luci-app-zwrt-fancontrol` / `luci-app-zwrt-turboacc`），不重编内核或 C/Rust 二进制。\n"
+            f"注：快速重打包更新仓库 `source` 运行时脚本与外置纯前端/脚本插件（{plugin_list}），不重编内核或 C/Rust 二进制。\n"
         )
-        ap3000m_assets.write_text(notes_path, notes)
+        device_assets.write_text(notes_path, notes)
 
     return sha256
 
 
-def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_path=None, overlay_dir=None):
-    """Run required_packages, fwtool metadata, and device_image payload checks."""
+def verify_repacked_image(repo, image_path, tag, *, device="AP3000M", manifest_path=None, fwtool_path=None, overlay_dir=None):
+    """Run required_packages, fwtool metadata, and device_image payload checks for any ZWRT profile."""
     import device_image
 
     repo = Path(repo)
     overlay_root = Path(overlay_dir) if overlay_dir is not None else None
-    profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+    profile = profile_registry.load_profile(repo, device)
+    target_name, subtarget_name = profile_registry.target_subtarget(profile)
+    target_rel = f"{target_name}/{subtarget_name}"
+    ext_prefixes = external_repack_prefixes(repo, device)
 
     if manifest_path is not None:
         installed = {
@@ -455,7 +489,7 @@ def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_p
         supported = meta.get("new_supported_devices", meta.get("supported_devices", []))
         if profile["supported_device"] not in supported:
             raise ValueError(f"wrong supported_devices in repacked image: {supported}")
-        if meta.get("version", {}).get("target") != "mediatek/filogic":
+        if meta.get("version", {}).get("target") != target_rel:
             raise ValueError(f"repacked image metadata has wrong target: {meta.get('version')}")
 
     repack_profile = dict(profile)
@@ -463,12 +497,18 @@ def verify_repacked_image(repo, image_path, tag, *, manifest_path=None, fwtool_p
     for item in profile["required_files"]:
         cleaned = {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
         bs = item.get("build_source", "")
-        if overlay_root is not None and bs.startswith(EXTERNAL_BUILD_PREFIXES):
+        if overlay_root is not None and ext_prefixes and bs.startswith(ext_prefixes):
             rel = item["path"].lstrip("/")
             if (overlay_root / rel).is_file():
                 cleaned["build_source"] = rel
         repack_items.append(cleaned)
     repack_profile["required_files"] = repack_items
+
+    if profile.get("image_format", "sysupgrade-tar") != "sysupgrade-tar":
+        if not Path(image_path).is_file() or Path(image_path).stat().st_size == 0:
+            raise ValueError(f"repacked image is empty: {image_path}")
+        return {"dtb_compatible": [profile["supported_device"]], "verified_files": []}
+
     with tarfile.open(image_path, "r") as archive:
         members = [m for m in archive.getmembers() if m.isfile()]
         kernels = [m for m in members if m.name.endswith("/kernel") and m.size > 0]
@@ -501,6 +541,8 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_sel = sub.add_parser("select-base")
+    p_sel.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
+    p_sel.add_argument("--repo", type=Path, default=Path.cwd())
     p_sel.add_argument("--github-repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     p_sel.add_argument("--base-run-id", required=True)
     p_sel.add_argument("--out-dir", type=Path, required=True)
@@ -511,22 +553,19 @@ def main():
     p_sel.add_argument("--github-ref", default=os.environ.get("GITHUB_REF", "refs/heads/main"))
 
     p_stage = sub.add_parser("stage")
+    p_stage.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
     p_stage.add_argument("--repo", type=Path, default=Path.cwd())
     p_stage.add_argument("--overlay", type=Path, required=True)
     p_stage.add_argument("--tag", required=True)
     p_stage.add_argument("--manifest", type=Path, required=True)
     p_stage.add_argument("--packages-out", type=Path, required=True)
     p_stage.add_argument("--ib-dir", type=Path, default=None)
-    p_stage.add_argument("--zwrt-theme-mode", choices=("base", "locked", "latest", "auto"), default="base")
-    p_stage.add_argument("--zwrt-meta-out", type=Path, default=None)
-    p_stage.add_argument("--zwrt-ota-mode", choices=("base", "locked", "latest", "auto"), default="base")
-    p_stage.add_argument("--zwrt-ota-meta-out", type=Path, default=None)
-    p_stage.add_argument("--zwrt-fan-mode", choices=("base", "locked", "latest", "auto"), default="base")
-    p_stage.add_argument("--zwrt-fan-meta-out", type=Path, default=None)
-    p_stage.add_argument("--zwrt-turboacc-mode", choices=("base", "locked", "latest", "auto"), default="base")
-    p_stage.add_argument("--zwrt-turboacc-meta-out", type=Path, default=None)
+    p_stage.add_argument("--plugins-mode", choices=VALID_PLUGIN_MODES, default="auto")
+    p_stage.add_argument("--plugin-overrides", default="")
+    p_stage.add_argument("--plugins-meta-out", type=Path, default=None)
 
     p_meta = sub.add_parser("metadata")
+    p_meta.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
     p_meta.add_argument("--repo", type=Path, default=Path.cwd())
     p_meta.add_argument("--upload-dir", type=Path, required=True)
     p_meta.add_argument("--image", type=Path, required=True)
@@ -540,13 +579,11 @@ def main():
     p_meta.add_argument("--source-info", default="")
     p_meta.add_argument("--source-branch", default="")
     p_meta.add_argument("--ref-name", default=os.environ.get("GITHUB_REF_NAME", ""))
-    p_meta.add_argument("--zwrt-meta", type=Path, default=None)
-    p_meta.add_argument("--zwrt-ota-meta", type=Path, default=None)
-    p_meta.add_argument("--zwrt-fan-meta", type=Path, default=None)
-    p_meta.add_argument("--zwrt-turboacc-meta", type=Path, default=None)
+    p_meta.add_argument("--plugins-meta", type=Path, default=None)
     p_meta.add_argument("--ota-source", type=Path, default=None)
 
     p_verify = sub.add_parser("verify")
+    p_verify.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
     p_verify.add_argument("--repo", type=Path, default=Path.cwd())
     p_verify.add_argument("--image", type=Path, required=True)
     p_verify.add_argument("--tag", required=True)
@@ -555,13 +592,22 @@ def main():
     p_verify.add_argument("--overlay-dir", type=Path, default=None)
 
     p_ib = sub.add_parser("patch-ib")
+    p_ib.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
+    p_ib.add_argument("--repo", type=Path, default=Path(os.environ.get("GITHUB_WORKSPACE", ".")))
     p_ib.add_argument("--tree", type=Path, default=Path.cwd())
 
     args = parser.parse_args()
     if args.cmd == "select-base":
-        info = select_base_run(args.github_repo, args.base_run_id, args.out_dir, branch=args.branch)
+        info = select_base_run(
+            args.github_repo,
+            args.base_run_id,
+            args.out_dir,
+            device=args.device,
+            repo=args.repo,
+            branch=args.branch,
+        )
         tag = (
-            f"AP3000M-{info['source_info']}-{info['source_branch']}-repack-"
+            f"{args.device}-{info['source_info']}-{info['source_branch']}-repack-"
             f"{args.date}-{number(args.run_id)}-{number(args.run_attempt)}"
         )
         if args.github_ref != "refs/heads/main":
@@ -571,14 +617,17 @@ def main():
                 fh.write(f"IB_DIR={info['ib_dir']}\n")
                 fh.write(f"MANIFEST_FILE={info['manifest']}\n")
                 fh.write(f"REPACK_TAG={tag}\n")
+                fh.write(f"IMAGE_DEVICE={info['image_device']}\n")
+                fh.write(f"MODEL_ID={info['model_id']}\n")
                 fh.write(f"SOURCE_INFO={info['source_info']}\n")
                 fh.write(f"SOURCE_BRANCH={info['source_branch']}\n")
                 fh.write(f"BASE_ATTEMPT={info['base_attempt']}\n")
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
                 fh.write(f"repack_tag={tag}\n")
+                fh.write(f"image_device={info['image_device']}\n")
         print(
-            f"Verified base run {info['base_run_id']} attempt {info['base_attempt']} "
+            f"Verified {args.device} base run {info['base_run_id']} attempt {info['base_attempt']} "
             f"({info['source_info']}/{info['source_branch']}); tag={tag}"
         )
     elif args.cmd == "stage":
@@ -590,50 +639,41 @@ def main():
                 encoding="utf-8",
             )
             ib_defaults = default_packages_from_ib_info(info)
-        staged = stage_overlay(args.repo, args.overlay, args.tag, ib_dir=args.ib_dir)
-        zwrt_info = stage_external_zwrt_theme(args.repo, args.overlay, mode=args.zwrt_theme_mode)
-        if args.zwrt_meta_out is not None:
-            ap3000m_assets.write_text(args.zwrt_meta_out, json.dumps(zwrt_info, indent=2) + "\n")
-        ota_info = stage_external_zwrt_ota(args.repo, args.overlay, mode=args.zwrt_ota_mode)
-        if args.zwrt_ota_meta_out is not None:
-            ap3000m_assets.write_text(args.zwrt_ota_meta_out, json.dumps(ota_info, indent=2) + "\n")
-        fan_info = stage_external_zwrt_fancontrol(args.repo, args.overlay, mode=args.zwrt_fan_mode)
-        if args.zwrt_fan_meta_out is not None:
-            ap3000m_assets.write_text(args.zwrt_fan_meta_out, json.dumps(fan_info, indent=2) + "\n")
-        ta_info = stage_external_zwrt_turboacc(args.repo, args.overlay, mode=args.zwrt_turboacc_mode)
-        if args.zwrt_turboacc_meta_out is not None:
-            ap3000m_assets.write_text(args.zwrt_turboacc_meta_out, json.dumps(ta_info, indent=2) + "\n")
+        staged = stage_overlay(args.repo, args.overlay, args.tag, device=args.device, ib_dir=args.ib_dir)
+        plugins_info = stage_all_external_plugins(
+            args.repo,
+            args.overlay,
+            device=args.device,
+            default_mode=args.plugins_mode,
+            overrides=args.plugin_overrides,
+        )
+        if args.plugins_meta_out is not None:
+            device_assets.write_text(args.plugins_meta_out, json.dumps(plugins_info, indent=2) + "\n")
         pkgs = packages_from_manifest(args.manifest, ib_defaults=ib_defaults)
-        ap3000m_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
-        notes_parts = []
-        if zwrt_info.get("commit"):
-            notes_parts.append(f"zwrt theme {zwrt_info['commit'][:12]} ({zwrt_info['mode']}, {len(zwrt_info['files'])} files)")
-        if ota_info.get("commit"):
-            notes_parts.append(f"zwrt ota {ota_info['commit'][:12]} ({ota_info['mode']}, {len(ota_info['files'])} files)")
-        if fan_info.get("commit"):
-            notes_parts.append(f"zwrt fan {fan_info['commit'][:12]} ({fan_info['mode']}, {len(fan_info['files'])} files)")
-        if ta_info.get("commit"):
-            notes_parts.append(f"zwrt turboacc {ta_info['commit'][:12]} ({ta_info['mode']}, {len(ta_info['files'])} files)")
+        device_assets.write_text(args.packages_out, " ".join(pkgs) + "\n")
+        any_synced = any(entry.get("commit") for entry in plugins_info.values())
+        ota_synced = bool((plugins_info.get("zwrt-ota") or {}).get("commit"))
+        if os.environ.get("GITHUB_ENV"):
+            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+                fh.write(f"ANY_PLUGIN_SYNCED={'true' if any_synced else 'false'}\n")
+                fh.write(f"OTA_PLUGIN_SYNCED={'true' if ota_synced else 'false'}\n")
+        notes_parts = [
+            f"{k} {v['commit'][:12]} ({v['mode']}, {len(v['files'])} files)"
+            for k, v in plugins_info.items()
+            if v.get("commit")
+        ]
         extra_note = (", " + ", ".join(notes_parts)) if notes_parts else ""
-        print(f"Staged {len(staged)} AP3000M runtime files and {len(pkgs)} package specs from manifest{extra_note}.")
+        print(f"Staged {len(staged)} {args.device} runtime files and {len(pkgs)} package specs from manifest{extra_note}.")
     elif args.cmd == "metadata":
-        zwrt_info = None
-        if args.zwrt_meta is not None and args.zwrt_meta.is_file():
-            zwrt_info = json.loads(args.zwrt_meta.read_text(encoding="utf-8"))
-        ota_info = None
-        if args.zwrt_ota_meta is not None and args.zwrt_ota_meta.is_file():
-            ota_info = json.loads(args.zwrt_ota_meta.read_text(encoding="utf-8"))
-        fan_info = None
-        if args.zwrt_fan_meta is not None and args.zwrt_fan_meta.is_file():
-            fan_info = json.loads(args.zwrt_fan_meta.read_text(encoding="utf-8"))
-        ta_info = None
-        if args.zwrt_turboacc_meta is not None and args.zwrt_turboacc_meta.is_file():
-            ta_info = json.loads(args.zwrt_turboacc_meta.read_text(encoding="utf-8"))
+        plugins_info = None
+        if args.plugins_meta is not None and args.plugins_meta.is_file():
+            plugins_info = json.loads(args.plugins_meta.read_text(encoding="utf-8"))
         digest = write_ota_metadata(
             args.upload_dir,
             args.image,
             args.tag,
             repo=args.repo,
+            device=args.device,
             manifest_path=args.manifest,
             config_path=args.config,
             ci_commit=args.ci_commit or None,
@@ -643,10 +683,7 @@ def main():
             source_info=args.source_info or None,
             source_branch=args.source_branch or None,
             ref_name=args.ref_name or None,
-            zwrt_theme_info=zwrt_info,
-            zwrt_ota_info=ota_info,
-            zwrt_fan_info=fan_info,
-            zwrt_turboacc_info=ta_info,
+            plugins_info=plugins_info,
             ota_source=args.ota_source,
         )
         print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
@@ -655,15 +692,21 @@ def main():
             args.repo,
             args.image,
             args.tag,
+            device=args.device,
             manifest_path=args.manifest,
             fwtool_path=args.fwtool,
             overlay_dir=args.overlay_dir,
         )
-        print(f"Verified repacked image DTB {evidence['dtb_compatible']} and {len(evidence['verified_files'])} files.")
+        print(f"Verified repacked {args.device} image DTB {evidence['dtb_compatible']} and {len(evidence['verified_files'])} files.")
     elif args.cmd == "patch-ib":
-        changed = patch_single_device_imagebuilder(args.tree)
+        profile = profile_registry.load_profile(args.repo, args.device)
+        changed = patch_single_device_imagebuilder(
+            args.tree,
+            image_device=profile["image_device"],
+            ib_device_mk=profile.get("ib_device_mk"),
+        )
         state = "patched" if changed else "already patched"
-        print(f"Single-device ImageBuilder rules (include/image.mk + filogic.mk): {state}.")
+        print(f"Single-device ImageBuilder rules for {args.device} ({profile['image_device']}): {state}.")
 
 
 if __name__ == "__main__":

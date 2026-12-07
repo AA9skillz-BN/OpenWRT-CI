@@ -12,7 +12,7 @@ class NetTuneTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
 
     def test_net_tune_locks_usb3_u0_gro_rfs_irq_and_dual_stack_mtu(self):
-        source = (REPO / "Scripts/AP3000M/net-tune/ap3000m-net-tune").read_text(encoding="utf-8")
+        source = (REPO / "Devices/AP3000M/files/net-tune/ap3000m-net-tune").read_text(encoding="utf-8")
         funcs = source.rsplit('\ncase "${1:-apply}" in', 1)[0]
         adapted = (
             funcs.replace("/proc/interrupts", '"$TASK_TMP/interrupts"')
@@ -126,7 +126,7 @@ apply_wifi_tuning
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_iface_tune_coalesces_burst_events_and_reapplies_two_stages(self):
-        source = (REPO / "Scripts/AP3000M/net-tune/90-ap3000m-iface-tune").read_text(encoding="utf-8")
+        source = (REPO / "Devices/AP3000M/files/net-tune/90-ap3000m-iface-tune").read_text(encoding="utf-8")
         adapted = (
             source.replace("[ -x /usr/sbin/ap3000m-net-tune ]", "true")
             .replace("/usr/sbin/ap3000m-net-tune", "net_tune_mock")
@@ -161,7 +161,7 @@ ACTION=ifup run_hotplug
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_net_hotplug_handles_wifi_independently_and_coalesces_usb_flaps(self):
-        source = (REPO / "Scripts/AP3000M/net-tune/90-ap3000m-net-tune").read_text(encoding="utf-8")
+        source = (REPO / "Devices/AP3000M/files/net-tune/90-ap3000m-net-tune").read_text(encoding="utf-8")
         adapted = (
             source.replace("[ -x /usr/sbin/ap3000m-net-tune ]", "true")
             .replace("/usr/sbin/ap3000m-net-tune", "net_tune_mock")

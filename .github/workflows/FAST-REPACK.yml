@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: MIT
-# AP3000M 极速重打包工作流（ImageBuilder，1~3 分钟出包）
-# 适用范围：覆盖 Profiles/AP3000M.json 中带 "source" 键的仓库运行时脚本、外置纯数据插件（zwrt / zwrt-ota / zwrt-fancontrol / zwrt-turboacc）与包增删；
-#           不重编内核、C/Rust 二进制或源码补丁（如 system-defaults.py / wifi-defaults.py / kmod-airpi-gpio-fan / fm350d）。
-# 前置条件：先有一条在 main 分支成功通过的 AP3000M.yml 完整编译 Run ID（含 ImageBuilder Artifact）。
-name: AP3000M-Fast-Repack
+# ZWRT 统一多机型极速重打包工作流（ImageBuilder，1~3 分钟出包）
+# 适用范围：覆盖 Profiles/<DEVICE>.json 中带 "source" 键的仓库运行时脚本、全部声明的 ZWRT 外置纯数据插件
+#           （如 zwrt / zwrt-dash / zwrt-ota / zwrt-fancontrol / zwrt-turboacc）与包增删；
+#           不重编内核、C/Rust 二进制或源码补丁（如 system-defaults.py / wifi-defaults.py / kmod-* / fm350d）。
+# 前置条件：先有一条在 main 分支成功通过的对应机型完整编译 Run ID（含 ImageBuilder Artifact）。
+name: FAST-REPACK
 
 on:
   workflow_dispatch:
     inputs:
+      DEVICE:
+        description: '目标机型（对应 Profiles/<DEVICE>.json）'
+        type: choice
+        options:
+          - AP3000M
+        default: AP3000M
       BASE_RUN_ID:
-        description: '基线 AP3000M 完整编译的成功 Run ID（需来自 main 且包含 ImageBuilder Artifact）'
+        description: '基线机型完整编译的成功 Run ID（需来自 main 且包含 ImageBuilder Artifact）'
         required: true
         type: string
       EXTRA_PACKAGES:
@@ -17,26 +24,16 @@ on:
         required: false
         default: ''
         type: string
-      ZWRT_THEME_MODE:
-        description: 'ZWRT 主题同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
+      ZWRT_PLUGINS_MODE:
+        description: '全部 ZWRT 外置插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
         type: choice
         options: [auto, latest, locked, base]
         default: auto
-      ZWRT_OTA_MODE:
-        description: 'ZWRT OTA 插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
-        type: choice
-        options: [auto, latest, locked, base]
-        default: auto
-      ZWRT_FAN_MODE:
-        description: 'ZWRT 风扇温控插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
-        type: choice
-        options: [auto, latest, locked, base]
-        default: auto
-      ZWRT_TURBOACC_MODE:
-        description: 'ZWRT TurboACC 加速插件同步方式：auto（拉取最新并预检回退锁版本）/ latest / locked / base（保留基线包）'
-        type: choice
-        options: [auto, latest, locked, base]
-        default: auto
+      PLUGIN_OVERRIDES:
+        description: '可选：单插件覆写（逗号分隔，如 "zwrt=locked,zwrt-dash=base"）'
+        required: false
+        default: ''
+        type: string
       PUBLISH:
         description: '是否按正式发布门禁（Build logic checks + 草稿摘要校验）发布为 GitHub Release'
         required: false
@@ -47,12 +44,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ap3000m-repack-${{ github.ref }}
+  group: fast-repack-${{ inputs.DEVICE }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   repack:
-    name: Fast repack AP3000M via ImageBuilder
+    name: Fast repack ${{ inputs.DEVICE }} via ImageBuilder
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -60,7 +57,7 @@ jobs:
       actions: read
     outputs:
       repack_tag: ${{ steps.base.outputs.repack_tag }}
-      repack_artifact: firmware-AP3000M-repack-${{ github.run_id }}-${{ github.run_attempt }}
+      repack_artifact: firmware-${{ inputs.DEVICE }}-repack-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,6 +76,7 @@ jobs:
         id: base
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEVICE: ${{ inputs.DEVICE }}
           BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
         run: |
           set -euo pipefail
@@ -86,49 +84,46 @@ jobs:
           sudo chown -R "$USER:$USER" /mnt/repack_ib /mnt/repack_overlay /mnt/repack_stage
           REPACK_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")
           echo "REPACK_DATE=$REPACK_DATE" >> "$GITHUB_ENV"
-          python3 .github/scripts/ap3000m-repack.py select-base \
+          python3 .github/scripts/device-repack.py select-base \
+            --device "$DEVICE" \
+            --repo . \
             --base-run-id "$BASE_RUN_ID" \
             --out-dir /mnt/repack_ib \
             --date "$REPACK_DATE"
 
-      - name: Stage latest AP3000M runtime overlay and repack firmware
+      - name: Stage runtime overlay, sync ZWRT plugins, and repack firmware
         env:
+          DEVICE: ${{ inputs.DEVICE }}
           EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES }}
           BASE_RUN_ID: ${{ inputs.BASE_RUN_ID }}
-          ZWRT_THEME_MODE: ${{ inputs.ZWRT_THEME_MODE || 'auto' }}
-          ZWRT_OTA_MODE: ${{ inputs.ZWRT_OTA_MODE || 'auto' }}
-          ZWRT_FAN_MODE: ${{ inputs.ZWRT_FAN_MODE || 'auto' }}
-          ZWRT_TURBOACC_MODE: ${{ inputs.ZWRT_TURBOACC_MODE || 'auto' }}
+          ZWRT_PLUGINS_MODE: ${{ inputs.ZWRT_PLUGINS_MODE || 'auto' }}
+          PLUGIN_OVERRIDES: ${{ inputs.PLUGIN_OVERRIDES }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/ap3000m-repack.py stage \
+          python3 .github/scripts/device-repack.py stage \
+            --device "$DEVICE" \
             --repo . \
             --overlay /mnt/repack_overlay \
             --tag "$REPACK_TAG" \
             --manifest "$MANIFEST_FILE" \
             --ib-dir "$IB_DIR" \
             --packages-out /mnt/repack_ib/packages.txt \
-            --zwrt-theme-mode "$ZWRT_THEME_MODE" \
-            --zwrt-meta-out /mnt/repack_ib/zwrt-theme.json \
-            --zwrt-ota-mode "$ZWRT_OTA_MODE" \
-            --zwrt-ota-meta-out /mnt/repack_ib/zwrt-ota.json \
-            --zwrt-fan-mode "$ZWRT_FAN_MODE" \
-            --zwrt-fan-meta-out /mnt/repack_ib/zwrt-fan.json \
-            --zwrt-turboacc-mode "$ZWRT_TURBOACC_MODE" \
-            --zwrt-turboacc-meta-out /mnt/repack_ib/zwrt-turboacc.json
+            --plugins-mode "$ZWRT_PLUGINS_MODE" \
+            --plugin-overrides "$PLUGIN_OVERRIDES" \
+            --plugins-meta-out /mnt/repack_ib/repack-plugins.json
 
           PACKAGES=$(cat /mnt/repack_ib/packages.txt)
           make -C "$IB_DIR" image \
-            PROFILE="airpi_ap3000m" \
+            PROFILE="$IMAGE_DEVICE" \
             PACKAGES="${PACKAGES} ${EXTRA_PACKAGES}" \
             FILES="/mnt/repack_overlay"
 
-          img=$(find "$IB_DIR/bin/targets" -type f -name "*airpi_ap3000m*sysupgrade*" | head -n 1)
+          img=$(find "$IB_DIR/bin/targets" -type f -name "*${IMAGE_DEVICE}*sysupgrade*" | head -n 1)
           if [ -z "$img" ]; then
-            echo "Repacked AP3000M sysupgrade image not found" >&2
+            echo "Repacked $DEVICE sysupgrade image not found" >&2
             exit 1
           fi
-          repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*airpi_ap3000m*.manifest" | head -n 1)
+          repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*${IMAGE_DEVICE}*.manifest" | head -n 1)
           if [ -z "$repacked_manifest" ]; then
             repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*.manifest" | head -n 1)
           fi
@@ -136,28 +131,39 @@ jobs:
             echo "Repacked manifest not found in ImageBuilder output" >&2
             exit 1
           fi
-          base_stem=$(basename "$img" .bin)
-          out_img="/mnt/repack_stage/wrt/upload/${base_stem}-${SOURCE_INFO}-${SOURCE_BRANCH}-repack-${REPACK_DATE}.bin"
+          base_name=$(basename "$img")
+          case "$base_name" in
+            *.img.gz) base_stem="${base_name%.img.gz}"; base_ext=".img.gz" ;;
+            *.bin) base_stem="${base_name%.bin}"; base_ext=".bin" ;;
+            *) base_stem="${base_name%.*}"; base_ext=".${base_name##*.}" ;;
+          esac
+          out_img="/mnt/repack_stage/wrt/upload/${base_stem}-${SOURCE_INFO}-${SOURCE_BRANCH}-repack-${REPACK_DATE}${base_ext}"
           cp -f "$img" "$out_img"
 
+          any_synced=$(jq -r '[.[] | select(.commit != null and .commit != "")] | length > 0' /mnt/repack_ib/repack-plugins.json)
+          ota_synced=$(jq -r '(."zwrt-ota".commit // "") != ""' /mnt/repack_ib/repack-plugins.json)
           fwtool_bin="$IB_DIR/staging_dir/host/bin/fwtool"
           verify_args=(
+            --device "$DEVICE"
             --repo .
             --image "$out_img"
             --tag "$REPACK_TAG"
             --manifest "$repacked_manifest"
-            --fwtool "$fwtool_bin"
           )
-          if [ "$ZWRT_THEME_MODE" != "base" ] || [ "$ZWRT_OTA_MODE" != "base" ] || [ "$ZWRT_FAN_MODE" != "base" ] || [ "$ZWRT_TURBOACC_MODE" != "base" ]; then
+          if [ -f "$fwtool_bin" ]; then
+            verify_args+=(--fwtool "$fwtool_bin")
+          fi
+          if [ "$any_synced" = "true" ]; then
             verify_args+=(--overlay-dir /mnt/repack_overlay)
           fi
-          python3 .github/scripts/ap3000m-repack.py verify "${verify_args[@]}"
+          python3 .github/scripts/device-repack.py verify "${verify_args[@]}"
 
           cfg_src="$IB_DIR/.config"
           if [ ! -f "$cfg_src" ]; then
             cfg_src="/mnt/repack_ib/packages.txt"
           fi
           meta_args=(
+            --device "$DEVICE"
             --repo .
             --upload-dir /mnt/repack_stage/wrt/upload
             --image "$out_img"
@@ -171,21 +177,18 @@ jobs:
             --source-info "$SOURCE_INFO"
             --source-branch "$SOURCE_BRANCH"
             --ref-name "$GITHUB_REF_NAME"
-            --zwrt-meta /mnt/repack_ib/zwrt-theme.json
-            --zwrt-ota-meta /mnt/repack_ib/zwrt-ota.json
-            --zwrt-fan-meta /mnt/repack_ib/zwrt-fan.json
-            --zwrt-turboacc-meta /mnt/repack_ib/zwrt-turboacc.json
+            --plugins-meta /mnt/repack_ib/repack-plugins.json
           )
-          if [ "$ZWRT_OTA_MODE" != "base" ]; then
+          if [ "$ota_synced" = "true" ]; then
             meta_args+=(--ota-source /mnt/repack_overlay)
           fi
-          python3 .github/scripts/ap3000m-repack.py metadata "${meta_args[@]}"
+          python3 .github/scripts/device-repack.py metadata "${meta_args[@]}"
           ls -lh /mnt/repack_stage/wrt/upload/
 
       - name: Upload Repacked Firmware Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-AP3000M-repack-${{ github.run_id }}-${{ github.run_attempt }}
+          name: firmware-${{ inputs.DEVICE }}-repack-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             /mnt/repack_stage/wrt/upload/*
             /mnt/repack_stage/build-reports/release-notes.md
@@ -205,7 +208,7 @@ jobs:
       cancel-in-progress: false
     env:
       BUILD_SHA: ${{ github.sha }}
-      WRT_PROFILE: AP3000M
+      WRT_PROFILE: ${{ inputs.DEVICE }}
       RELEASE_TAG: ${{ needs.repack.outputs.repack_tag }}
     steps:
       - name: Checkout trusted release verification
@@ -213,7 +216,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            Profiles
       - name: Require successful build logic checks for the built commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

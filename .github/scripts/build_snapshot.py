@@ -79,9 +79,11 @@ def capture(repo, tree):
         **identity(),
         "source": read_json(reports / "source-lock.json")[os.environ["WRT_PROFILE"]],
         "plugins": read_json(reports / "plugin-resolution.json"),
-        "mihomo": read_json(reports / "openclash-core.json"),
         "config_sha256": digest(tree / ".config"),
     }
+    mihomo_path = reports / "openclash-core.json"
+    if mihomo_path.is_file():
+        snapshot["mihomo"] = read_json(mihomo_path)
     expected = replay(repo)
     if expected is not None:
         differing = [key for key, value in snapshot.items() if value != expected.get(key)]

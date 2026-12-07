@@ -9,8 +9,8 @@ from _test_helpers import BASH, REPO, run_bash, write_lf
 @unittest.skipUnless(BASH, "bash required")
 class ToolboxTests(unittest.TestCase):
     def test_ap3000m_toolbox_apply_revert_menu_and_ap_shortcut(self):
-        toolbox = (REPO / "Scripts/AP3000M/toolbox/ap3000m").read_text(encoding="utf-8")
-        shortcut = (REPO / "Scripts/AP3000M/toolbox/ap").read_text(encoding="utf-8")
+        toolbox = (REPO / "Devices/AP3000M/files/toolbox/ap3000m").read_text(encoding="utf-8")
+        shortcut = (REPO / "Devices/AP3000M/files/toolbox/ap").read_text(encoding="utf-8")
         self.assertIn('exec /usr/sbin/ap3000m "$@"', shortcut)
 
         adapted = (

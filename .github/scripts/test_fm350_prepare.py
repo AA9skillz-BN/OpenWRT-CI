@@ -8,7 +8,7 @@ import unittest
 
 from _test_helpers import BASH, JQ, REPO, run_bash
 
-SOURCE = REPO / "Scripts/AP3000M/fm350/ap3000m-fm350-prepare"
+SOURCE = REPO / "Devices/AP3000M/files/fm350/ap3000m-fm350-prepare"
 
 MODEM = r'''
 import json, os, sys
@@ -241,9 +241,9 @@ jq() { "$TASK_JQ" "$@"; }
         self.assertIn("AT+C5GREG?", self.state()["commands"])
 
     def test_real_build_hook_installs_exact_helpers_and_ordered_executable_link(self):
-        import ap3000m_assets
+        import device_assets
         tree = self.root / "tree"
-        ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-test-1-1")
+        device_assets.stage_base_files(REPO, tree, "AP3000M-test-1-1", profile_name="AP3000M")
         rootfs = tree / "package/base-files/files"
         for deployed, original in (("usr/sbin/ap3000m-fm350-prepare", SOURCE),
                                   ("etc/init.d/ap3000m-fm350-prepare", SOURCE.with_suffix(".init"))):

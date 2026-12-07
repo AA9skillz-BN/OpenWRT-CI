@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
@@ -10,7 +9,7 @@ import unittest
 from _test_helpers import REPO, load_module
 
 build = load_module("device-build.py", "zwrt_ota_device_build")
-repack = load_module("ap3000m-repack.py", "zwrt_ota_repack")
+repack = load_module("device-repack.py", "zwrt_ota_repack")
 
 
 class ZwrtOtaIntegrationTests(unittest.TestCase):
@@ -25,15 +24,16 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
 
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         self.assertIn("zwrt-ota", profile["packages"])
+        self.assertIn("zwrt-ota", profile["repack_plugins"])
         self.assertIn("luci-app-zwrt-ota", profile["required_packages"])
         self.assertNotIn("luci-app-ap3000m-ota", profile["required_packages"])
 
-        config = (REPO / "Config/AP3000M.txt").read_text(encoding="utf-8")
+        config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-ota=y", config)
         self.assertNotIn("CONFIG_PACKAGE_luci-app-ap3000m-ota=y", config)
 
     def test_ap3000m_ota_env_preserves_compatible_channel_defaults(self):
-        env_text = (REPO / "Scripts/AP3000M/zwrt-ota.env").read_text(encoding="utf-8")
+        env_text = (REPO / "Devices/AP3000M/files/zwrt-ota.env").read_text(encoding="utf-8")
         self.assertIn('ZWRT_OTA_REPO="AA9skillz-BN/OpenWRT-CI"', env_text)
         self.assertIn('ZWRT_OTA_TAG_PREFIX="AP3000M-immortalwrt-master-"', env_text)
         self.assertIn('ZWRT_OTA_ASSET_MATCH="airpi_ap3000m"', env_text)
@@ -69,25 +69,16 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(build.PluginIncompatible, "zwrt-ota.uc"):
                 build.default_plugin_validator(REPO, "AP3000M", "zwrt-ota", tree)
 
-    def test_dashboard_and_toolbox_target_zwrt_ota_with_legacy_fallback(self):
-        dash_uc = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/rpcd/ucode/ap3000m-dash.uc"
-        ).read_text(encoding="utf-8")
-        dash_js = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js"
-        ).read_text(encoding="utf-8")
-        self.assertIn("luci-app-zwrt-ota.json", dash_uc)
-        self.assertIn("admin/system/zwrt-ota", dash_uc)
-        self.assertIn("caps.ota_path", dash_js)
-
-        toolbox = (REPO / "Scripts/AP3000M/toolbox/ap3000m").read_text(encoding="utf-8")
+    def test_toolbox_targets_zwrt_ota_with_legacy_fallback(self):
+        toolbox = (REPO / "Devices/AP3000M/files/toolbox/ap3000m").read_text(encoding="utf-8")
         self.assertIn("/usr/sbin/zwrt-ota", toolbox)
 
     def test_fast_repack_stages_external_zwrt_ota_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        prefix = "package/luci-app-zwrt-ota/"
         ota_items = [
             item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(repack.ZWRT_OTA_BUILD_PREFIX)
+            if item.get("build_source", "").startswith(prefix)
         ]
         self.assertEqual(len(ota_items), 12)
 
@@ -105,7 +96,7 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-app-zwrt-ota\n", encoding="utf-8")
             for item in ota_items:
-                rel = item["build_source"].removeprefix(repack.ZWRT_OTA_BUILD_PREFIX)
+                rel = item["build_source"].removeprefix(prefix)
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -128,6 +119,7 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
                         "commit": sha_v1,
                         "directory": "luci-app-zwrt-ota",
                         "replaces": ["luci-app-zwrt-ota"],
+                        "repack_prefix": prefix,
                     }
                 }),
                 encoding="utf-8",
@@ -135,11 +127,11 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
 
             ov_base = root / "ov-base"
             ov_base.mkdir()
-            self.assertEqual(repack.stage_external_zwrt_ota(fake_repo, ov_base, mode="base")["files"], [])
+            self.assertEqual(repack.stage_external_plugin(fake_repo, ov_base, "zwrt-ota", device="AP3000M", mode="base")["files"], [])
 
             ov_latest = root / "ov-latest"
             ov_latest.mkdir()
-            info_latest = repack.stage_external_zwrt_ota(fake_repo, ov_latest, mode="latest")
+            info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-ota", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
             self.assertEqual(len(info_latest["files"]), 12)
             self.assertEqual((ov_latest / "usr/sbin/zwrt-ota").read_text(encoding="utf-8"), "#!/bin/sh\necho v2\n")
@@ -153,7 +145,7 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
             git("commit", "-qm", "v3-broken")
             ov_auto = root / "ov-auto"
             ov_auto.mkdir()
-            info_auto = repack.stage_external_zwrt_ota(fake_repo, ov_auto, mode="auto")
+            info_auto = repack.stage_external_plugin(fake_repo, ov_auto, "zwrt-ota", device="AP3000M", mode="auto")
             self.assertTrue(info_auto["fallback"])
             self.assertEqual(info_auto["commit"], sha_v1)
             self.assertEqual(info_auto["mode"], "locked")

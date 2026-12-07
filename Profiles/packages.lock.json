@@ -46,7 +46,23 @@
     "directory": "luci-theme-zwrt",
     "replaces": [
       "luci-theme-zwrt"
+    ],
+    "label": "ZWRT 主题",
+    "repack_prefix": "package/luci-theme-zwrt/",
+    "repack_dirs": [
+      "www/luci-static/zwrt/wallpapers"
     ]
+  },
+  "zwrt-dash": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
+    "commit": "effd297d675b6fd06acf79033eccafc87b4c578d",
+    "directory": "luci-app-zwrt-dash",
+    "replaces": [
+      "luci-app-zwrt-dash",
+      "luci-app-ap3000m-dash"
+    ],
+    "label": "ZWRT 仪表盘",
+    "repack_prefix": "package/luci-app-zwrt-dash/"
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
@@ -54,7 +70,9 @@
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
-    ]
+    ],
+    "label": "ZWRT OTA",
+    "repack_prefix": "package/luci-app-zwrt-ota/"
   },
   "aurora": {
     "url": "https://github.com/eamonxg/luci-theme-aurora.git",
@@ -88,7 +106,9 @@
     "replaces": [
       "luci-app-zwrt-turboacc",
       "luci-app-turboacc"
-    ]
+    ],
+    "label": "ZWRT TurboACC",
+    "repack_prefix": "package/luci-app-zwrt-turboacc/"
   },
   "fm350": {
     "url": "https://github.com/LianXia233/luci-app-fm350.git",
@@ -106,6 +126,8 @@
       "luci-app-zwrt-fancontrol",
       "luci-app-airpi-fancontrol",
       "airpi-gpio-fan"
-    ]
+    ],
+    "label": "ZWRT 风扇温控",
+    "repack_prefix": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
   }
 }

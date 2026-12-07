@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh Profiles/*.lock.json from a verified green AP3000M build's evidence."""
+"""Refresh Profiles/*.lock.json from any verified green ZWRT device build's evidence."""
 import argparse
 import importlib.util
 import json
@@ -22,6 +22,7 @@ from actions_evidence import (
     require_steps,
     unzip_firmware,
 )
+import profile_registry
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -63,6 +64,26 @@ def refresh_openclash_core_lock(current, report):
     asset = report.get("asset")
     if not isinstance(tag, str) or not tag or not isinstance(asset, str) or not asset:
         raise ValueError("Missing tag or asset in openclash-core report")
+
+    if isinstance(updated.get("arches"), dict):
+        arch = report.get("arch")
+        if not arch:
+            for candidate, prefix in (("arm64", "mihomo-linux-arm64-"),
+                                      ("amd64", "mihomo-linux-amd64-"),
+                                      ("armv7", "mihomo-linux-armv7-")):
+                if asset.startswith(prefix):
+                    arch = candidate
+                    break
+        arch = arch or "arm64"
+        dst = updated["arches"].setdefault(arch, {})
+        if (dst.get("tag"), dst.get("asset"), dst.get("size"), dst.get("sha256")) != (tag, asset, size, sha256):
+            changes.append(f"openclash-core:{arch} {dst.get('tag', '')} -> {tag}")
+            dst["tag"] = tag
+            dst["asset"] = asset
+            dst["size"] = size
+            dst["sha256"] = sha256
+        return updated, changes
+
     if (updated.get("tag"), updated.get("asset"), updated.get("size"), updated.get("sha256")) != (tag, asset, size, sha256):
         changes.append(f"openclash-core {updated.get('tag', '')} -> {tag}")
         updated["tag"] = tag
@@ -72,21 +93,22 @@ def refresh_openclash_core_lock(current, report):
     return updated, changes
 
 
-def refresh_sources_lock(current, report, excluded_feeds=None):
+def refresh_sources_lock(current, report, excluded_feeds=None, channel_map=None):
     updated = json.loads(json.dumps(current))
     changes = []
     excluded = _excluded_feeds() if excluded_feeds is None else set(excluded_feeds)
     for profile, snap in report.items():
-        if profile not in updated:
+        lock_key = profile if profile in updated else (channel_map or {}).get(profile)
+        if not lock_key or lock_key not in updated:
             continue
-        dst = updated[profile]
+        dst = updated[lock_key]
         if snap.get("url") != dst.get("url"):
-            raise ValueError(f"Source URL mismatch for {profile}: {snap.get('url')} != {dst.get('url')}")
+            raise ValueError(f"Source URL mismatch for {lock_key}: {snap.get('url')} != {dst.get('url')}")
         if snap.get("branch") and dst.get("branch") and snap["branch"] != dst["branch"]:
-            raise ValueError(f"Source branch mismatch for {profile}: {snap.get('branch')} != {dst.get('branch')}")
-        new_commit = _require_sha(snap.get("commit"), f"source.{profile}")
+            raise ValueError(f"Source branch mismatch for {lock_key}: {snap.get('branch')} != {dst.get('branch')}")
+        new_commit = _require_sha(snap.get("commit"), f"source.{lock_key}")
         if dst.get("commit") != new_commit:
-            changes.append(f"source:{profile} {dst.get('commit', '')[:8]} -> {new_commit[:8]}")
+            changes.append(f"source:{lock_key} {dst.get('commit', '')[:8]} -> {new_commit[:8]}")
             dst["commit"] = new_commit
 
         snap_feeds = snap.get("feeds")
@@ -97,23 +119,23 @@ def refresh_sources_lock(current, report, excluded_feeds=None):
         for feed_name in list(dst_feeds):
             if feed_name not in effective_snap:
                 del dst_feeds[feed_name]
-                changes.append(f"feed:{profile}.{feed_name} removed")
+                changes.append(f"feed:{lock_key}.{feed_name} removed")
         for feed_name, feed_src in sorted(effective_snap.items()):
             if not isinstance(feed_src, dict):
-                raise ValueError(f"Invalid feed entry for {profile}.{feed_name}")
-            new_feed_sha = _require_sha(feed_src.get("commit"), f"feed.{profile}.{feed_name}")
+                raise ValueError(f"Invalid feed entry for {lock_key}.{feed_name}")
+            new_feed_sha = _require_sha(feed_src.get("commit"), f"feed.{lock_key}.{feed_name}")
             feed_url = feed_src.get("url")
             if feed_name not in dst_feeds:
                 if not isinstance(feed_url, str) or not feed_url:
-                    raise ValueError(f"Missing feed URL for new feed {profile}.{feed_name}")
+                    raise ValueError(f"Missing feed URL for new feed {lock_key}.{feed_name}")
                 dst_feeds[feed_name] = {"url": feed_url, "commit": new_feed_sha}
-                changes.append(f"feed:{profile}.{feed_name} added @ {new_feed_sha[:8]}")
+                changes.append(f"feed:{lock_key}.{feed_name} added @ {new_feed_sha[:8]}")
                 continue
             feed_dst = dst_feeds[feed_name]
             if feed_url and feed_url.removesuffix(".git") != (feed_dst.get("url") or "").removesuffix(".git"):
-                raise ValueError(f"Feed URL mismatch for {profile}.{feed_name}")
+                raise ValueError(f"Feed URL mismatch for {lock_key}.{feed_name}")
             if feed_dst.get("commit") != new_feed_sha:
-                changes.append(f"feed:{profile}.{feed_name} {feed_dst.get('commit', '')[:8]} -> {new_feed_sha[:8]}")
+                changes.append(f"feed:{lock_key}.{feed_name} {feed_dst.get('commit', '')[:8]} -> {new_feed_sha[:8]}")
                 feed_dst["commit"] = new_feed_sha
     return updated, changes
 
@@ -134,13 +156,15 @@ def refresh_packages_lock(current, report):
     return updated, changes
 
 
-def download_verified_run_reports(github_repo, run_id, dest_dir, *, branch="main"):
+def download_verified_run_reports(github_repo, run_id, dest_dir, *, branch="main", workflows=None):
     """Fetch source-lock/packages.lock/openclash-core from the winning attempt's verified firmware artifact."""
+    allowed = workflows if workflows is not None else DEVICE_WORKFLOWS
     run = device_run(github_repo, run_id, branch)
-    require(run["path"] == DEVICE_WORKFLOWS["AP3000M"], "RUN_ID must belong to AP3000M.yml")
+    profile = next((name for name, wf in allowed.items() if wf == (run.get("path") or "").split("@", 1)[0]), None)
+    require(profile is not None, f"RUN_ID must belong to a declared device workflow ({', '.join(sorted(allowed.values()))})")
     require(run.get("conclusion") == "success", f"Run {run_id} did not succeed ({run.get('conclusion')})")
     attempt = int(run["run_attempt"])
-    artifact, selected = artifact_for_run(github_repo, run, "AP3000M", "firmware", only_attempt=attempt)
+    artifact, selected = artifact_for_run(github_repo, run, profile, "firmware", only_attempt=attempt)
     require(selected == attempt, "Selected firmware artifact does not match the winning attempt")
     require_steps(
         github_repo,
@@ -155,7 +179,10 @@ def download_verified_run_reports(github_repo, run_id, dest_dir, *, branch="main
     extracted = dest_dir / "extracted"
     unzip_firmware(archive, extracted)
     reports_dir = extracted / "wrt/upload"
-    require((reports_dir / "source-lock.json").is_file(), f"source-lock.json missing in run {run_id} attempt {attempt}")
+    require(
+        (reports_dir / "source-lock.json").is_file() or (reports_dir / "packages.lock.json").is_file(),
+        f"Lock provenance missing in run {run_id} attempt {attempt}",
+    )
     return reports_dir, attempt
 
 
@@ -163,11 +190,19 @@ def refresh(repo, reports):
     all_changes = []
     sources_report = reports / "source-lock.json"
     packages_report = reports / "packages.lock.json"
+    channel_map = {
+        name: profile_registry.source_lock_key(name, data)
+        for name, data in profile_registry.discover_profiles(repo).items()
+    }
 
     if sources_report.is_file():
         sources_path = repo / "Profiles/sources.lock.json"
         current = json.loads(sources_path.read_text(encoding="utf-8"))
-        updated, changes = refresh_sources_lock(current, json.loads(sources_report.read_text(encoding="utf-8")))
+        updated, changes = refresh_sources_lock(
+            current,
+            json.loads(sources_report.read_text(encoding="utf-8")),
+            channel_map=channel_map,
+        )
         if changes:
             _write_json(sources_path, updated)
             all_changes.extend(changes)
@@ -205,9 +240,13 @@ def main():
     if args.from_run:
         with tempfile.TemporaryDirectory(prefix="refresh-locks-") as tmp:
             reports_dir, attempt = download_verified_run_reports(
-                args.github_repo, args.from_run, Path(tmp), branch=args.branch
+                args.github_repo,
+                args.from_run,
+                Path(tmp),
+                branch=args.branch,
+                workflows=profile_registry.device_workflows(args.repo),
             )
-            print(f"Verified AP3000M run {args.from_run} attempt {attempt} on {args.branch}.")
+            print(f"Verified device run {args.from_run} attempt {attempt} on {args.branch}.")
             changes = refresh(args.repo, reports_dir)
     else:
         changes = refresh(args.repo, args.reports)

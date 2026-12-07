@@ -29,8 +29,9 @@ class DraftTests(unittest.TestCase):
 
     def test_owned_failed_draft_older_than_day_is_eligible(self):
         self.assertTrue(cleanup.stale_draft(self.release, REPO, self.run, NOW))
-        repack_run = dict(self.run, path=".github/workflows/AP3000M-Fast-Repack.yml")
-        self.assertTrue(cleanup.stale_draft(self.release, REPO, repack_run, NOW))
+        for wf in ("FAST-REPACK.yml", "AP3000M-Fast-Repack.yml"):
+            repack_run = dict(self.run, path=f".github/workflows/{wf}")
+            self.assertTrue(cleanup.stale_draft(self.release, REPO, repack_run, NOW), wf)
 
     def test_release_cleanup_deletes_tags_when_pruning_published_releases(self):
         src = (Path(__file__).with_name("release-cleanup.py")).read_text(encoding="utf-8")
@@ -110,7 +111,7 @@ class DraftTests(unittest.TestCase):
 
     @unittest.skipUnless(BASH and JQ, "bash and jq required")
     def test_publication_failure_cleanup_executes_only_for_its_own_unpublished_draft(self):
-        for wf_name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "AP3000M-Fast-Repack.yml"):
+        for wf_name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
             workflow = yaml.safe_load((REPO_PATH / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
             steps = workflow["jobs"]["publish"]["steps"]
             mark = next(step for step in steps if step["name"] == "Mark pipeline draft ownership")

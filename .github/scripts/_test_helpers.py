@@ -14,7 +14,7 @@ BASH = shutil.which("bash") or ("C:/Program Files/Git/bin/bash.exe" if os.name =
 JQ = os.environ.get("OTA_TEST_JQ") or shutil.which("jq")
 UCODE = os.environ.get("UCODE_TEST_BIN") or shutil.which("ucode")
 NODE = shutil.which("node")
-FM350_COMMON = REPO / "Scripts/AP3000M/fm350/fm350-common.sh"
+FM350_COMMON = REPO / "Devices/AP3000M/files/fm350/fm350-common.sh"
 
 
 def load_module(path_or_name, module_name=None):

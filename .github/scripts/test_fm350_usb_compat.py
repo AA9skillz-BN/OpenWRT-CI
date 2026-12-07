@@ -7,7 +7,7 @@ import unittest
 
 from _test_helpers import BASH, REPO, run_bash
 
-SOURCE = REPO / "Scripts/AP3000M/ap3000m-fm350-usb-compat"
+SOURCE = REPO / "Devices/AP3000M/files/ap3000m-fm350-usb-compat"
 TOPOLOGY = "/sys/devices/platform/soc/11200000.usb/usb2/2-0:1.0/usb2-port1"
 
 

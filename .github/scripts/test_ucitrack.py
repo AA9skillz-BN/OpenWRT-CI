@@ -78,7 +78,7 @@ $(eval $(Probe))
                 self.assertEqual(required["/etc/init.d/ucitrack"]["build_source"], "feeds/luci/" + SERVICE)
                 self.assertTrue(required["/etc/init.d/ucitrack"]["executable"])
                 self.assertTrue(required["/etc/rc.d/S80ucitrack"]["executable"])
-                self.assertNotIn("CONFIG_PACKAGE_ucitrack=", (REPO / "Config/AP3000M.txt").read_text())
+                self.assertNotIn("CONFIG_PACKAGE_ucitrack=", (REPO / "Devices/AP3000M/config.txt").read_text())
         print("Locked and failed-latest LuCI: luci-base installs the exact executable ucitrack service")
 
 

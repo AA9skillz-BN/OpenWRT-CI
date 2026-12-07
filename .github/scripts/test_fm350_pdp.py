@@ -11,7 +11,7 @@ import unittest
 
 from _test_helpers import REPO, cached_download, load_module
 
-fix = load_module("Scripts/AP3000M/fm350/fix-pdp-dns.py", "fm350_pdp_fix")
+fix = load_module("Devices/AP3000M/hooks/fm350/fix-pdp-dns.py", "fm350_pdp_fix")
 
 
 class Fm350PdpTests(unittest.TestCase):

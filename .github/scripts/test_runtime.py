@@ -23,7 +23,7 @@ class RuntimeTests(unittest.TestCase):
         return run_bash(self.root, source + "\n" + body, args=args, filename="run.sh")
 
     def guard(self, body):
-        source = read("Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
+        source = read("Devices/AP3000M/files/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
         return self.shell(source, 'sleep() { :; }\nlog() { :; }\n' + body)
 
     def test_fm350_common_identity_at_port_and_carrier_apn_helpers(self):
@@ -60,7 +60,7 @@ if fm350_is_default_apn "custom.vpdn.apn"; then exit 102; fi
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_first_boot_fm350_sets_legacy_unbound_policy_for_stock_17_firmware(self):
-        source = read("Scripts/AP3000M/fm350-ap3000m")
+        source = read("Devices/AP3000M/files/fm350-ap3000m")
         adapted = (
             source.replace("$(fm350_find_at_port)", "$(mock_find_at_port)")
             .replace("/etc/init.d/fm350d", "mock_init")
@@ -102,7 +102,7 @@ grep -q '460022\\*\\*\\*\\*' "$TASK_TMP/out" || exit 95
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_rdnis_guard_stops_daemon_before_cfun_and_filters_usb_vid_pid(self):
-        source = read("Scripts/AP3000M/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
+        source = read("Devices/AP3000M/files/rdnis-guard/ap3000m-rdnis-guard").rsplit('\nmain "$@"', 1)[0]
         adapted = source.replace("/etc/init.d/fm350d", "fm350d_init")
         harness = f"""
 {adapted}

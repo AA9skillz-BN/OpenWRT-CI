@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for AP3000M runtime overlay, sysupgrade keeps, and OTA update packaging."""
+"""Profile-driven runtime overlay, sysupgrade keeps, base-files staging, and ZWRT OTA asset packaging."""
 import argparse
 import hashlib
 import io
@@ -10,32 +10,8 @@ import re
 import shutil
 import tarfile
 
-SYSUPGRADE_KEEP = (
-    "/etc/zwrt-ota-pending",
-    "/etc/zwrt-ota-result",
-    "/etc/zwrt-ota-backups",
-    "/etc/zwrt-ota-post.sh",
-    "/etc/zwrt-ota-post.pending",
-    "/etc/zwrt-ota-post.log",
-    "/etc/ap3000m-openbox-tune.state",
-    "/opt/open-box",
-    "/etc/init.d/openbox",
-    "/etc/init.d/openbox-panel",
-    "/etc/rc.d/S98openbox-panel",
-    "/etc/rc.d/S99openbox",
-    "/usr/share/luci/menu.d/luci-app-openbox.json",
-    "/usr/share/rpcd/acl.d/luci-app-openbox.json",
-    "/www/luci-static/resources/view/openbox",
-)
+import profile_registry
 
-RC_SYMLINKS = (
-    ("etc/rc.d/S90ap3000m-fm350-usb-compat", "../init.d/ap3000m-fm350-usb-compat"),
-    ("etc/rc.d/S94ap3000m-fm350-prepare", "../init.d/ap3000m-fm350-prepare"),
-    ("etc/rc.d/S99zwrt-ota-boot", "../init.d/zwrt-ota-boot"),
-)
-
-LUCI_DASH_PREFIX = "Scripts/AP3000M/luci-app-ap3000m-dash/"
-PACKAGE_OWNED_PREFIXES = (LUCI_DASH_PREFIX,)
 OPENCLASH_PRESERVE_CORE = "\n# Preserve the verified, already stripped official Mihomo ELF bytes.\nRSTRIP:=:\n"
 OPENCLASH_ANCHOR = "\ninclude $(INCLUDE_DIR)/package.mk\n"
 OPENCLASH_RSTRIP_RE = re.compile(r"(?m)^\s*(?:override\s+)?RSTRIP\s*[:?+]?=")
@@ -125,8 +101,8 @@ def extract_base_files_sysupgrade(ib_dir):
     return None
 
 
-def write_sysupgrade_conf(path, base_text=None):
-    """Preserve existing/baseline sysupgrade.conf lines and append missing AP3000M keeps."""
+def write_sysupgrade_conf(path, keeps, base_text=None, header_label="ZWRT"):
+    """Preserve existing/baseline sysupgrade.conf lines and append missing device keeps."""
     path = Path(path)
     if base_text is not None:
         raw = base_text
@@ -136,20 +112,32 @@ def write_sysupgrade_conf(path, base_text=None):
         raw = ""
     lines = raw.splitlines()
     existing = set(lines)
-    added = [entry for entry in SYSUPGRADE_KEEP if entry not in existing]
+    added = [entry for entry in keeps if entry not in existing]
     if not lines:
-        lines = ["## AP3000M preserved paths across sysupgrade/OTA"]
+        lines = [f"## {header_label} preserved paths across sysupgrade/OTA"]
     lines.extend(added)
     write_text(path, "\n".join(lines) + "\n")
     if os.name != "nt":
         path.chmod(0o644)
 
 
-def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False, base_sysupgrade=None):
-    """Stage repo-sourced AP3000M runtime files, rc.d links, build tag, and sysupgrade.conf."""
+def stage_overlay(
+    repo,
+    target_root,
+    tag,
+    *,
+    profile_name="AP3000M",
+    include_inline_packages=True,
+    clean=False,
+    base_sysupgrade=None,
+):
+    """Stage repo-sourced runtime files, rc.d links, build tag, and sysupgrade.conf for any device profile."""
     repo = Path(repo)
     target_root = Path(target_root)
-    profile = json.loads((repo / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+    profile = profile_registry.load_profile(repo, profile_name)
+    inline_prefixes = tuple(
+        pkg.rstrip("/") + "/" for pkg in profile.get("inline_packages", ())
+    )
 
     if clean and target_root.exists():
         for child in target_root.iterdir():
@@ -160,15 +148,15 @@ def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False,
     target_root.mkdir(parents=True, exist_ok=True)
 
     staged = []
-    for item in profile["required_files"]:
+    for item in profile.get("required_files", ()):
         source_rel = item.get("source")
         if not source_rel:
             continue
-        if not include_luci_ota and source_rel.startswith(PACKAGE_OWNED_PREFIXES):
+        if not include_inline_packages and inline_prefixes and source_rel.startswith(inline_prefixes):
             continue
         src = repo / source_rel
         if not src.is_file():
-            raise FileNotFoundError(f"Missing required AP3000M source file: {src}")
+            raise FileNotFoundError(f"Missing required {profile_name} source file: {src}")
         dst = target_root / item["path"].lstrip("/")
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
@@ -176,7 +164,8 @@ def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False,
             dst.chmod(0o755 if item.get("executable") else 0o644)
         staged.append(item["path"])
 
-    for rel_link, target in RC_SYMLINKS:
+    for pair in profile.get("rc_symlinks", ()):
+        rel_link, target = pair
         link_path = target_root / rel_link
         link_path.parent.mkdir(parents=True, exist_ok=True)
         if link_path.exists() or link_path.is_symlink():
@@ -191,33 +180,43 @@ def stage_overlay(repo, target_root, tag, *, include_luci_ota=True, clean=False,
     if os.name != "nt":
         tag_file.chmod(0o644)
 
-    write_sysupgrade_conf(target_root / "etc/sysupgrade.conf", base_text=base_sysupgrade)
+    keeps = profile.get("sysupgrade_keep", ())
+    if keeps or base_sysupgrade is not None:
+        write_sysupgrade_conf(
+            target_root / "etc/sysupgrade.conf",
+            keeps,
+            base_text=base_sysupgrade,
+            header_label=profile_name,
+        )
     return staged
 
 
-def stage_base_files(repo, tree, tag):
-    """Install AP3000M files into package/base-files/files and package/luci-app-ap3000m-dash."""
+def stage_base_files(repo, tree, tag, *, profile_name="AP3000M"):
+    """Install device runtime files into package/base-files/files and any optional inline packages."""
     repo = Path(repo)
     tree = Path(tree)
+    profile = profile_registry.load_profile(repo, profile_name)
     bf = tree / "package/base-files/files"
-    staged = stage_overlay(repo, bf, tag, include_luci_ota=False, clean=False)
+    staged = stage_overlay(
+        repo,
+        bf,
+        tag,
+        profile_name=profile_name,
+        include_inline_packages=False,
+        clean=False,
+    )
 
     # Remove retired legacy paths if present in base-files tree.
-    for retired in (
-        "etc/init.d/ap3000m-rdnis-guard",
-        "etc/rc.d/S98ap3000m-rdnis-guard",
-        "etc/uci-defaults/99-ap3000m-rdnis-cron",
-        "etc/hotplug.d/net/20-ap3000m-net-tune",
-    ):
-        p = bf / retired
+    for retired in profile.get("legacy_base_cleanup", ()):
+        p = bf / retired.lstrip("/")
         if p.exists() or p.is_symlink():
             p.unlink()
 
-    for pkg_name in ("luci-app-ap3000m-dash",):
-        pkg_src = repo / "Scripts/AP3000M" / pkg_name
+    for rel_pkg in profile.get("inline_packages", ()):
+        pkg_src = repo / rel_pkg
         if not pkg_src.is_dir():
-            raise FileNotFoundError(f"Missing required LuCI package: {pkg_src}")
-        pkg_dst = tree / "package" / pkg_name
+            raise FileNotFoundError(f"Missing required inline package: {pkg_src}")
+        pkg_dst = tree / "package" / pkg_src.name
         if pkg_dst.exists():
             shutil.rmtree(pkg_dst)
         shutil.copytree(pkg_src, pkg_dst)
@@ -225,9 +224,10 @@ def stage_base_files(repo, tree, tag):
 
 
 def write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", *, ota_source=None):
-    """Emit standalone zwrt-ota client + update metadata JSON into upload_dir."""
-    if name != "AP3000M":
-        raise ValueError(f"unsupported OTA model: {name}")
+    """Emit standalone zwrt-ota client + update metadata JSON into upload_dir for any enabled ZWRT profile."""
+    profile = profile_registry.load_profile(repo, name)
+    if not profile.get("ota", {}).get("enabled", True):
+        return None, None
     upload_dir = Path(upload_dir)
     if ota_source is None:
         raise FileNotFoundError("ota_source is required to package standalone zwrt-ota assets")
@@ -268,16 +268,43 @@ def write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", *, ota_source
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+
     p_bf = sub.add_parser("stage-base-files")
+    p_bf.add_argument("--profile", default=os.environ.get("WRT_PROFILE", "AP3000M"))
     p_bf.add_argument("--repo", type=Path, default=Path(os.environ.get("GITHUB_WORKSPACE", ".")))
     p_bf.add_argument("--tree", type=Path, default=Path.cwd())
     p_bf.add_argument("--tag", default=os.environ.get("WRT_RELEASE_TAG", ""))
+
+    p_ov = sub.add_parser("stage-overlay")
+    p_ov.add_argument("--profile", default=os.environ.get("WRT_PROFILE", "AP3000M"))
+    p_ov.add_argument("--repo", type=Path, default=Path(os.environ.get("GITHUB_WORKSPACE", ".")))
+    p_ov.add_argument("--overlay", type=Path, required=True)
+    p_ov.add_argument("--tag", default=os.environ.get("WRT_RELEASE_TAG", ""))
+    p_ov.add_argument("--ib-dir", type=Path, default=None)
+    p_ov.add_argument("--clean", action="store_true")
+
     args = parser.parse_args()
+    if not args.tag.strip():
+        raise SystemExit("missing release tag")
     if args.cmd == "stage-base-files":
-        if not args.tag.strip():
-            raise SystemExit("missing release tag")
-        staged = stage_base_files(args.repo.resolve(), args.tree.resolve(), args.tag.strip())
-        print(f"==> [AP3000M] 已投放 {len(staged)} 个运行时文件、rc.d 软链、sysupgrade.conf 与 luci-app-ap3000m-dash（标签 {args.tag.strip()}）")
+        staged = stage_base_files(
+            args.repo.resolve(),
+            args.tree.resolve(),
+            args.tag.strip(),
+            profile_name=args.profile,
+        )
+        print(f"==> [{args.profile}] 已投放 {len(staged)} 个运行时文件、rc.d 软链与 sysupgrade.conf（标签 {args.tag.strip()}）")
+    elif args.cmd == "stage-overlay":
+        base_sysupgrade = extract_base_files_sysupgrade(args.ib_dir)
+        staged = stage_overlay(
+            args.repo.resolve(),
+            args.overlay.resolve(),
+            args.tag.strip(),
+            profile_name=args.profile,
+            clean=args.clean,
+            base_sysupgrade=base_sysupgrade,
+        )
+        print(f"==> [{args.profile}] 已准备 {len(staged)} 个覆盖文件到 {args.overlay}（标签 {args.tag.strip()}）")
 
 
 if __name__ == "__main__":

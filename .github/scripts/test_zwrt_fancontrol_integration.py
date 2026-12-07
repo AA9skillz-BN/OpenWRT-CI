@@ -9,7 +9,7 @@ import unittest
 from _test_helpers import REPO, load_module
 
 build = load_module("device-build.py", "zwrt_fan_device_build")
-repack = load_module("ap3000m-repack.py", "zwrt_fan_repack")
+repack = load_module("device-repack.py", "zwrt_fan_repack")
 
 
 class ZwrtFancontrolIntegrationTests(unittest.TestCase):
@@ -26,12 +26,13 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
 
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         self.assertIn("zwrt-fancontrol", profile["packages"])
+        self.assertIn("zwrt-fancontrol", profile["repack_plugins"])
         self.assertNotIn("fancontrol", profile["packages"])
         self.assertIn("luci-app-zwrt-fancontrol", profile["required_packages"])
         self.assertIn("kmod-airpi-gpio-fan", profile["required_packages"])
         self.assertNotIn("luci-app-airpi-fancontrol", profile["required_packages"])
 
-        config = (REPO / "Config/AP3000M.txt").read_text(encoding="utf-8")
+        config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-fancontrol=y", config)
         self.assertIn("CONFIG_PACKAGE_kmod-airpi-gpio-fan=y", config)
         self.assertNotIn("CONFIG_PACKAGE_luci-app-airpi-fancontrol=y", config)
@@ -69,22 +70,12 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(build.PluginIncompatible, "core.uc"):
                 build.default_plugin_validator(REPO, "AP3000M", "zwrt-fancontrol", tree)
 
-    def test_dashboard_targets_zwrt_fancontrol_with_legacy_fallback(self):
-        dash_uc = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/root/usr/share/rpcd/ucode/ap3000m-dash.uc"
-        ).read_text(encoding="utf-8")
-        dash_js = (
-            REPO / "Scripts/AP3000M/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.js"
-        ).read_text(encoding="utf-8")
-        self.assertIn("/usr/bin/zwrt-fanctl", dash_uc)
-        self.assertIn("admin/status/zwrt-fancontrol", dash_uc)
-        self.assertIn("caps.fan_path", dash_js)
-
     def test_fast_repack_stages_external_zwrt_fancontrol_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        prefix = "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
         fan_items = [
             item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(repack.ZWRT_FAN_BUILD_PREFIX)
+            if item.get("build_source", "").startswith(prefix)
         ]
         self.assertEqual(len(fan_items), 13)
 
@@ -133,6 +124,7 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
                         "commit": sha_v1,
                         "directory": "luci-app-zwrt-fancontrol",
                         "replaces": ["luci-app-zwrt-fancontrol", "airpi-gpio-fan"],
+                        "repack_prefix": prefix,
                     }
                 }),
                 encoding="utf-8",
@@ -140,11 +132,11 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
 
             ov_base = root / "ov-base"
             ov_base.mkdir()
-            self.assertEqual(repack.stage_external_zwrt_fancontrol(fake_repo, ov_base, mode="base")["files"], [])
+            self.assertEqual(repack.stage_external_plugin(fake_repo, ov_base, "zwrt-fancontrol", device="AP3000M", mode="base")["files"], [])
 
             ov_latest = root / "ov-latest"
             ov_latest.mkdir()
-            info_latest = repack.stage_external_zwrt_fancontrol(fake_repo, ov_latest, mode="latest")
+            info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-fancontrol", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
             self.assertEqual(len(info_latest["files"]), 13)
             self.assertEqual((ov_latest / "usr/bin/zwrt-fanctl").read_text(encoding="utf-8"), "#!/usr/bin/ucode\n// v2\n")
@@ -156,7 +148,7 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
             git("commit", "-qm", "v3-broken")
             ov_auto = root / "ov-auto"
             ov_auto.mkdir()
-            info_auto = repack.stage_external_zwrt_fancontrol(fake_repo, ov_auto, mode="auto")
+            info_auto = repack.stage_external_plugin(fake_repo, ov_auto, "zwrt-fancontrol", device="AP3000M", mode="auto")
             self.assertTrue(info_auto["fallback"])
             self.assertEqual(info_auto["commit"], sha_v1)
             self.assertEqual(info_auto["mode"], "locked")

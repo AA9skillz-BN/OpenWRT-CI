@@ -14,8 +14,8 @@ import urllib.request
 
 from _test_helpers import REPO, load_module
 
-fix = load_module("Scripts/AP3000M/fm350/fix-packaging.py")
-pdp = load_module("Scripts/AP3000M/fm350/fix-pdp-dns.py")
+fix = load_module("Devices/AP3000M/hooks/fm350/fix-packaging.py")
+pdp = load_module("Devices/AP3000M/hooks/fm350/fix-pdp-dns.py")
 
 
 def download(url, *, cache_name=None, expected_sha256=None):

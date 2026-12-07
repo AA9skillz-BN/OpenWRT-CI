@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# 从一次已通过验证的 main 分支 AP3000M 绿灯构建（firmware Artifact 胜利 attempt）刷新绿锁文件，
+# 从任意已通过验证的 main 分支机型绿灯构建（firmware Artifact 胜利 attempt）刷新绿锁文件，
 # 通过自动提交 PR 合并到 main（避免 GITHUB_TOKEN 直推 main 导致 BUILD-CHECKS 缺失并阻塞后续发布）。
 name: Refresh-Locks
 
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       RUN_ID:
-        description: '已成功构建的 AP3000M.yml 工作流 Run ID（纯数字，须来自 main 分支）'
+        description: '已成功构建的机型工作流 Run ID（纯数字，须来自 main 分支）'
         required: true
         type: string
       DRY_RUN:
@@ -56,8 +56,8 @@ jobs:
           set -euo pipefail
           PYTHONPATH=.github/scripts python3 -m unittest \
             test_refresh_locks test_device_build test_pipeline_contracts \
-            test_wifi_defaults test_zwrt_turboacc_integration test_zwrt_fancontrol_integration \
-            test_fm350_modes test_fm350_prepare test_system_defaults
+            test_wifi_defaults test_zwrt_dash_integration test_zwrt_turboacc_integration \
+            test_zwrt_fancontrol_integration test_fm350_modes test_fm350_prepare test_system_defaults
 
       - name: Open or update refresh-locks Pull Request
         if: ${{ !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}

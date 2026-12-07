@@ -1,4 +1,4 @@
-"""Unit tests for AP3000M fast ImageBuilder repack overlay, patches, manifest, assets, and verification helpers."""
+"""Unit tests for multi-device fast ImageBuilder repack overlay, declarative plugins, patches, manifest, and verification."""
 import io
 import json
 from pathlib import Path
@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 from _test_helpers import REPO, load_module
 
-mod = load_module("ap3000m-repack.py")
+mod = load_module("device-repack.py")
 
 
-class Ap3000mRepackTests(unittest.TestCase):
+class DeviceRepackTests(unittest.TestCase):
     def test_stage_overlay_populates_all_profile_source_files_links_and_appends_base_sysupgrade(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         expected = [item for item in profile["required_files"] if item.get("source")]
@@ -21,7 +21,6 @@ class Ap3000mRepackTests(unittest.TestCase):
             ib_dir = root / "ib"
             pkg_dir = ib_dir / "packages"
             pkg_dir.mkdir(parents=True)
-            # Build a realistic base-files .ipk (tar.gz containing data.tar.gz -> ./etc/sysupgrade.conf).
             data_buf = io.BytesIO()
             with tarfile.open(fileobj=data_buf, mode="w:gz") as data_tar:
                 upstream_conf = b"# Upstream base-files entries\n/etc/example.keep\n/opt/open-box\n"
@@ -35,7 +34,7 @@ class Ap3000mRepackTests(unittest.TestCase):
                 ipk.addfile(info, io.BytesIO(data_bytes))
 
             overlay = root / "overlay"
-            staged = mod.stage_overlay(REPO, overlay, "AP3000M-immortalwrt-master-repack-test-1", ib_dir=ib_dir)
+            staged = mod.stage_overlay(REPO, overlay, "AP3000M-immortalwrt-master-repack-test-1", device="AP3000M", ib_dir=ib_dir)
             self.assertEqual(len(staged), len(expected))
             for item in expected:
                 dst = overlay / item["path"].lstrip("/")
@@ -50,32 +49,44 @@ class Ap3000mRepackTests(unittest.TestCase):
             self.assertEqual(sysupgrade_lines.count("/opt/open-box"), 1)
             self.assertIn("/etc/zwrt-ota-backups", sysupgrade_lines)
             self.assertIn("/etc/zwrt-ota-post.sh", sysupgrade_lines)
-            for rel_link, _ in mod.RC_SYMLINKS:
+            for rel_link, _ in profile["rc_symlinks"]:
                 p = overlay / rel_link
                 self.assertTrue(p.exists() or p.is_symlink(), rel_link)
 
-    def test_stage_base_files_matches_profile_without_luci_dash_conflict(self):
+    def test_stage_base_files_populates_device_files_and_cleans_legacy_paths(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             bf = tree / "package/base-files/files"
-            (bf / "etc").mkdir(parents=True)
+            (bf / "etc/init.d").mkdir(parents=True)
             (bf / "etc/sysupgrade.conf").write_text("# upstream\n/etc/upstream.conf\n", encoding="utf-8")
-            staged = mod.ap3000m_assets.stage_base_files(REPO, tree, "AP3000M-tag-1")
+            (bf / "etc/init.d/ap3000m-rdnis-guard").write_text("legacy\n", encoding="utf-8")
+
+            staged = mod.device_assets.stage_base_files(REPO, tree, "AP3000M-tag-1", profile_name="AP3000M")
             self.assertTrue(staged)
-            # LuCI dashboard files belong in their own package, not package/base-files/files.
-            self.assertFalse((bf / "www/luci-static/resources/view/ap3000m-dash/overview.js").exists())
-            self.assertTrue((tree / "package/luci-app-ap3000m-dash/Makefile").is_file())
-            self.assertTrue((tree / "package/luci-app-ap3000m-dash/htdocs/luci-static/resources/view/ap3000m-dash/overview.css").is_file())
+            self.assertFalse((bf / "etc/init.d/ap3000m-rdnis-guard").exists())
             self.assertTrue((bf / "etc/zwrt-ota.env").is_file())
             sysupgrade = (bf / "etc/sysupgrade.conf").read_text(encoding="utf-8").splitlines()
             self.assertIn("/etc/upstream.conf", sysupgrade)
-            for entry in mod.SYSUPGRADE_KEEP:
+            for entry in profile["sysupgrade_keep"]:
                 self.assertIn(entry, sysupgrade)
             for item in profile["required_files"]:
-                src = item.get("source")
-                if src and not src.startswith(mod.ap3000m_assets.PACKAGE_OWNED_PREFIXES):
+                if item.get("source"):
                     self.assertTrue((bf / item["path"].lstrip("/")).is_file(), item["path"])
+
+    def test_parse_plugin_overrides_validates_keys_and_modes(self):
+        allowed = ["zwrt", "zwrt-dash", "zwrt-ota"]
+        self.assertEqual(mod.parse_plugin_overrides("", allowed), {})
+        self.assertEqual(
+            mod.parse_plugin_overrides("zwrt=locked, zwrt-dash=base", allowed),
+            {"zwrt": "locked", "zwrt-dash": "base"},
+        )
+        with self.assertRaisesRegex(ValueError, "Unknown repack plugin override"):
+            mod.parse_plugin_overrides("unknown=locked", allowed)
+        with self.assertRaisesRegex(ValueError, "Unsupported mode"):
+            mod.parse_plugin_overrides("zwrt=invalid", allowed)
+        with self.assertRaisesRegex(ValueError, "expected key=mode"):
+            mod.parse_plugin_overrides("zwrt", allowed)
 
     def test_packages_from_manifest_filters_pseudo_packages_dedups_and_excludes_replaced_defaults(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,14 +137,34 @@ class Ap3000mRepackTests(unittest.TestCase):
             notes = root / "release-notes.md"
             tag = "AP3000M-immortalwrt-master-repack-26.12.04-12.00.00-100-1"
             ota_overlay = root / "ota-overlay"
-            mod.ap3000m_assets.write_text(ota_overlay / "usr/sbin/zwrt-ota", "#!/bin/sh\necho ota\n")
-            mod.ap3000m_assets.write_text(ota_overlay / "usr/share/zwrt-ota/runtime-abi", "2\n")
+            mod.device_assets.write_text(ota_overlay / "usr/sbin/zwrt-ota", "#!/bin/sh\necho ota\n")
+            mod.device_assets.write_text(ota_overlay / "usr/share/zwrt-ota/runtime-abi", "2\n")
+
+            plugins_info = {
+                "zwrt-ota": {
+                    "label": "ZWRT OTA",
+                    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
+                    "mode": "locked",
+                    "commit": "6" * 40,
+                    "files": ["/usr/sbin/zwrt-ota"],
+                    "fallback": False,
+                },
+                "zwrt-dash": {
+                    "label": "ZWRT 仪表盘",
+                    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
+                    "mode": "latest",
+                    "commit": "e" * 40,
+                    "files": ["/www/luci-static/resources/view/zwrt-dash/overview.js"],
+                    "fallback": False,
+                },
+            }
 
             digest = mod.write_ota_metadata(
                 up,
                 img,
                 tag,
                 repo=REPO,
+                device="AP3000M",
                 manifest_path=manifest,
                 config_path=cfg,
                 ci_commit="a" * 40,
@@ -143,7 +174,7 @@ class Ap3000mRepackTests(unittest.TestCase):
                 source_info="immortalwrt",
                 source_branch="master",
                 ref_name="main",
-                zwrt_ota_info={"mode": "locked", "commit": "6" * 40, "files": ["/usr/sbin/zwrt-ota"], "fallback": False},
+                plugins_info=plugins_info,
                 ota_source=ota_overlay,
             )
             sums = (up / "sha256sums").read_text(encoding="utf-8")
@@ -161,8 +192,9 @@ class Ap3000mRepackTests(unittest.TestCase):
             notes_text = notes.read_text(encoding="utf-8")
             self.assertIn("<!-- firmware-model: ap3000m -->", notes_text)
             self.assertIn("AA9skillz-BN/luci-app-zwrt-ota", notes_text)
+            self.assertIn("AA9skillz-BN/luci-app-zwrt-dash", notes_text)
 
-    def test_patch_single_device_imagebuilder_patches_image_mk_and_filogic_idempotently(self):
+    def test_patch_single_device_imagebuilder_patches_image_mk_and_target_mk_idempotently(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             image_mk = tree / "include/image.mk"
@@ -245,35 +277,32 @@ class Ap3000mRepackTests(unittest.TestCase):
                  patch.object(device_image, "verify_payload", side_effect=fake_verify_payload):
                 evidence = mod.verify_repacked_image(
                     REPO, tar_path, "AP3000M-immortalwrt-master-repack-test-1",
-                    manifest_path=manifest, fwtool_path=fwtool,
+                    device="AP3000M", manifest_path=manifest, fwtool_path=fwtool,
                 )
             self.assertEqual(evidence["dtb_compatible"], ["airpi,ap3000m"])
 
-            # Missing required package must be rejected.
             with self.assertRaisesRegex(ValueError, "required_packages"):
-                mod.verify_repacked_image(REPO, tar_path, "AP3000M-test", manifest_path=bad_manifest)
+                mod.verify_repacked_image(REPO, tar_path, "AP3000M-test", device="AP3000M", manifest_path=bad_manifest)
 
-            # Wrong fwtool device must be rejected.
             fw_meta["supported_devices"] = ["example,wrong-board"]
             with patch.object(mod.subprocess, "run", side_effect=fake_subproc), \
                  self.assertRaisesRegex(ValueError, "wrong supported_devices"):
-                mod.verify_repacked_image(REPO, tar_path, "AP3000M-test", manifest_path=manifest, fwtool_path=fwtool)
+                mod.verify_repacked_image(REPO, tar_path, "AP3000M-test", device="AP3000M", manifest_path=manifest, fwtool_path=fwtool)
 
-    def test_private_sh_and_repack_workflow_contracts(self):
-        private_sh = (REPO / "Scripts/AP3000M/private.sh").read_text(encoding="utf-8")
-        self.assertIn('ap3000m-repack.py" patch-ib --tree .', private_sh)
-        self.assertIn('ap3000m_assets.py" stage-base-files', private_sh)
-        repack_wf = (REPO / ".github/workflows/AP3000M-Fast-Repack.yml").read_text(encoding="utf-8")
-        self.assertIn("ap3000m-repack.py select-base", repack_wf)
-        self.assertIn("ZWRT_THEME_MODE", repack_wf)
-        self.assertIn("ZWRT_OTA_MODE", repack_wf)
-        self.assertIn("--zwrt-ota-mode", repack_wf)
-        self.assertIn("ZWRT_FAN_MODE", repack_wf)
-        self.assertIn("--zwrt-fan-mode", repack_wf)
-        self.assertIn("ZWRT_TURBOACC_MODE", repack_wf)
-        self.assertIn("--zwrt-turboacc-mode", repack_wf)
+    def test_private_sh_and_unified_fast_repack_workflow_contracts(self):
+        private_sh = (REPO / "Devices/AP3000M/hooks/private.sh").read_text(encoding="utf-8")
+        self.assertIn('device-repack.py" patch-ib --device AP3000M', private_sh)
+        self.assertIn('device_assets.py" stage-base-files', private_sh)
+        self.assertIn('openclash-core.py" --device AP3000M', private_sh)
+
+        repack_wf = (REPO / ".github/workflows/FAST-REPACK.yml").read_text(encoding="utf-8")
+        self.assertFalse((REPO / ".github/workflows/AP3000M-Fast-Repack.yml").exists())
+        self.assertIn("device-repack.py select-base", repack_wf)
+        self.assertIn("ZWRT_PLUGINS_MODE", repack_wf)
+        self.assertIn("PLUGIN_OVERRIDES", repack_wf)
+        self.assertIn("--plugins-mode", repack_wf)
         self.assertIn("--fwtool", repack_wf)
-        self.assertIn("--ib-dir \"$IB_DIR\"", repack_wf)
+        self.assertIn('--ib-dir "$IB_DIR"', repack_wf)
         self.assertIn("release-evidence.py logic", repack_wf)
         self.assertNotIn("gh release create", repack_wf)
 

@@ -7,10 +7,14 @@ import stat
 import subprocess
 import zipfile
 
+import profile_registry
 
-DEVICE_WORKFLOWS = {
-    "AP3000M": ".github/workflows/AP3000M.yml",
-}
+
+def get_device_workflows(repo=None):
+    return profile_registry.device_workflows(repo)
+
+
+DEVICE_WORKFLOWS = get_device_workflows()
 
 
 def require(condition, message):
@@ -45,12 +49,13 @@ def api(repo, path, field=None):
     return response if field is None else [item for page in response for item in page[field]]
 
 
-def device_run(repo, run_id, branch):
+def device_run(repo, run_id, branch, *, workflows=None):
     run = api(repo, f"actions/runs/{number(run_id)}")
     require(run["event"] == "workflow_dispatch" and run["head_repository"]["full_name"] == repo
             and run["head_branch"] == branch and run["status"] == "completed",
             "Expected a completed manual device run from this repository and branch")
-    require(run["path"] in DEVICE_WORKFLOWS.values(), "Expected a supported device workflow")
+    allowed = workflows if workflows is not None else DEVICE_WORKFLOWS
+    require(run["path"] in allowed.values(), "Expected a supported device workflow")
     sha(run["head_sha"])
     return run
 

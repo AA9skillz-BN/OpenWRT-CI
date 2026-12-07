@@ -15,7 +15,7 @@ class Fm350ModeTests(unittest.TestCase):
         script = (
             'set -eu\n'
             'python3() { printf "%s\\n" "$1"; }\n'
-            f'source "{(REPO / "Scripts/AP3000M/private.sh").as_posix()}"\n'
+            f'source "{(REPO / "Devices/AP3000M/hooks/private.sh").as_posix()}"\n'
         )
         for mode, success in (("locked", True), ("latest", True), ("auto", True), ("other", False)):
             with self.subTest(mode=mode):
@@ -33,10 +33,12 @@ class Fm350ModeTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, success, result.stderr)
                 if success:
                     invoked = result.stdout.splitlines()
-                    self.assertNotIn("/repo/Scripts/AP3000M/fancontrol/fix-confirm.py", invoked)
-                    self.assertIn("/repo/Scripts/AP3000M/fm350/fix-pdp-dns.py", invoked)
-                    self.assertIn("/repo/Scripts/AP3000M/fm350/fix-packaging.py", invoked)
-                    self.assertIn("/repo/.github/scripts/ap3000m_assets.py", invoked)
+                    self.assertIn("/repo/.github/scripts/openclash-core.py", invoked)
+                    self.assertIn("/repo/Devices/AP3000M/hooks/system-defaults.py", invoked)
+                    self.assertIn("/repo/.github/scripts/device-repack.py", invoked)
+                    self.assertIn("/repo/Devices/AP3000M/hooks/fm350/fix-pdp-dns.py", invoked)
+                    self.assertIn("/repo/Devices/AP3000M/hooks/fm350/fix-packaging.py", invoked)
+                    self.assertIn("/repo/.github/scripts/device_assets.py", invoked)
                 else:
                     self.assertIn("Unsupported AP3000M plugin mode", result.stderr)
 

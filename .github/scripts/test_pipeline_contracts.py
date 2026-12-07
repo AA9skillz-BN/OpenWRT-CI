@@ -59,8 +59,31 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("inputs.WRT_PUBLISH", publisher["if"])
 
     def test_every_device_uses_isolated_core(self):
-        data = yaml.safe_load((REPO / ".github/workflows/AP3000M.yml").read_text(encoding="utf-8"))
-        self.assertTrue(all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()))
+        import profile_registry
+        for name, prof in profile_registry.discover_profiles(REPO).items():
+            wf_path = REPO / profile_registry.workflow_path(name, prof)
+            data = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+            self.assertTrue(
+                all(job["uses"].endswith(("/DEVICE-CORE.yml", "/SDK-IB-CORE.yml")) for job in data["jobs"].values()),
+                name,
+            )
+
+    def test_sdk_ib_core_and_publish_jobs_preserve_isolation_and_profile_checkout(self):
+        sdk_core = yaml.safe_load((REPO / ".github/workflows/SDK-IB-CORE.yml").read_text(encoding="utf-8"))
+        builder = sdk_core["jobs"]["core"]
+        self.assertEqual(builder["permissions"], {"contents": "read", "actions": "read"})
+        for step in builder["steps"]:
+            self.assertNotIn("secrets.GITHUB_TOKEN", json.dumps(step))
+            if "checkout@" in step.get("uses", ""):
+                self.assertFalse(step["with"]["persist-credentials"])
+        for wf_name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
+            wf = yaml.safe_load((REPO / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
+            pub = wf["jobs"]["publish"]
+            self.assertEqual(pub["permissions"], {"contents": "write", "actions": "read"}, wf_name)
+            checkout = next(step for step in pub["steps"] if "checkout@" in step.get("uses", ""))
+            sparse = checkout["with"].get("sparse-checkout", "")
+            self.assertIn(".github/scripts", sparse, wf_name)
+            self.assertIn("Profiles", sparse, wf_name)
 
     def test_workflow_shell_scripts_are_executable_or_invoked_via_bash(self):
         pattern = re.compile(r"\.github/scripts/[\w.-]+\.sh\b")

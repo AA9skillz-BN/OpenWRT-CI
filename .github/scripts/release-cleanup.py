@@ -7,8 +7,9 @@ import os
 import re
 import subprocess
 
-MODELS = {"ap3000m"}
-WORKFLOWS = {"ap3000m": ("AP3000M.yml", "AP3000M-Fast-Repack.yml")}
+import profile_registry
+
+MODELS, WORKFLOWS, TAG_PATTERNS = profile_registry.models_and_workflows()
 RECOVERY_WORKFLOW = "RELEASE-EXISTING.yml"
 TAG_RUN_SUFFIX = re.compile(r"-[1-9][0-9]*-[1-9][0-9]*$")
 OWNER = re.compile(r"<!-- firmware-ci: repo=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) "
@@ -90,12 +91,12 @@ def clean_drafts(releases, repo, apply=False):
 
 
 def model_of(release):
-    marker = re.search(r"<!--\s*firmware-model:\s*([a-zA-Z0-9-]+)\s*-->", release.get("body") or "")
+    marker = re.search(r"<!--\s*firmware-model:\s*([a-zA-Z0-9_-]+)\s*-->", release.get("body") or "")
     if marker:
         model = marker.group(1).lower()
         return model if model in MODELS else None
     tag = re.sub(r"^preview-", "", release["tag_name"], flags=re.I)
-    for pattern, model in ((r"^AP3000M-", "ap3000m"),):
+    for pattern, model in TAG_PATTERNS:
         if re.match(pattern, tag, re.I):
             return model
     return None

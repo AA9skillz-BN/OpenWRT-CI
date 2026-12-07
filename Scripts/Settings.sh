@@ -14,11 +14,25 @@ find ./feeds/luci/modules/luci-mod-system/ -type f -name "flash.js" -exec sed -i
 find ./feeds/luci/modules/luci-mod-status/ -type f -name "10_system.js" -exec sed -i "s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g" {} +
 
 # Single-device sources emit UCI assignments from ucode.
+wifi_enabled="true"
 wifi_args=(--tree .)
-if [ "${WRT_PROFILE:-}" = "AP3000M" ]; then
+if [ -n "${WRT_PROFILE:-}" ] && [ -f "$GITHUB_WORKSPACE/Profiles/$WRT_PROFILE.json" ]; then
+	wifi_meta=$(python3 -c '
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+print(("true" if p.get("wifi_enabled", True) else "false") + ":" + str(p.get("wifi_radio_defaults", "")))
+' "$GITHUB_WORKSPACE/Profiles/$WRT_PROFILE.json")
+	wifi_enabled=${wifi_meta%%:*}
+	wifi_preset=${wifi_meta#*:}
+	if [ "$wifi_preset" = "ap3000m" ]; then
+		wifi_args+=(--ap3000m-radio-defaults)
+	fi
+elif [ "${WRT_PROFILE:-}" = "AP3000M" ]; then
 	wifi_args+=(--ap3000m-radio-defaults)
 fi
-python3 "$GITHUB_WORKSPACE/.github/scripts/wifi-defaults.py" "${wifi_args[@]}"
+if [ "$wifi_enabled" = "true" ]; then
+	python3 "$GITHUB_WORKSPACE/.github/scripts/wifi-defaults.py" "${wifi_args[@]}"
+fi
 
 CFG_FILE="./package/base-files/files/bin/config_generate"
 # 修改默认 IP 地址与主机名

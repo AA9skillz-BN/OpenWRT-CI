@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 from actions_evidence import (DEVICE_WORKFLOWS, api, artifact_for_run, device_run,
                               digest, download_zip, number, require, require_steps, sha, unzip_firmware)
+import profile_registry
 
 ROOT = Path("release")
 UPLOAD = ROOT / "wrt/upload"
@@ -62,7 +63,11 @@ def verify_logic(repo, commit, branch):
 def verify_local(commit, profile, run_id, attempt=None):
     require((UPLOAD / "ci-commit.txt").read_text().strip() == sha(commit),
             "Firmware CI commit differs from the selected run")
-    require(f"<!-- firmware-model: {profile.lower()} -->" in NOTES.read_text(encoding="utf-8"),
+    expected_model = profile.lower()
+    prof_file = profile_registry.DEFAULT_REPO / "Profiles" / f"{profile}.json"
+    if prof_file.is_file():
+        expected_model = profile_registry.model_id(profile, profile_registry.load_profile(profile_registry.DEFAULT_REPO, profile))
+    require(f"<!-- firmware-model: {expected_model} -->" in NOTES.read_text(encoding="utf-8"),
             "Firmware notes refer to a different device")
     configs = list(UPLOAD.glob("Config-*.txt"))
     require(len(configs) == 1, "Expected one final firmware configuration")

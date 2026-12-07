@@ -1,36 +1,31 @@
-# Scripts 目录与机型扩展
+# Scripts & Devices 目录与多机型扩展指南
 
-本仓库当前维护单机型 **AirPi AP3000M**（已退役的 Cudy TR3000 512MB 完整代码已归档在标签 `archive/tr3000-512-final`），在线升级系统已抽离为独立通用插件 [AA9skillz-BN/luci-app-zwrt-ota](https://github.com/AA9skillz-BN/luci-app-zwrt-ota) 供多机型复用。完整构建阶段、版本锁和发布规则以 [构建流程](../docs/BUILD-PIPELINE.md) 为准。
+本仓库已重构为 **ZWRT 声明式多机型固件框架**（原 Cudy TR3000 512MB 已归档于 `archive/tr3000-512-final`），全部 5 个 ZWRT 通用插件（主题、仪表盘、OTA、风扇温控、TurboACC）均已抽离为独立仓库并通过 `Profiles/packages.lock.json` 统一锁定与预检。完整构建阶段与发布规则以 [构建流程](../docs/BUILD-PIPELINE.md) 为准。
 
-## 当前流程
-
-```text
-AP3000M.yml
-  → DEVICE-CORE.yml
-  → bash Scripts/AP3000M/private.sh
-      └─ 源码补丁 + python3 .github/scripts/ap3000m_assets.py stage-base-files
-```
-
-每次只执行当前机型的钩子，使用独立 bash 进程；失败立即中止。运行时文件、启动软链、`sysupgrade.conf` 保留清单与 OTA 更新元数据的投放由 `.github/scripts/ap3000m_assets.py` 和 `Profiles/AP3000M.json` 作为单一真源，完整构建与 `AP3000M-Fast-Repack.yml` 共用同一份定义。
-
-插件由 `Profiles/<机型>.json` 选择，按 `Profiles/packages.lock.json`（及 `PLUGIN_MODE`）并行拉取并安装一次。
-源码和 feeds 由 `SOURCE_MODE` 与 `Profiles/sources.lock.json` 控制（默认排除 `video` / `pon_*` / `routing` / `telephony`）。
-配置在 `device-build.py merge` 中按「基础及功能片段 → 机型配置 → 可选 `Config/PRIVATE.txt` → 手动 `WRT_PACKAGE`」顺序统一合并。
-
-## 维护位置
+## 目录职责分工
 
 | 内容 | 位置 |
 | --- | --- |
-| 设备选择与专属软件包 | `Config/<机型>.txt` |
-| 配置片段、插件选择、必需包和镜像校验要求 | `Profiles/<机型>.json` |
-| 机型补丁及投放入口 | `Scripts/<机型>/private.sh` + `.github/scripts/ap3000m_assets.py` |
-| 要放进固件的运行时文件与仪表盘 | `Scripts/<机型>/`（含 `zwrt-ota.env` 渠道声明、共享 FM350 函数库 `fm350/fm350-common.sh`、5G 硬件仪表盘 `luci-app-ap3000m-dash`） |
-| 独立 ZWRT 生态插件（主题 & 通用 OTA） | `AA9skillz-BN/luci-theme-zwrt`、`AA9skillz-BN/luci-app-zwrt-ota`（通过 `Profiles/packages.lock.json` 锁定与预检） |
-| 公共配置 / 上游修复脚本 | `Scripts/Settings.sh`、`Scripts/Handles.sh`（fail-fast） |
-| 构建入口和默认参数 | `.github/workflows/<机型入口>.yml` |
-| 插件、源码与内核锁 | `Profiles/packages.lock.json`、`Profiles/sources.lock.json`、`Profiles/openclash-core.lock.json` |
+| 机型元数据、平台/架构、必需包、外置与重打包插件、保留路径与镜像校验规则 | `Profiles/<DEVICE>.json` |
+| 机型自包含配置、运行时叠加文件、构建钩子与非上游补丁 | `Devices/<DEVICE>/`（`config.txt`、`files/`、`hooks/`、`target-patches/`） |
+| 跨机型共享基础与功能 Kconfig 片段 | `Config/BASE.txt`、`Config/Features/*.txt` |
+| 跨机型公共配置与上游修复脚本 | `Scripts/Settings.sh`、`Scripts/Handles.sh`（fail-fast） |
+| 独立 ZWRT 生态插件（5 仓库） | `AA9skillz-BN/luci-theme-zwrt`、`luci-app-zwrt-dash`、`luci-app-zwrt-ota`、`luci-app-zwrt-fancontrol`、`luci-app-zwrt-turboacc` |
+| 构建入口与三层可复用核心 | `.github/workflows/<DEVICE>.yml`、`DEVICE-CORE.yml`、`SDK-IB-CORE.yml`、`FAST-REPACK.yml` |
+| 机型发现、单一真源投放、多架构 OpenClash、非上游补丁与重打包引擎 | `.github/scripts/profile_registry.py`、`device_assets.py`、`device-build.py`、`device-repack.py`、`sdk-ib-build.py`、`apply-target-patches.py`、`openclash-core.py` |
+| 源码、插件与 Mihomo 内核锁 | `Profiles/sources.lock.json`、`Profiles/packages.lock.json`、`Profiles/openclash-core.lock.json` |
+
+## 如何接入新机型（3 步零侵入）
+
+1. **创建声明文件 `Profiles/<NEW_DEVICE>.json`**：声明 `title`、`model_id`、`workflow`、`build_mode`（`sdk-ib` 或 `source`）、`target`、`subtarget`、`arch`、`openclash_arch`、`image_device`、`supported_device`、`required_packages`、`packages`、`repack_plugins`、`sysupgrade_keep`、`rc_symlinks` 等；所有核心脚本（`actions_evidence.py`、`release-cleanup.py`、`refresh-locks.py`、`upstream-canary.py`）会自动发现该机型，无需改核心代码。
+2. **创建自包含目录 `Devices/<NEW_DEVICE>/`**：
+   * `config.txt`（L3 源码模式必填）
+   * `files/zwrt-ota.env` 及机型运行时脚本
+   * `hooks/private.sh`（可选；若无钩子，`DEVICE-CORE.yml` 会自动直接调用 `device_assets.py stage-base-files`）
+   * `target-patches/0001-*.patch`（仅非上游机型需要；`apply-target-patches.py` 会自动按字典序检验并应用）
+3. **新增薄入口 `.github/workflows/<NEW_DEVICE>.yml`**（调用 `SDK-IB-CORE.yml` 或 `DEVICE-CORE.yml`），并在 `.github/workflows/FAST-REPACK.yml` 的 `DEVICE` 下拉列表中加入机型名即可。
 
 ## 清理与自动触发
 
-* `Auto-Clean.yml` 按可识别机型和正式 / 测试渠道分别保留最近三个 Release 并同步清理对应旧 Git tag（`--cleanup-tag`），同时回收已核实归属、失败且超 24 小时的流水线草稿（覆盖 `AP3000M.yml`、`AP3000M-Fast-Repack.yml`、`RELEASE-EXISTING.yml`）。
+* `Auto-Clean.yml` 通过 `profile_registry.py` 自动发现全部机型，按机型与正式/测试渠道保留最近 3 个 Release 并同步清理对应旧 Git tag（`--cleanup-tag`），同时回收已核实归属、失败且超 24 小时的流水线草稿（覆盖各机型入口、`FAST-REPACK.yml`、`RELEASE-EXISTING.yml` 及历史 `AP3000M-Fast-Repack.yml`）。
 * `Cache-Clean.yml` 仅保留手动触发，用于紧急清空全部缓存，不用于日常轮换。
