@@ -111,8 +111,8 @@ class DeviceContractTests(unittest.TestCase):
 
     def test_config_gate_rejects_dropped_package(self):
         with (self.tree / ".config").open("a") as stream:
-            stream.write("# CONFIG_PACKAGE_luci-app-fm350 is not set\n")
-        with self.assertRaisesRegex(ValueError, "luci-app-fm350"):
+            stream.write("# CONFIG_PACKAGE_luci-app-zwrt-fm350 is not set\n")
+        with self.assertRaisesRegex(ValueError, "luci-app-zwrt-fm350"):
             build.check_config(self.tree, self.data)
 
     def test_config_gate_rejects_extra_device(self):

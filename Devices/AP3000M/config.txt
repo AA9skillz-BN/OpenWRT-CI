@@ -35,9 +35,9 @@ CONFIG_PACKAGE_luci-app-zwrt-fancontrol=y
 CONFIG_PACKAGE_kmod-airpi-gpio-fan=y
 CONFIG_PACKAGE_kmod-hwmon-pwmfan=y
 
-# Fibocom FM350-GL 5G 模组管理（LianXia233/luci-app-fm350）
+# ZWRT 5G 模组中心（AA9skillz-BN/luci-app-zwrt-fm350，原生适配 Fibocom/MediaTek FM350-GL 0e8d:7127）
 # RNDIS / CDC-NCM / CDC-MBIM 驱动已在 Config/Features/usb.txt 启用
-CONFIG_PACKAGE_luci-app-fm350=y
+CONFIG_PACKAGE_luci-app-zwrt-fm350=y
 CONFIG_PACKAGE_rpcd-mod-ucode=y
 CONFIG_PACKAGE_kmod-usb-serial-option=y
 

@@ -268,6 +268,29 @@ ZWRT_REQUIRED_FILES = {
             "htdocs/luci-static/resources/view/zwrt-turboacc/overview.css",
         ),
     ),
+    "zwrt-fm350": (
+        "package/luci-app-zwrt-fm350",
+        (
+            "Makefile",
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
+            "root/etc/config/fm350",
+            "root/etc/init.d/fm350d",
+            "root/etc/init.d/fm350-usb-compat",
+            "root/etc/uci-defaults/99-fm350-network",
+            "root/lib/upgrade/keep.d/luci-app-zwrt-fm350",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-fm350.json",
+            "root/usr/share/rpcd/ucode/fm350.uc",
+            "htdocs/luci-static/resources/zwrt-fm350/fm350.css",
+            "htdocs/luci-static/resources/zwrt-fm350/api.js",
+            "htdocs/luci-static/resources/zwrt-fm350/oscilloscope.js",
+            "htdocs/luci-static/resources/view/zwrt-fm350/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-fm350/dial.js",
+            "htdocs/luci-static/resources/view/zwrt-fm350/sms.js",
+            "htdocs/luci-static/resources/view/zwrt-fm350/diag.js",
+        ),
+    ),
 }
 
 BUILTIN_VALIDATED_PLUGINS = frozenset((*ZWRT_REQUIRED_FILES, "openclash"))

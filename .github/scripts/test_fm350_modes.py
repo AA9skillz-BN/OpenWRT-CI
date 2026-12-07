@@ -36,8 +36,8 @@ class Fm350ModeTests(unittest.TestCase):
                     self.assertIn("/repo/.github/scripts/openclash-core.py", invoked)
                     self.assertIn("/repo/Devices/AP3000M/hooks/system-defaults.py", invoked)
                     self.assertIn("/repo/.github/scripts/device-repack.py", invoked)
-                    self.assertIn("/repo/Devices/AP3000M/hooks/fm350/fix-pdp-dns.py", invoked)
-                    self.assertIn("/repo/Devices/AP3000M/hooks/fm350/fix-packaging.py", invoked)
+                    self.assertNotIn("/repo/Devices/AP3000M/hooks/fm350/fix-pdp-dns.py", invoked)
+                    self.assertNotIn("/repo/Devices/AP3000M/hooks/fm350/fix-packaging.py", invoked)
                     self.assertIn("/repo/.github/scripts/device_assets.py", invoked)
                 else:
                     self.assertIn("Unsupported AP3000M plugin mode", result.stderr)

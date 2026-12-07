@@ -1,4 +1,4 @@
-"""Replay PDP responses through the locked Rust plugin and a Linux PTY."""
+"""Replay PDP/DNS responses through the locked AA9skillz-BN/luci-app-zwrt-fm350 Rust daemon and a Linux PTY."""
 import io
 import json
 import os
@@ -9,35 +9,28 @@ import tarfile
 import tempfile
 import unittest
 
-from _test_helpers import REPO, cached_download, load_module
-
-fix = load_module("Devices/AP3000M/hooks/fm350/fix-pdp-dns.py", "fm350_pdp_fix")
+from _test_helpers import REPO, cached_download
 
 
 class Fm350PdpTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        lock = json.loads((REPO / "Profiles/packages.lock.json").read_text())["fm350"]
-        if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
-            raise AssertionError("review the FM350 patch for a changed package source")
-        url = "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"]
-        cls.archive = cached_download(url, cache_name=f"luci-app-fm350-{lock['commit']}.tar.gz")
+        lock = json.loads((REPO / "Profiles/packages.lock.json").read_text())["zwrt-fm350"]
+        if lock["url"] != "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git":
+            raise AssertionError("review the FM350 PDP test for a changed package source")
+        url = "https://codeload.github.com/AA9skillz-BN/luci-app-zwrt-fm350/tar.gz/" + lock["commit"]
+        cls.archive = cached_download(url, cache_name=f"luci-app-zwrt-fm350-{lock['commit']}.tar.gz")
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
-            member = next(m for m in archive.getmembers() if m.name.endswith("/rust/" + fix.SOURCE.removeprefix("rust/")))
-            cls.original = archive.extractfile(member).read()
+            member = next(m for m in archive.getmembers() if m.name.endswith("/rust/src/modem/pdp.rs"))
+            cls.pdp_src = archive.extractfile(member).read()
 
-    def test_patch_is_repeatable_tolerates_unrelated_comments_and_rejects_anchor_drift(self):
-        patched = fix.patch_pdp(self.original)
-        self.assertEqual(fix.patch_pdp(patched), patched)
-        benign = self.original + b"\n// benign trailing comment\n"
-        self.assertIn(b"contr_dns.push(a6);", fix.patch_pdp(benign))
-        for data in (self.original.replace(b'"+CGCONTRDP"', b'"+OTHER"'),
-                     patched.replace(b"contr_dns.push(a6);", b"contr_ipv6 = a6;")):
-            with self.assertRaises(ValueError):
-                fix.patch_pdp(data)
+    def test_native_pdp_source_carries_cid_filter_and_ipv6_dns_separation(self):
+        self.assertIn(b"contr_dns.push(a6);", self.pdp_src)
+        self.assertIn(b"Some(cfg.cid)", self.pdp_src)
+        self.assertIn(b"C5GREG_READ", self.pdp_src)
 
     @unittest.skipIf(os.name == "nt", "the real serial-port regression requires Linux PTYs")
-    def test_real_pdp_and_dial_fail_before_patch_and_pass_after_patch(self):
+    def test_real_pdp_and_dial_pass_natively_without_external_patches(self):
         cargo = shutil.which("cargo")
         self.assertIsNotNone(cargo, "Cargo is required on the Linux checks runner")
         with tempfile.TemporaryDirectory() as temp:
@@ -57,15 +50,10 @@ class Fm350PdpTests(unittest.TestCase):
             shutil.copyfile(Path(__file__).with_name("fm350-pdp-regression.rs"),
                             tests / "repository_pdp_regression.rs")
             command = [cargo, "test", "--locked", "--test", "repository_pdp_regression", "--", "--test-threads=1"]
-            before = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=300)
-            self.assertNotEqual(before.returncode, 0, before.stdout + before.stderr)
-            self.assertIn("dns_only_with_stale_cgpaddr_is_inactive ... FAILED", before.stdout)
-            self.assertIn("dial_activates_dns_only_session_instead_of_reusing_stale_address ... FAILED", before.stdout)
-            (tree / "src/modem/pdp.rs").write_bytes(fix.patch_pdp(self.original))
-            after = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=180)
-            self.assertEqual(after.returncode, 0, after.stdout + after.stderr)
-            self.assertIn("7 passed; 0 failed", after.stdout)
-            print("FM350 original source reproduces the PDP/dial failure; patched real PTY tests: " + after.stdout)
+            res = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=300)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("7 passed; 0 failed", res.stdout)
+            print("ZWRT FM350 native real PTY PDP/DNS tests passed: " + res.stdout)
 
 
 if __name__ == "__main__":

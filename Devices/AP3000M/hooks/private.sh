@@ -21,12 +21,6 @@ python3 "$GITHUB_WORKSPACE/Devices/AP3000M/hooks/system-defaults.py" --tree .
 # Restrict CONFIG_IB=y kernel compilation to airpi_ap3000m only.
 python3 "$GITHUB_WORKSPACE/.github/scripts/device-repack.py" patch-ib --device AP3000M --repo "$GITHUB_WORKSPACE" --tree .
 
-# Apply the unified structural-anchor patches (compatible with locked, latest, and auto modes).
-python3 "$GITHUB_WORKSPACE/Devices/AP3000M/hooks/fm350/fix-pdp-dns.py" \
-	package/luci-app-fm350
-python3 "$GITHUB_WORKSPACE/Devices/AP3000M/hooks/fm350/fix-packaging.py" \
-	package/luci-app-fm350
-
 # Stage all AP3000M runtime files, rc.d symlinks, build tag, and sysupgrade.conf
 # from the single source of truth (Profiles/AP3000M.json + device_assets.py).
 python3 "$GITHUB_WORKSPACE/.github/scripts/device_assets.py" stage-base-files \

@@ -33,12 +33,7 @@
     "zwrt-fancontrol",
     "zwrt-turboacc"
   ],
-  "plugin_hooks": {
-    "fm350": [
-      "Devices/AP3000M/hooks/fm350/fix-pdp-dns.py",
-      "Devices/AP3000M/hooks/fm350/fix-packaging.py"
-    ]
-  },
+  "plugin_hooks": {},
   "sysupgrade_keep": [
     "/etc/zwrt-ota-pending",
     "/etc/zwrt-ota-result",
@@ -89,7 +84,7 @@
     "kmod-usb-net-cdc-ether",
     "kmod-nft-offload",
     "kmod-tcp-bbr",
-    "luci-app-fm350",
+    "luci-app-zwrt-fm350",
     "luci-app-zwrt-fancontrol",
     "luci-app-zwrt-ota",
     "jq",
@@ -134,7 +129,7 @@
     "zwrt-ota",
     "aurora",
     "aurora-config",
-    "fm350",
+    "zwrt-fm350",
     "zwrt-fancontrol",
     "zwrt-turboacc",
     "openclash"
@@ -202,9 +197,74 @@
     },
     {
       "path": "/usr/sbin/fm350d",
-      "build_source": "package/luci-app-fm350/rust/target/aarch64-unknown-linux-musl/release/fm350d",
+      "build_source": "package/luci-app-zwrt-fm350/rust/target/aarch64-unknown-linux-musl/release/fm350d",
       "elf_machine": 183,
       "executable": true
+    },
+    {
+      "path": "/etc/config/fm350",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/config/fm350"
+    },
+    {
+      "path": "/etc/init.d/fm350d",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/fm350d",
+      "executable": true
+    },
+    {
+      "path": "/etc/init.d/fm350-usb-compat",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/fm350-usb-compat",
+      "executable": true
+    },
+    {
+      "path": "/etc/uci-defaults/99-fm350-network",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/uci-defaults/99-fm350-network",
+      "executable": true
+    },
+    {
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fm350",
+      "build_source": "package/luci-app-zwrt-fm350/root/lib/upgrade/keep.d/luci-app-zwrt-fm350"
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
+      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
+      "luci_view_entry": "admin/modem/fm350/overview",
+      "luci_view_build_root": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fm350.json",
+      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/rpcd/acl.d/luci-app-zwrt-fm350.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/fm350.uc",
+      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/rpcd/ucode/fm350.uc"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-fm350/fm350.css",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/fm350.css"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-fm350/api.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/api.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-fm350/oscilloscope.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/oscilloscope.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fm350/overview.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fm350/dial.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/dial.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fm350/sms.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/sms.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fm350/diag.js",
+      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/diag.js"
     },
     {
       "path": "/etc/config/zwrt_fancontrol",
@@ -658,6 +718,8 @@
     "/etc/rc.d/S98ap3000m-rdnis-guard",
     "/etc/uci-defaults/99-ap3000m-rdnis-cron",
     "/www/luci-static/resources/view/ap3000m-dash/overview.js",
-    "/usr/share/rpcd/ucode/ap3000m-dash.uc"
+    "/usr/share/rpcd/ucode/ap3000m-dash.uc",
+    "/usr/share/luci/menu.d/luci-app-fm350.json",
+    "/usr/share/rpcd/acl.d/luci-app-fm350.json"
   ]
 }

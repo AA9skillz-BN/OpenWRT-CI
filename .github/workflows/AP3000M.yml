@@ -10,7 +10,7 @@
 #   AA9skillz-BN/luci-app-zwrt-ota            ZWRT 通用一键在线固件升级系统
 #   AA9skillz-BN/luci-app-zwrt-fancontrol     ZWRT 通用多源智能风扇温控（纯 ucode + 可选 kmod-airpi-gpio-fan）
 #   AA9skillz-BN/luci-app-zwrt-turboacc       ZWRT 通用网络加速中心（原生适配 ImmortalWrt fw4/nftables、FullCone、WED、BBR、Packet Steering）
-#   LianXia233/luci-app-fm350                 Fibocom FM350-GL 5G 模组管理（Rust 后端 fm350d）
+#   AA9skillz-BN/luci-app-zwrt-fm350          ZWRT 5G 模组中心（Fibocom/MediaTek FM350-GL，Rust 后端 fm350d + ZWRT 2.0 界面）
 #
 # 说明：ImmortalWrt 源码仓库没有 main 分支，其主线开发分支即 master（内核 6.18）；
 #       OpenWrt 上游已把 master 重命名为 main（两者同一提交）。如需直接编 OpenWrt 主线，

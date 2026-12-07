@@ -57,7 +57,7 @@ jobs:
           PYTHONPATH=.github/scripts python3 -m unittest \
             test_refresh_locks test_device_build test_pipeline_contracts \
             test_wifi_defaults test_zwrt_dash_integration test_zwrt_turboacc_integration \
-            test_zwrt_fancontrol_integration test_fm350_modes test_fm350_prepare test_system_defaults
+            test_zwrt_fancontrol_integration test_zwrt_fm350_integration test_fm350_modes test_fm350_prepare test_system_defaults
 
       - name: Open or update refresh-locks Pull Request
         if: ${{ !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}

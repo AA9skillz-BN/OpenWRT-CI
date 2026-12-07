@@ -11,7 +11,7 @@ canary = load_module("upstream-canary.py")
 class UpstreamCanaryFormatTests(unittest.TestCase):
     def test_discovers_all_zwrt_adapted_plugins_including_dash(self):
         adapted = dict(canary.discover_adapted_plugins(REPO))
-        for key in ("zwrt", "zwrt-dash", "zwrt-ota", "zwrt-fancontrol", "zwrt-turboacc", "openclash", "fm350"):
+        for key in ("zwrt", "zwrt-dash", "zwrt-ota", "zwrt-fancontrol", "zwrt-turboacc", "openclash", "zwrt-fm350"):
             self.assertIn(key, adapted)
             self.assertIn("AP3000M", adapted[key])
 

@@ -1,4 +1,4 @@
-"""Reproduce the FM350 image mismatch with its real recipe, ELF and sstrip."""
+"""Verify the standalone AA9skillz-BN/luci-app-zwrt-fm350 recipe builds a byte-exact RSTRIP AArch64 ELF."""
 import hashlib
 import io
 import json
@@ -12,10 +12,7 @@ import tempfile
 import unittest
 import urllib.request
 
-from _test_helpers import REPO, load_module
-
-fix = load_module("Devices/AP3000M/hooks/fm350/fix-packaging.py")
-pdp = load_module("Devices/AP3000M/hooks/fm350/fix-pdp-dns.py")
+from _test_helpers import REPO
 
 
 def download(url, *, cache_name=None, expected_sha256=None):
@@ -53,30 +50,21 @@ def unpack(data, destination):
 class Fm350PackagingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["fm350"]
-        if lock["url"] != "https://github.com/LianXia233/luci-app-fm350.git":
+        lock = json.loads((REPO / "Profiles/packages.lock.json").read_bytes())["zwrt-fm350"]
+        if lock["url"] != "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git":
             raise AssertionError("review FM350 packaging for a changed source")
         cls.archive = download(
-            "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/" + lock["commit"],
-            cache_name=f"luci-app-fm350-{lock['commit']}.tar.gz",
+            "https://codeload.github.com/AA9skillz-BN/luci-app-zwrt-fm350/tar.gz/" + lock["commit"],
+            cache_name=f"luci-app-zwrt-fm350-{lock['commit']}.tar.gz",
         )
         with tarfile.open(fileobj=io.BytesIO(cls.archive)) as archive:
             recipe = next(m for m in archive.getmembers() if m.name.count("/") == 1 and m.name.endswith("/Makefile"))
             cls.recipe = archive.extractfile(recipe).read()
-        cls.recipe_r7 = download("https://raw.githubusercontent.com/LianXia233/luci-app-fm350/"
-                                 "a78e780cc6b989117fd53d6ef02650b8bcada20c/Makefile")
 
-    def test_recipe_patch_is_repeatable_tolerates_version_bumps_and_rejects_strip_drift(self):
-        bumped = self.recipe.replace(b"PKG_RELEASE:=9", b"PKG_RELEASE:=99\n# benign comment")
-        for raw in (self.recipe_r7, self.recipe, bumped):
-            patched = fix.patch_makefile(raw)
-            self.assertEqual(fix.patch_makefile(patched), patched)
-            self.assertIn(b"$(RSTRIP) $(RUST_OUT)", patched)
-            for data in (raw.replace(b"$(TARGET_STRIP)", b"strip"),
-                         patched.replace(b"$(RSTRIP) $(RUST_OUT)", b"true"),
-                         raw.replace(b"PKG_NAME:=luci-app-fm350", b"PKG_NAME:=other")):
-                with self.assertRaises(ValueError):
-                    fix.patch_makefile(data)
+    def test_native_recipe_carries_locked_cargo_and_rstrip(self):
+        self.assertIn(b"PKG_NAME:=luci-app-zwrt-fm350", self.recipe)
+        self.assertIn(b"--locked", self.recipe)
+        self.assertIn(b"$(RSTRIP) $(RUST_OUT)", self.recipe)
 
     @unittest.skipIf(os.name == "nt", "actual OpenWrt strip/ELF regression requires Linux")
     def test_real_recipe_compile_install_and_repeated_package_strip(self):
@@ -86,7 +74,6 @@ class Fm350PackagingTests(unittest.TestCase):
         source = json.loads((REPO / "Profiles/sources.lock.json").read_bytes())["AP3000M"]
         raw = "https://raw.githubusercontent.com/immortalwrt/immortalwrt/" + source["commit"] + "/"
         rules = download(raw + "rules.mk").decode()
-        # Use the upstream strip macro, rather than reproducing its options.
         strip_rules = rules.split("# strip an entire directory\n", 1)[1].split("\nNINJA =", 1)[0]
         rstrip = download(raw + "scripts/rstrip.sh")
         sstrip_sha = "9b81e6c53e0c94fc198d9882eb737156f36d565152dc32118897c77b06a2687c"
@@ -94,10 +81,8 @@ class Fm350PackagingTests(unittest.TestCase):
         cached_sstrip = Path(cache_root) / "bin/sstrip" if cache_root else None
         with tempfile.TemporaryDirectory() as directory:
             top = Path(directory)
-            tree = top / "package/luci-app-fm350"
+            tree = top / "package/luci-app-zwrt-fm350"
             unpack(self.archive, tree)
-            pdp_file = tree / pdp.SOURCE
-            pdp_file.write_bytes(pdp.patch_pdp(pdp_file.read_bytes()))
             (top / "host/bin").mkdir(parents=True)
             if cached_sstrip and cached_sstrip.is_file():
                 shutil.copy2(cached_sstrip, top / "host/bin/sstrip")
@@ -137,8 +122,6 @@ CONFIG_USE_SSTRIP:=y
 CONFIG_SSTRIP_DISCARD_TRAILING_ZEROES:=y
 qstrip=$(subst ",,$(1))
 ''' + strip_rules)
-            # The real recipe still invokes Cargo; select the runner's musl
-            # linker instead of requiring a fully built OpenWrt GCC toolchain.
             sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
             host = next(s.removeprefix("host: ") for s in subprocess.check_output(
                 ["rustc", "-vV"], text=True).splitlines() if s.startswith("host: "))
@@ -160,14 +143,8 @@ packaged:
 ''')
             command = ["make", "--no-print-directory", "-f", "probe.mk",
                        f"TOPDIR={top}", f"CARGO={wrapper}", "compile", "install", "packaged"]
-            before = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=300)
-            self.assertEqual(before.returncode, 0, before.stdout + before.stderr)
-            binary = tree / "rust/target/aarch64-unknown-linux-musl/release/fm350d"
-            installed = top / "rootfs/usr/sbin/fm350d"
-            self.assertNotEqual(binary.read_bytes(), installed.read_bytes(),
-                                "original recipe must reproduce the image gate mismatch")
-            recipe = tree / "Makefile"
-            recipe.write_bytes(fix.patch_makefile(recipe.read_bytes()))
+
+            # Removing Cargo.lock must fail because --locked is natively enforced.
             lock = tree / "rust/Cargo.lock"
             original_lock = lock.read_bytes()
             lock.unlink()
@@ -176,11 +153,15 @@ packaged:
             self.assertIn("--locked", missing.stdout + missing.stderr)
             self.assertFalse(lock.exists())
             lock.write_bytes(original_lock)
-            after = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=180)
-            self.assertEqual(after.returncode, 0, after.stdout + after.stderr)
+
+            res = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=300)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertEqual(lock.read_bytes(), original_lock)
+
+            binary = tree / "rust/target/aarch64-unknown-linux-musl/release/fm350d"
+            installed = top / "rootfs/usr/sbin/fm350d"
             self.assertEqual(binary.read_bytes(), installed.read_bytes(),
-                             "compiled and packaged binary must remain byte-identical")
+                             "compiled and packaged binary must remain byte-identical natively")
             self.assertEqual(installed.read_bytes()[:6], b"\x7fELF\x02\x01")
             self.assertEqual(int.from_bytes(installed.read_bytes()[18:20], "little"), 183)
             self.assertTrue(installed.stat().st_mode & 0o111)
@@ -189,7 +170,7 @@ packaged:
             self.assertEqual(entry["path"], "/usr/sbin/fm350d")
             self.assertEqual(entry["build_source"], str(binary.relative_to(top)))
             self.assertEqual(entry["elf_machine"], 183)
-            print("FM350 real AArch64 recipe: original mismatch reproduced; repaired RSTRIP is idempotent and byte-exact")
+            print("ZWRT FM350 real AArch64 recipe: native --locked and RSTRIP are idempotent and byte-exact")
 
 
 if __name__ == "__main__":

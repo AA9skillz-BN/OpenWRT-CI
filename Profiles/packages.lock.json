@@ -110,13 +110,15 @@
     "label": "ZWRT TurboACC",
     "repack_prefix": "package/luci-app-zwrt-turboacc/"
   },
-  "fm350": {
-    "url": "https://github.com/LianXia233/luci-app-fm350.git",
-    "commit": "bd04eac3aad52603be3d2e59e751b73aaa9072e4",
-    "directory": "luci-app-fm350",
+  "zwrt-fm350": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git",
+    "commit": "60ad112fe1dd46b6d0ca4789ac3c8d34215010b2",
+    "directory": "luci-app-zwrt-fm350",
     "replaces": [
+      "luci-app-zwrt-fm350",
       "luci-app-fm350"
-    ]
+    ],
+    "label": "ZWRT 5G 模组中心"
   },
   "zwrt-fancontrol": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol.git",
