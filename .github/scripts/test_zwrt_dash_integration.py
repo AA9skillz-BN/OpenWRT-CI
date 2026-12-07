@@ -55,9 +55,17 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
                 "htdocs/luci-static/resources/view/zwrt-dash/overview.js",
                 "htdocs/luci-static/resources/view/zwrt-dash/overview.css",
                 "htdocs/luci-static/resources/view/zwrt-dash/ap3000m-model.png",
+                "htdocs/luci-static/resources/zwrt_dash/fmt.js",
+                "htdocs/luci-static/resources/zwrt_dash/model.js",
+                "htdocs/luci-static/resources/zwrt_dash/charts.js",
+                "htdocs/luci-static/resources/zwrt_dash/topology.js",
+                "htdocs/luci-static/resources/zwrt_dash/clients.js",
+                "htdocs/luci-static/resources/zwrt_dash/drawer.js",
                 "root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
                 "root/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json",
                 "root/usr/share/rpcd/ucode/zwrt-dash.uc",
+                "root/etc/config/zwrt_dash",
+                "root/lib/upgrade/keep.d/luci-app-zwrt-dash",
                 "root/etc/uci-defaults/95-zwrt-dash",
             )
             for rel in required:
@@ -77,7 +85,7 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
             item for item in profile["required_files"]
             if item.get("build_source", "").startswith(prefix)
         ]
-        self.assertEqual(len(dash_items), 7)
+        self.assertEqual(len(dash_items), 15)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -130,7 +138,7 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-dash", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 7)
+            self.assertEqual(len(info_latest["files"]), 15)
             self.assertEqual(
                 (ov_latest / "www/luci-static/resources/view/zwrt-dash/overview.js").read_text(encoding="utf-8"),
                 "// v2\n",

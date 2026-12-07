@@ -55,7 +55,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "effd297d675b6fd06acf79033eccafc87b4c578d",
+    "commit": "f0f4179ef8a9c32024f9cc996dc4fbd99db23ae8",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",

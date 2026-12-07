@@ -428,6 +428,30 @@
       "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/ap3000m-model.png"
     },
     {
+      "path": "/www/luci-static/resources/zwrt_dash/fmt.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/fmt.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt_dash/model.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/model.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt_dash/charts.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/charts.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt_dash/topology.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/topology.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt_dash/clients.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/clients.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt_dash/drawer.js",
+      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/drawer.js"
+    },
+    {
       "path": "/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
       "build_source": "package/luci-app-zwrt-dash/root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
       "luci_view_entry": "admin/status/dashboard",
@@ -440,6 +464,14 @@
     {
       "path": "/usr/share/rpcd/ucode/zwrt-dash.uc",
       "build_source": "package/luci-app-zwrt-dash/root/usr/share/rpcd/ucode/zwrt-dash.uc"
+    },
+    {
+      "path": "/etc/config/zwrt_dash",
+      "build_source": "package/luci-app-zwrt-dash/root/etc/config/zwrt_dash"
+    },
+    {
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-dash",
+      "build_source": "package/luci-app-zwrt-dash/root/lib/upgrade/keep.d/luci-app-zwrt-dash"
     },
     {
       "path": "/etc/uci-defaults/95-zwrt-dash",
