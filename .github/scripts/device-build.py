@@ -273,6 +273,23 @@ ZWRT_REQUIRED_FILES = {
 BUILTIN_VALIDATED_PLUGINS = frozenset((*ZWRT_REQUIRED_FILES, "openclash"))
 
 
+INSTALL_BLOCK_RE = re.compile(r"(?ms)^define Package/[^\n]+/install\n(.*?)^endef\b")
+UNESCAPED_INSTALL_SHELL_VAR_RE = re.compile(r"(?<!\$)\$\$(?!\$)[A-Za-z_{]")
+
+
+def _check_makefile_install_blocks(pkg_root, required_paths):
+    for rel in required_paths:
+        if rel == "Makefile" or rel.endswith("/Makefile"):
+            mk = pkg_root / rel
+            text = mk.read_text(encoding="utf-8")
+            for match in INSTALL_BLOCK_RE.finditer(text):
+                if UNESCAPED_INSTALL_SHELL_VAR_RE.search(match.group(1)):
+                    raise PluginIncompatible(
+                        f"{pkg_root.name}/{rel}: Package/.../install contains single-escaped $$ shell variable "
+                        "(corrupted by OpenWrt BuildPackage double-expansion)"
+                    )
+
+
 def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
     if key in ZWRT_REQUIRED_FILES:
         rel_root, required = ZWRT_REQUIRED_FILES[key]
@@ -280,6 +297,7 @@ def default_plugin_validator(repo, profile_name, key, probe_tree, _mode=None):
         missing = [rel for rel in required if not (pkg / rel).is_file()]
         if missing:
             raise PluginIncompatible(f"{Path(rel_root).name} missing required files: " + ", ".join(missing))
+        _check_makefile_install_blocks(pkg, required)
         return
     if key == "openclash":
         pkg = probe_tree / "package/luci-app-openclash"

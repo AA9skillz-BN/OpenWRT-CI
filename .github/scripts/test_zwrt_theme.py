@@ -106,6 +106,17 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
 
             build.default_plugin_validator(REPO, "AP3000M", "zwrt", tree)
 
+            # Reject $$f double-expansion hazard inside Package/.../install
+            (pkg / "Makefile").write_text(
+                "define Package/luci-theme-zwrt/install\n"
+                "\tfor f in tokens; do $(INSTALL_DATA) ./css/$$f.css $(1)/$$f.css; done\n"
+                "endef\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(build.PluginIncompatible, "double-expansion"):
+                build.default_plugin_validator(REPO, "AP3000M", "zwrt", tree)
+            (pkg / "Makefile").write_text("ok\n", encoding="utf-8")
+
             (pkg / "ucode/template/themes/zwrt/header.ut").unlink()
             with self.assertRaises(build.PluginIncompatible):
                 build.default_plugin_validator(REPO, "AP3000M", "zwrt", tree)
