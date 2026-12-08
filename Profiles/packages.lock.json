@@ -42,7 +42,7 @@
   },
   "zwrt": {
     "url": "https://github.com/AA9skillz-BN/luci-theme-zwrt.git",
-    "commit": "c8ba247bf4ff2067b16bc476099b79002702efff",
+    "commit": "0a4b0334e05fffa69de0238cfe63c67df9eaf3a1",
     "directory": "luci-theme-zwrt",
     "replaces": [
       "luci-theme-zwrt"
