@@ -559,12 +559,24 @@
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/cascade.css"
     },
     {
+      "path": "/www/luci-static/zwrt/zwrt.min.css",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css"
+    },
+    {
+      "path": "/www/luci-static/zwrt/zwrt.min.css.gz",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css.gz"
+    },
+    {
       "path": "/www/luci-static/zwrt/favicon.svg",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/favicon.svg"
     },
     {
       "path": "/www/luci-static/zwrt/zw-ui.js",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js"
+    },
+    {
+      "path": "/www/luci-static/zwrt/zw-ui.js.gz",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js.gz"
     },
     {
       "path": "/www/luci-static/zwrt/css/tokens.css",
@@ -621,6 +633,10 @@
     {
       "path": "/www/luci-static/resources/menu-zwrt.js",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js"
+    },
+    {
+      "path": "/www/luci-static/resources/menu-zwrt.js.gz",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js.gz"
     },
     {
       "path": "/www/luci-static/resources/view/zwrt/settings.js",
