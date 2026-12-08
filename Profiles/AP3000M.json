@@ -603,6 +603,14 @@
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/dark.css"
     },
     {
+      "path": "/www/luci-static/zwrt/css/firewall.css",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/firewall.css"
+    },
+    {
+      "path": "/www/luci-static/zwrt/css/icons.css",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/icons.css"
+    },
+    {
       "path": "/www/luci-static/zwrt/css/responsive.css",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/responsive.css"
     },
@@ -617,6 +625,22 @@
     {
       "path": "/www/luci-static/resources/view/zwrt/settings.js",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/settings.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt/firewall.js",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/firewall.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-theme/fw-audit.js",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/fw-audit.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-theme/nft-model.js",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-model.js"
+    },
+    {
+      "path": "/www/luci-static/resources/zwrt-theme/nft-flow.js",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-flow.js"
     },
     {
       "path": "/usr/share/luci/menu.d/luci-theme-zwrt.json",

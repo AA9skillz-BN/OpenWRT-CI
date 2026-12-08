@@ -195,6 +195,12 @@ ZWRT_REQUIRED_FILES = {
             "root/usr/share/rpcd/ucode/zwrt-theme.uc",
             "htdocs/luci-static/resources/menu-zwrt.js",
             "htdocs/luci-static/resources/view/zwrt/settings.js",
+            "htdocs/luci-static/resources/view/zwrt/firewall.js",
+            "htdocs/luci-static/resources/zwrt-theme/fw-audit.js",
+            "htdocs/luci-static/resources/zwrt-theme/nft-model.js",
+            "htdocs/luci-static/resources/zwrt-theme/nft-flow.js",
+            "htdocs/luci-static/zwrt/css/firewall.css",
+            "htdocs/luci-static/zwrt/css/icons.css",
         ),
     ),
     "zwrt-dash": (

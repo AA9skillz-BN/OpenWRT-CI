@@ -63,6 +63,12 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             ("/usr/share/ucode/luci/zwrt/config.uc", "package/luci-theme-zwrt/root/usr/share/ucode/luci/zwrt/config.uc"),
             ("/www/luci-static/resources/menu-zwrt.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js"),
             ("/www/luci-static/resources/view/zwrt/settings.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/settings.js"),
+            ("/www/luci-static/resources/view/zwrt/firewall.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/firewall.js"),
+            ("/www/luci-static/resources/zwrt-theme/fw-audit.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/fw-audit.js"),
+            ("/www/luci-static/resources/zwrt-theme/nft-model.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-model.js"),
+            ("/www/luci-static/resources/zwrt-theme/nft-flow.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-flow.js"),
+            ("/www/luci-static/zwrt/css/firewall.css", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/firewall.css"),
+            ("/www/luci-static/zwrt/css/icons.css", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/icons.css"),
             ("/usr/share/luci/menu.d/luci-theme-zwrt.json", "package/luci-theme-zwrt/root/usr/share/luci/menu.d/luci-theme-zwrt.json"),
             ("/usr/share/rpcd/acl.d/luci-theme-zwrt.json", "package/luci-theme-zwrt/root/usr/share/rpcd/acl.d/luci-theme-zwrt.json"),
             ("/usr/share/rpcd/ucode/zwrt-theme.uc", "package/luci-theme-zwrt/root/usr/share/rpcd/ucode/zwrt-theme.uc"),
@@ -98,6 +104,12 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
                 "root/usr/share/rpcd/ucode/zwrt-theme.uc",
                 "htdocs/luci-static/resources/menu-zwrt.js",
                 "htdocs/luci-static/resources/view/zwrt/settings.js",
+                "htdocs/luci-static/resources/view/zwrt/firewall.js",
+                "htdocs/luci-static/resources/zwrt-theme/fw-audit.js",
+                "htdocs/luci-static/resources/zwrt-theme/nft-model.js",
+                "htdocs/luci-static/resources/zwrt-theme/nft-flow.js",
+                "htdocs/luci-static/zwrt/css/firewall.css",
+                "htdocs/luci-static/zwrt/css/icons.css",
             )
             for rel in required:
                 p = pkg / rel
@@ -128,7 +140,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             item for item in profile["required_files"]
             if item.get("build_source", "").startswith(prefix)
         ]
-        self.assertEqual(len(zwrt_items), 26)
+        self.assertEqual(len(zwrt_items), 32)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -187,7 +199,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 26)
+            self.assertEqual(len(info_latest["files"]), 32)
             self.assertEqual(
                 (ov_latest / "www/luci-static/zwrt/css/tokens.css").read_text(encoding="utf-8"),
                 "v2:tokens\n",
