@@ -87,6 +87,7 @@ jobs:
           if [ "${{ steps.ucode-cache.outputs.cache-hit }}" != "true" ]; then
             pkgs+=(libjson-c-dev cmake)
           fi
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
 
@@ -152,6 +153,7 @@ jobs:
           if [ "${{ steps.ucode-cache.outputs.cache-hit }}" != "true" ]; then
             pkgs+=(libjson-c-dev cmake)
           fi
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
           rustup target add aarch64-unknown-linux-musl
