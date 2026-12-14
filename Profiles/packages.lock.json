@@ -101,7 +101,7 @@
   },
   "zwrt-turboacc": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc.git",
-    "commit": "6a26f3bc5aa6dac32903fd6a0595562ecfa9fb58",
+    "commit": "2c9935d0f33f2337d8c912431eda029f2704599b",
     "directory": "luci-app-zwrt-turboacc",
     "replaces": [
       "luci-app-zwrt-turboacc",
