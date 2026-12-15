@@ -69,7 +69,8 @@
     "etc/init.d/ap3000m-rdnis-guard",
     "etc/rc.d/S98ap3000m-rdnis-guard",
     "etc/uci-defaults/99-ap3000m-rdnis-cron",
-    "etc/hotplug.d/net/20-ap3000m-net-tune"
+    "etc/hotplug.d/net/20-ap3000m-net-tune",
+    "etc/sysctl.d/99-ap3000m-tune.conf"
   ],
   "required_packages": [
     "luci-app-ttyd",
@@ -96,6 +97,9 @@
     "iputils-ping",
     "kmod-nft-fullcone",
     "luci-app-zwrt-turboacc",
+    "irqbalance",
+    "bridger",
+    "kmod-sched-cake",
     "firewall4",
     "nftables-json",
     "ucode",
@@ -400,8 +404,8 @@
       "executable": true
     },
     {
-      "path": "/etc/sysctl.d/99-ap3000m-tune.conf",
-      "source": "Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf"
+      "path": "/etc/sysctl.d/80-ap3000m-tune.conf",
+      "source": "Devices/AP3000M/files/net-tune/80-ap3000m-tune.conf"
     },
     {
       "path": "/usr/sbin/ap3000m",
@@ -702,6 +706,10 @@
       "path": "/etc/uci-defaults/90-zwrt-turboacc",
       "build_source": "package/luci-app-zwrt-turboacc/root/etc/uci-defaults/90-zwrt-turboacc",
       "executable": true
+    },
+    {
+      "path": "/etc/hotplug.d/iface/91-zwrt-turboacc-ft",
+      "build_source": "package/luci-app-zwrt-turboacc/root/etc/hotplug.d/iface/91-zwrt-turboacc-ft"
     },
     {
       "path": "/lib/upgrade/keep.d/luci-app-zwrt-turboacc",

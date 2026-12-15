@@ -52,6 +52,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
                 "root/etc/config/turboacc",
                 "root/etc/init.d/turboacc",
                 "root/etc/uci-defaults/90-zwrt-turboacc",
+                "root/etc/hotplug.d/iface/91-zwrt-turboacc-ft",
                 "root/lib/upgrade/keep.d/luci-app-zwrt-turboacc",
                 "root/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
                 "root/usr/share/rpcd/acl.d/luci-app-zwrt-turboacc.json",
@@ -79,7 +80,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             item for item in profile["required_files"]
             if item.get("build_source", "").startswith(prefix)
         ]
-        self.assertEqual(len(ta_items), 12)
+        self.assertEqual(len(ta_items), 13)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -132,7 +133,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-turboacc", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 12)
+            self.assertEqual(len(info_latest["files"]), 13)
             self.assertEqual(
                 (ov_latest / "usr/share/ucode/zwrt_turboacc/core.uc").read_text(encoding="utf-8"),
                 "// v2\n",

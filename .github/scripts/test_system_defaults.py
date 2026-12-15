@@ -122,7 +122,7 @@ class Ap3000mDefaultsTests(unittest.TestCase):
             "/etc/uci-defaults/98-ap3000m-gpt-fix": ("Devices/AP3000M/files/98-ap3000m-gpt-fix", True),
             "/etc/hotplug.d/net/90-ap3000m-net-tune": ("Devices/AP3000M/files/net-tune/90-ap3000m-net-tune", True),
             "/etc/hotplug.d/iface/90-ap3000m-iface-tune": ("Devices/AP3000M/files/net-tune/90-ap3000m-iface-tune", True),
-            "/etc/sysctl.d/99-ap3000m-tune.conf": ("Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf", False),
+            "/etc/sysctl.d/80-ap3000m-tune.conf": ("Devices/AP3000M/files/net-tune/80-ap3000m-tune.conf", False),
             "/usr/sbin/ap3000m": ("Devices/AP3000M/files/toolbox/ap3000m", True),
             "/usr/sbin/ap": ("Devices/AP3000M/files/toolbox/ap", True),
             "/etc/zwrt-ota.env": ("Devices/AP3000M/files/zwrt-ota.env", False),
@@ -144,7 +144,7 @@ class Ap3000mDefaultsTests(unittest.TestCase):
         )
         self.assertEqual(required["/bin/config_generate"]["build_source"], "package/base-files/files/bin/config_generate")
         self.assertEqual(required["/etc/config/dhcp"]["build_source"], "package/network/services/dnsmasq/files/dhcp.conf")
-        tune_conf = (REPO / "Devices/AP3000M/files/net-tune/99-ap3000m-tune.conf").read_text(encoding="utf-8")
+        tune_conf = (REPO / "Devices/AP3000M/files/net-tune/80-ap3000m-tune.conf").read_text(encoding="utf-8")
         self.assertIn("net.core.rps_sock_flow_entries=32768", tune_conf)
         self.assertIn("net.core.netdev_budget=600", tune_conf)
 

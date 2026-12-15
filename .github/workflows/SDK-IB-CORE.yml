@@ -167,6 +167,7 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*
           sudo apt-get -yqq update
           sudo apt-get install -y --no-install-recommends \
             build-essential device-tree-compiler file gawk gettext git \

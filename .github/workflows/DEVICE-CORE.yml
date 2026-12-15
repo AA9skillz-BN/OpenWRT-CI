@@ -211,12 +211,15 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
+        sudo rm -f /etc/apt/sources.list.d/*microsoft*
         sudo apt-get -yqq update
 
         if [ "$WRT_TEST" = true ]; then
           # Config-only preview only needs defconfig & host path resolution (same LLVM prefix as full build).
           sudo apt-get install -y --no-install-recommends gawk libncurses-dev llvm
         else
+          # Reclaim ~20-25 GB on the root volume before full kernel + Rust + standalone IB compilation.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
           mapfile -t HOST_PACKAGES < "$GITHUB_WORKSPACE/.github/scripts/build-host-packages.txt"
           sudo apt-get install -y --no-install-recommends "${HOST_PACKAGES[@]}"
         fi
