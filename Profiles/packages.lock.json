@@ -66,7 +66,7 @@
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
-    "commit": "0b1f2198acc506231e5b81d0d8e95876b7e9e4bc",
+    "commit": "23b83ebd997fc425f0593d21fc4695ced186e2c1",
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
