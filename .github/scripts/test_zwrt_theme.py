@@ -147,7 +147,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             item for item in profile["required_files"]
             if item.get("build_source", "").startswith(prefix)
         ]
-        self.assertEqual(len(zwrt_items), 36)
+        self.assertEqual(len(zwrt_items), 37)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -206,7 +206,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 36)
+            self.assertEqual(len(info_latest["files"]), 37)
             self.assertEqual(
                 (ov_latest / "www/luci-static/zwrt/css/tokens.css").read_text(encoding="utf-8"),
                 "v2:tokens\n",

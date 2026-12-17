@@ -556,6 +556,10 @@
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/favicon.svg"
     },
     {
+      "path": "/www/luci-static/zwrt/manifest.webmanifest",
+      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/manifest.webmanifest"
+    },
+    {
       "path": "/www/luci-static/zwrt/zw-ui.js",
       "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js"
     },
