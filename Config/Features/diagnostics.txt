@@ -1,8 +1,7 @@
-# Shared single-device feature fragment. Selected explicitly by Profiles/*.json.
+# Shared single-device diagnostics fragment (slimmed: coremark removed).
 CONFIG_PACKAGE_kmod-inet-diag=y
 CONFIG_PACKAGE_kmod-inet-mptcp-diag=y
 CONFIG_PACKAGE_kmod-netlink-diag=y
-CONFIG_PACKAGE_coremark=y
 CONFIG_PACKAGE_dmesg=y
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_iperf3=y

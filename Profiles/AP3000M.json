@@ -53,10 +53,6 @@
   ],
   "rc_symlinks": [
     [
-      "etc/rc.d/S90ap3000m-fm350-usb-compat",
-      "../init.d/ap3000m-fm350-usb-compat"
-    ],
-    [
       "etc/rc.d/S94ap3000m-fm350-prepare",
       "../init.d/ap3000m-fm350-prepare"
     ],
@@ -66,6 +62,8 @@
     ]
   ],
   "legacy_base_cleanup": [
+    "etc/init.d/ap3000m-fm350-usb-compat",
+    "etc/rc.d/S90ap3000m-fm350-usb-compat",
     "etc/init.d/ap3000m-rdnis-guard",
     "etc/rc.d/S98ap3000m-rdnis-guard",
     "etc/uci-defaults/99-ap3000m-rdnis-cron",
@@ -77,8 +75,6 @@
     "ttyd",
     "luci-theme-zwrt",
     "luci-app-zwrt-dash",
-    "luci-theme-aurora",
-    "luci-app-aurora-config",
     "kmod-usb-net-rndis",
     "kmod-usb-net-cdc-ncm",
     "kmod-usb-net-cdc-mbim",
@@ -124,15 +120,9 @@
     "kmod-nft-nat"
   ],
   "packages": [
-    "viking",
-    "natmapt",
-    "stuntman",
-    "luci-natmapt",
     "zwrt",
     "zwrt-dash",
     "zwrt-ota",
-    "aurora",
-    "aurora-config",
     "zwrt-fm350",
     "zwrt-fancontrol",
     "zwrt-turboacc",
@@ -345,15 +335,6 @@
     {
       "path": "/etc/uci-defaults/98-ap3000m-gpt-fix",
       "source": "Devices/AP3000M/files/98-ap3000m-gpt-fix",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/ap3000m-fm350-usb-compat",
-      "source": "Devices/AP3000M/files/ap3000m-fm350-usb-compat",
-      "executable": true
-    },
-    {
-      "path": "/etc/rc.d/S90ap3000m-fm350-usb-compat",
       "executable": true
     },
     {

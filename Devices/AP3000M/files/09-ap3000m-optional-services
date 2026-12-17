@@ -1,7 +1,13 @@
 #!/bin/sh
 # Restored sysupgrade archives carry their own service selections.
 [ -e /etc/uci-defaults/10_disable_services ] && exit 0
-for service in samba4 wsdd2 usbmuxd; do
+# Disable optional/NAND-irrelevant services on eMMC AP3000M fresh installs.
+for service in samba4 wsdd2 usbmuxd ubihealthd avahi-daemon; do
 	[ ! -x "/etc/init.d/$service" ] || "/etc/init.d/$service" disable
 done
+# Align default self-signed uhttpd cert common name with ZWRT branding.
+if uci -q get uhttpd.defaults.commonname >/dev/null 2>&1; then
+	uci -q set uhttpd.defaults.commonname='ZWRT'
+	uci -q commit uhttpd
+fi
 exit 0

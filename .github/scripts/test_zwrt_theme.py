@@ -52,7 +52,6 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         self.assertIn("zwrt", profile["packages"])
         self.assertIn("luci-theme-zwrt", profile["required_packages"])
-        self.assertIn("luci-theme-aurora", profile["required_packages"])
         self.assertIn("luci-app-zwrt-dash", profile["required_packages"])
 
         by_path = {item["path"]: item for item in profile["required_files"]}
