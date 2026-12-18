@@ -14,7 +14,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "d1a73fe1a49629fddf2d508d836431655b905c49",
+    "commit": "df484123ffa111fc10e9ed887e85a1fc58590860",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",
@@ -25,7 +25,7 @@
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
-    "commit": "a6f41794b361e2f49677ed5b9a6fc83de0291c1b",
+    "commit": "788fcb6ac02cebf97d70075aa7ec1da80a2b894b",
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
@@ -44,7 +44,7 @@
   },
   "zwrt-turboacc": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc.git",
-    "commit": "e6a0f95006040f8be778370ac69370bc7d87e7fd",
+    "commit": "8a769e05d76b926cc7ffa3f7f9ee1c214a65c5bf",
     "directory": "luci-app-zwrt-turboacc",
     "replaces": [
       "luci-app-zwrt-turboacc",
@@ -55,7 +55,7 @@
   },
   "zwrt-fm350": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git",
-    "commit": "67eb9050aa0abb96f830b6b1e8bd0c5baa1a4808",
+    "commit": "2cd894bad7efe8810a110d5f43a1fccfc1cd665a",
     "directory": "luci-app-zwrt-fm350",
     "replaces": [
       "luci-app-zwrt-fm350",
@@ -65,7 +65,7 @@
   },
   "zwrt-fancontrol": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fancontrol.git",
-    "commit": "e41b8bb29493531b5626fc776c8b34d6b65e2e07",
+    "commit": "a00e02a11045704955fde51b1cfe31910b41ef1a",
     "directory": "luci-app-zwrt-fancontrol",
     "replaces": [
       "luci-app-zwrt-fancontrol",
