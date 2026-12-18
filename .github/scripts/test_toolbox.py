@@ -118,6 +118,8 @@ grep -qx 'ip:-6 addr flush dev br-lan scope global' "$TASK_TMP/events" || exit 9
 grep -qx 'uci:set:dhcp.@dnsmasq\\[0\\].filter_aaaa=1' "$TASK_TMP/events" || exit 95
 grep -qx 'uci:set:dhcp.@dnsmasq\\[0\\].cachesize=0' "$TASK_TMP/events" || exit 96
 grep -qx 'uci:set:turboacc.config.fastpath_fo_hw=0' "$TASK_TMP/events" || exit 97
+grep -qx 'uci:set:turboacc.config.proxy_bypass=1' "$TASK_TMP/events" || exit 106
+grep -qx 'uci:set:firewall.@defaults\\[0\\].flow_offloading_hw=0' "$TASK_TMP/events" || exit 107
 t_line=$(grep -n '^init:turboacc:reload$' "$TASK_TMP/events" | cut -d: -f1 | tail -n 1)
 o_line=$(grep -n '^init:openbox:restart$' "$TASK_TMP/events" | cut -d: -f1 | tail -n 1)
 [ "$t_line" -lt "$o_line" ] || exit 98
@@ -130,11 +132,14 @@ grep -qx 'uci:set:dhcp.lan.ra=server' "$TASK_TMP/events" || exit 100
 grep -qx 'uci:set:network.globals.ula_prefix=fd12:3456:789a::/48' "$TASK_TMP/events" || exit 101
 grep -qx 'uci:set:dhcp.@dnsmasq\\[0\\].cachesize=8000' "$TASK_TMP/events" || exit 102
 grep -qx 'uci:set:turboacc.config.fastpath_fo_hw=1' "$TASK_TMP/events" || exit 103
+grep -qx 'uci:set:turboacc.config.proxy_bypass=0' "$TASK_TMP/events" || exit 108
 
 # 3) interactive numbered menu dispatches option 3 (status) and exits cleanly on 0
 printf '3\\n\\n0\\n' | sh "{script_copy.as_posix()}" > "$TASK_TMP/menu.out"
 grep -q '1) 一键应用 Open-Box 配套优化' "$TASK_TMP/menu.out" || exit 104
+grep -q '6) FM350 5G 快捷锁频' "$TASK_TMP/menu.out" || exit 109
 grep -q 'AP3000M 网络与 FM350 实时状态' "$TASK_TMP/menu.out" || exit 105
+grep -q '风扇温控' "$TASK_TMP/menu.out" || exit 110
 """
             result = run_bash(root, harness)
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

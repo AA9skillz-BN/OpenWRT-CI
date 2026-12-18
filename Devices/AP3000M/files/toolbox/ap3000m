@@ -5,11 +5,11 @@
 # 功能：
 #   - 交互式数字菜单（直接输入 ap 或 ap3000m 调起）
 #   - 一键应用 / 还原 Open-Box 配套优化（FM350 纯 IPv4、LAN 去 RA、
-#     dnsmasq FakeIP 适配、TurboACC 纯软件卸载 + 平滑重载 Open-Box）
-#   - 细项独立开关、实时状态巡检、FM350 数据面调优与 OTA 检查
+#     dnsmasq FakeIP 适配、TurboACC 纯软件卸载 + proxy_bypass + 平滑重载 Open-Box）
+#   - 细项独立开关、整机与温控实时巡检、FM350 快捷锁频与数据面调优、OTA 与组件热更新检查
 #
 # 非交互用法：
-#   ap3000m [menu|apply|revert|status|help]
+#   ap3000m [menu|apply|revert|status|band|help]
 
 set -u
 
@@ -141,23 +141,120 @@ set_dnsmasq_default() {
 
 set_turboacc_hw() {
 	hw="$1"
+	bypass="0"
+	[ "$hw" = "0" ] && bypass="1"
+	"$UCI_BIN" set firewall.@defaults[0].flow_offloading='1'
+	"$UCI_BIN" set "firewall.@defaults[0].flow_offloading_hw=$hw"
+	"$UCI_BIN" commit firewall
 	if [ -z "$(uci_get turboacc.config)" ]; then
-		step "未检测到 turboacc 配置，直接更新 firewall 默认卸载开关"
-		"$UCI_BIN" set firewall.@defaults[0].flow_offloading='1'
-		"$UCI_BIN" set "firewall.@defaults[0].flow_offloading_hw=$hw"
-		"$UCI_BIN" commit firewall
+		step "未检测到 turboacc 配置，已更新 firewall 默认卸载开关 (hw=${hw})"
 		run_init firewall reload || warn "firewall 重载失败"
 		return 0
 	fi
 	"$UCI_BIN" set turboacc.config.fastpath='flow_offloading'
 	"$UCI_BIN" set "turboacc.config.fastpath_fo_hw=$hw"
 	"$UCI_BIN" set "turboacc.config.fastpath_fo_hw_ipv6=$hw"
+	"$UCI_BIN" set "turboacc.config.proxy_bypass=$bypass"
 	"$UCI_BIN" commit turboacc
 	run_init turboacc reload || warn "turboacc 重载失败"
 	if [ "$hw" = "0" ]; then
-		step "TurboACC 已切换为纯软件 Flow Offloading（保留 FullCone + BBR）"
+		step "TurboACC 已切换为纯软件 Flow Offloading + proxy_bypass=1（保留 FullCone + BBR）"
 	else
-		step "TurboACC 已恢复硬件 Flow Offloading"
+		step "TurboACC 已恢复硬件 Flow Offloading（proxy_bypass=0）"
+	fi
+}
+
+decode_gtact_bands() {
+	raw_line="$1"
+	rat=$(printf '%s' "$raw_line" | cut -d',' -f1 | tr -d ' ')
+	bands=$(printf '%s' "$raw_line" | cut -d',' -f4- | tr ',' ' ')
+	cnt=0
+	out=""
+	for b in $bands; do
+		case "$b" in
+			''|0) continue ;;
+			50*) name="n${b#50}" ;;
+			1[0-9][0-9]) name="B$((b - 100))" ;;
+			*) name="$b" ;;
+		esac
+		cnt=$((cnt + 1))
+		out="${out:+$out/}$name"
+	done
+	if [ "$cnt" -eq 0 ] || [ "$cnt" -gt 12 ]; then
+		printf 'RAT=%s (全频自动)' "${rat:-?}"
+	else
+		printf 'RAT=%s · %s' "${rat:-?}" "$out"
+	fi
+}
+
+apply_fm350_band() {
+	preset="${1:-}"
+	case "$preset" in
+		5g|tri)
+			cmd="AT+GTACT=14,6,6,5028,5041,5078,5079"
+			label="三网高速去低频 (n28/n41/n78/n79)"
+			;;
+		ctcu|n1n78)
+			cmd="AT+GTACT=14,6,6,501,5078"
+			label="电信/联通 5G 高速 (n1+n78)"
+			;;
+		n78)
+			cmd="AT+GTACT=14,6,6,5078"
+			label="电信/联通 纯 n78 极速"
+			;;
+		cmcc|n41n79)
+			cmd="AT+GTACT=14,6,6,5041,5079"
+			label="中国移动 5G 主力 (n41+n79)"
+			;;
+		auto|reset)
+			cmd="AT+GTACT=10"
+			label="全频段自动选网"
+			;;
+		*)
+			warn "未知锁频预设: ${preset}（支持: 5g / ctcu / n78 / cmcc / auto）"
+			return 1
+			;;
+	esac
+	if ! "$UBUS_BIN" list luci.fm350 >/dev/null 2>&1; then
+		warn "未检测到 luci.fm350 服务，无法下发锁频指令"
+		return 1
+	fi
+	step "正在下发 FM350 锁频：${label} (${cmd})..."
+	res=$("$UBUS_BIN" -t 15 call luci.fm350 at "{\"cmd\":\"${cmd}\"}" 2>/dev/null || true)
+	if printf '%s' "$res" | grep -q 'ERROR'; then
+		warn "模组返回错误：$res"
+		return 1
+	fi
+	step "锁频指令已生效，等待模组重注网与数据恢复..."
+	sleep 3
+	"$UBUS_BIN" -t 20 call luci.fm350 dial '{"apn":""}' >/dev/null 2>&1 || true
+	say "完成！当前锁定策略：${label}"
+}
+
+fan_status_line() {
+	pwm=""
+	for p in /sys/class/hwmon/hwmon*/pwm1; do
+		[ -r "$p" ] && { pwm=$(cat "$p" 2>/dev/null || true); break; }
+	done
+	wifi_t=""
+	for h in /sys/class/hwmon/hwmon*; do
+		[ -r "$h/name" ] && [ -r "$h/temp1_input" ] || continue
+		nm=$(cat "$h/name" 2>/dev/null || true)
+		case "$nm" in
+			*mt79*|*phy*|*wifi*)
+				t_raw=$(cat "$h/temp1_input" 2>/dev/null || true)
+				[ -n "$t_raw" ] && wifi_t="$((t_raw / 1000))°C"
+				break
+				;;
+		esac
+	done
+	fand_s="未运行"
+	pidof zwrt-fand >/dev/null 2>&1 && fand_s="运行中"
+	if [ -n "$pwm" ]; then
+		pct=$((pwm * 100 / 255))
+		printf '守护=%s | PWM=%s (%s%%)%s' "$fand_s" "$pwm" "$pct" "${wifi_t:+ | Wi-Fi=$wifi_t}"
+	else
+		printf '守护=%s%s' "$fand_s" "${wifi_t:+ | Wi-Fi=$wifi_t}"
 	fi
 }
 
@@ -194,6 +291,7 @@ short_state_line() {
 	dns_aaaa=$(uci_get dhcp.@dnsmasq[0].filter_aaaa)
 	dns_cache=$(uci_get dhcp.@dnsmasq[0].cachesize)
 	hw_off=$(uci_get turboacc.config.fastpath_fo_hw)
+	pb_on=$(uci_get turboacc.config.proxy_bypass)
 	if openbox_running; then
 		ob_s="运行中"
 	elif openbox_installed; then
@@ -205,6 +303,7 @@ short_state_line() {
 	[ "$lan_ra" = "disabled" ] && ra_s="关" || ra_s="开(${lan_ra:-默认})"
 	[ "$dns_aaaa" = "1" ] && dns_s="FakeIP(AAAA滤/cache=${dns_cache:-默认})" || dns_s="默认(cache=${dns_cache:-默认})"
 	[ "$hw_off" = "0" ] && hw_s="纯软件" || hw_s="硬件(${hw_off:-默认})"
+	[ "$pb_on" = "1" ] && hw_s="${hw_s}/旁路开"
 	printf 'Open-Box[%s] | FM350 v6[%s] | LAN RA[%s]\n  DNS[%s] | TurboACC[%s]' \
 		"$ob_s" "$fm_s" "$ra_s" "$dns_s" "$hw_s"
 }
@@ -226,8 +325,9 @@ cmd_status() {
 		else
 			ft_mode="纯软件 Flowtable"
 		fi
-		say "Flowtable  : $ft_mode"
+		say "Flowtable  : $ft_mode | proxy_bypass=$(uci_get turboacc.config.proxy_bypass)"
 	fi
+	say "风扇温控   : $(fan_status_line)"
 	if "$NFT_BIN" list chain inet fw4 forward 2>/dev/null | grep -q 'openbox-tun'; then
 		say "Open-Box规则: fw4 forward 已放行 openbox-tun"
 	elif openbox_running; then
@@ -243,6 +343,9 @@ cmd_status() {
 			' 2>/dev/null || true)
 			[ -n "$sig" ] && say "FM350 射频 : $sig"
 		fi
+		gt_raw=$("$UBUS_BIN" -t 4 call luci.fm350 at '{"cmd":"AT+GTACT?"}' 2>/dev/null | jq -r '.raw // empty' 2>/dev/null | jq -r '.result // empty' 2>/dev/null || true)
+		gt_line=$(printf '%s\n' "$gt_raw" | sed -n 's/^+GTACT:[[:space:]]*//p' | head -n 1)
+		[ -n "$gt_line" ] && say "FM350 锁频 : $(decode_gtact_bands "$gt_line")"
 	fi
 	if [ -x "$NET_TUNE_BIN" ]; then
 		say "--- FM350 数据面摘要 ---"
@@ -333,6 +436,56 @@ submenu_net_tune() {
 	esac
 }
 
+submenu_band_lock() {
+	say ""
+	say "------------------------------------------------"
+	say "  FM350 5G 快捷锁频（排除高干扰低频 / 换卡通用）"
+	say "------------------------------------------------"
+	say "  1) 三网高速去低频 (n28/n41/n78/n79，排除 n5/n1)"
+	say "  2) 电信/联通 5G 高速 (n1+n78)"
+	say "  3) 电信/联通 纯 n78 极速"
+	say "  4) 中国移动 5G 主力 (n41+n79)"
+	say "  5) 恢复全频段自动选网 (AT+GTACT=10)"
+	say "  0) 返回主菜单"
+	printf "请选择 [0-5]: "
+	if ! read -r sub; then
+		return 0
+	fi
+	case "$sub" in
+		1) apply_fm350_band 5g ;;
+		2) apply_fm350_band ctcu ;;
+		3) apply_fm350_band n78 ;;
+		4) apply_fm350_band cmcc ;;
+		5) apply_fm350_band auto ;;
+		0) return 0 ;;
+		*) say "无效选项：$sub" ;;
+	esac
+}
+
+submenu_ota() {
+	if [ ! -x "$OTA_BIN" ]; then
+		warn "未找到 $OTA_BIN"
+		return 1
+	fi
+	say ""
+	say "------------------------------------------------"
+	say "  ZWRT 在线升级与组件热更新"
+	say "------------------------------------------------"
+	say "  1) 检查固件在线 OTA 更新（zwrt-ota check）"
+	say "  2) 检查 ZWRT 插件热更新（zwrt-ota hot-check）"
+	say "  0) 返回主菜单"
+	printf "请选择 [0-2]: "
+	if ! read -r sub; then
+		return 0
+	fi
+	case "$sub" in
+		1) "$OTA_BIN" check || true ;;
+		2) "$OTA_BIN" hot-check || true ;;
+		0) return 0 ;;
+		*) say "无效选项：$sub" ;;
+	esac
+}
+
 cmd_menu() {
 	while true; do
 		tag=$(cat "$BUILD_TAG_FILE" 2>/dev/null || echo "未知")
@@ -344,13 +497,14 @@ cmd_menu() {
 		say "================================================"
 		say "  1) 一键应用 Open-Box 配套优化（纯 IPv4 + FakeIP + 纯软件卸载）"
 		say "  2) 一键还原固件默认双栈（恢复 IPv6 + 默认缓存 + 硬件卸载）"
-		say "  3) 查看网络与 FM350 实时状态"
+		say "  3) 查看网络、温控与 FM350 实时状态"
 		say "  4) 细项独立开关（逐项切换 / 重载 Open-Box）"
 		say "  5) FM350 数据面调优与 MTU 探测（ap3000m-net-tune）"
-		say "  6) 检查固件在线 OTA 更新（zwrt-ota check）"
+		say "  6) FM350 5G 快捷锁频（三网去低频 / 纯 n78 / 恢复全频）"
+		say "  7) 固件 OTA 与插件热更新检查（zwrt-ota）"
 		say "  0) 退出"
 		say "------------------------------------------------"
-		printf "请选择 [0-6]: "
+		printf "请选择 [0-7]: "
 		if ! read -r choice; then
 			say ""
 			return 0
@@ -361,16 +515,10 @@ cmd_menu() {
 			3) cmd_status; pause_prompt ;;
 			4) submenu_custom ;;
 			5) submenu_net_tune; pause_prompt ;;
-			6)
-				if [ -x "$OTA_BIN" ]; then
-					"$OTA_BIN" check || true
-				else
-					warn "未找到 $OTA_BIN"
-				fi
-				pause_prompt
-				;;
+			6) submenu_band_lock; pause_prompt ;;
+			7) submenu_ota; pause_prompt ;;
 			0|q|Q) return 0 ;;
-			*) say "无效选项：${choice}，请输入 0-6" ;;
+			*) say "无效选项：${choice}，请输入 0-7" ;;
 		esac
 	done
 }
@@ -381,11 +529,12 @@ cmd_help() {
 不带参数直接运行将进入交互式数字菜单（快捷命令：ap / ap3000m）。
 
 子命令:
-  menu    进入交互式菜单（默认）
-  apply   一键应用 Open-Box 配套优化（FM350 纯 IPv4 + 关 LAN RA + FakeIP DNS + 纯软件卸载）
-  revert  一键还原固件默认双栈与硬件卸载
-  status  查看网络、Open-Box 与 FM350 实时状态
-  help    显示此帮助
+  menu          进入交互式菜单（默认）
+  apply         一键应用 Open-Box 配套优化（FM350 纯 IPv4 + 关 LAN RA + FakeIP DNS + 纯软件卸载 + proxy_bypass）
+  revert        一键还原固件默认双栈与硬件卸载
+  status        查看网络、温控、Open-Box 与 FM350 实时状态
+  band [preset] FM350 快捷锁频（5g / ctcu / n78 / cmcc / auto）
+  help          显示此帮助
 EOF
 }
 
@@ -395,6 +544,7 @@ main() {
 		apply) cmd_apply ;;
 		revert) cmd_revert ;;
 		status) cmd_status ;;
+		band) apply_fm350_band "${2:-5g}" ;;
 		help|-h|--help) cmd_help ;;
 		*)
 			warn "未知命令: $1"
