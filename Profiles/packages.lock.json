@@ -14,7 +14,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "d27756f09d4249068c3624cef9874d8de58800dd",
+    "commit": "eef723b4235ede452c09363e8631fb798c35a394",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",
@@ -44,7 +44,7 @@
   },
   "zwrt-turboacc": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc.git",
-    "commit": "0e0f5a4113f61c3cadf4c36046a607b2734f443d",
+    "commit": "0c05abaa90b5b5eed84808714cc0f7b579e9da8e",
     "directory": "luci-app-zwrt-turboacc",
     "replaces": [
       "luci-app-zwrt-turboacc",
