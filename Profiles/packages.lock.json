@@ -55,7 +55,7 @@
   },
   "zwrt-fm350": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git",
-    "commit": "2cd894bad7efe8810a110d5f43a1fccfc1cd665a",
+    "commit": "b894c83670a913ba28570b15329e67a05f046aba",
     "directory": "luci-app-zwrt-fm350",
     "replaces": [
       "luci-app-zwrt-fm350",
