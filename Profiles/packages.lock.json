@@ -1,7 +1,7 @@
 {
   "zwrt": {
     "url": "https://github.com/AA9skillz-BN/luci-theme-zwrt.git",
-    "commit": "b42e9ba97daeaa2a8c517d5f12c4aba9dcea4a83",
+    "commit": "37f231cf4c8b8aa0bae24e5f8b7a9b8d51dd9e99",
     "directory": "luci-theme-zwrt",
     "replaces": [
       "luci-theme-zwrt"
@@ -14,7 +14,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "4231db3a107f392b65fff9157d10e6cab2dc30b7",
+    "commit": "5f46e6c49689395ba7b6fa8314f33449bb94fcef",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",
@@ -25,7 +25,7 @@
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
-    "commit": "9e80163f7c30bd309cf2f6f092a144b38ce50a50",
+    "commit": "f40617dd248b90bb762290a761f9bdde4d908904",
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
@@ -74,5 +74,58 @@
     ],
     "label": "ZWRT 风扇温控",
     "repack_prefix": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
+  },
+  "zwrt-wizard": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-wizard.git",
+    "commit": "e33231ac3314d017797c41d1217ceed542e57b3f",
+    "directory": "luci-app-zwrt-wizard",
+    "replaces": [
+      "luci-app-zwrt-wizard"
+    ],
+    "label": "ZWRT 快速向导",
+    "repack_prefix": "package/luci-app-zwrt-wizard/"
+  },
+  "zwrt-behav": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-behav.git",
+    "commit": "f2ccb25b6ee91232c41a8b0fcb2bb067a49a7666",
+    "directory": "luci-app-zwrt-behav",
+    "replaces": [
+      "luci-app-zwrt-behav"
+    ],
+    "label": "ZWRT 终端管控",
+    "repack_prefix": "package/luci-app-zwrt-behav/"
+  },
+  "zwrt-files": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-files.git",
+    "commit": "77cc6ed8a30fd60f24f63f94c8b2b89c22435611",
+    "directory": "luci-app-zwrt-files",
+    "replaces": [
+      "luci-app-zwrt-files"
+    ],
+    "label": "ZWRT 文件与共享",
+    "repack_prefix": "package/luci-app-zwrt-files/",
+    "repack_dirs": [
+      "mnt/share"
+    ]
+  },
+  "zwrt-pbr": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-pbr.git",
+    "commit": "8d7629946a8733eab37444994cf58c4a97bb4f21",
+    "directory": "luci-app-zwrt-pbr",
+    "replaces": [
+      "luci-app-zwrt-pbr"
+    ],
+    "label": "ZWRT 策略路由",
+    "repack_prefix": "package/luci-app-zwrt-pbr/"
+  },
+  "zwrt-ai": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ai.git",
+    "commit": "abebcad167600bf658832e094050c80e8953ccbe",
+    "directory": "luci-app-zwrt-ai",
+    "replaces": [
+      "luci-app-zwrt-ai"
+    ],
+    "label": "ZWRT AI 运维诊断",
+    "repack_prefix": "package/luci-app-zwrt-ai/"
   }
 }
