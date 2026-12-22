@@ -59,3 +59,10 @@ if [ -x ./staging_dir/hostpkg/bin/python3 ]; then
 		'import sys, sysconfig; print(sys.executable); print(sys.version); print(sysconfig.get_config_var("CONFIG_ARGS"))' \
 		> "$REPORT_DIR/python-after-build.txt"
 fi
+
+if [ -f "${GITHUB_WORKSPACE:-$PWD}/.github/scripts/package-size-report.py" ]; then
+	python3 "${GITHUB_WORKSPACE:-$PWD}/.github/scripts/package-size-report.py" \
+		--tree "$PWD" \
+		--report-dir "$REPORT_DIR" \
+		--top 20 || echo "Package size audit unavailable"
+fi

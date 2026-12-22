@@ -110,7 +110,24 @@ tune_wifi_rps() {
 	printf '%s' "$tuned"
 }
 
+tune_kernel_netfilter() {
+	# nf_conntrack_buckets 在 Linux 6.6 sysctl 下为只读，改由模块参数 hashsize 安全扩容（匹配 max=65536 的 4:1 桶比）
+	hs_file=/sys/module/nf_conntrack/parameters/hashsize
+	if [ -r "$hs_file" ] && [ -w "$hs_file" ]; then
+		cur_hs=$(cat "$hs_file" 2>/dev/null)
+		case "$cur_hs" in
+			''|*[!0-9]*) cur_hs=0 ;;
+		esac
+		[ "$cur_hs" -lt 16384 ] && echo 16384 >"$hs_file" 2>/dev/null || true
+	fi
+	# 仅当 kmod-br-netfilter 已加载时关闭二层网桥误入三层 netfilter，避免纯 fw4 环境产生 unknown key 报错
+	for brf in /proc/sys/net/bridge/bridge-nf-call-iptables /proc/sys/net/bridge/bridge-nf-call-ip6tables /proc/sys/net/bridge/bridge-nf-call-arptables; do
+		[ -w "$brf" ] && echo 0 >"$brf" 2>/dev/null || true
+	done
+}
+
 apply_wifi_tuning() {
+	tune_kernel_netfilter
 	mask=$(rps_mask)
 	wifi_rps=$(tune_wifi_rps "$mask")
 	[ -n "$wifi_rps" ] && log "已应用 Wi-Fi RPS/RFS：cpus=$(cpu_count) mask=$mask devs=[$wifi_rps]"
@@ -123,6 +140,7 @@ apply_tuning() {
 
 	usb_u0=$(lock_usb3_power_u0)
 	irq_pin=$(pin_xhci_irq)
+	tune_kernel_netfilter
 	mask=$(rps_mask)
 	nq=0
 	for f in /sys/class/net/"$dev"/queues/rx-*/rps_cpus; do

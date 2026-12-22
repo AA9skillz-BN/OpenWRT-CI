@@ -18,6 +18,8 @@ class NetTuneTests(unittest.TestCase):
             funcs.replace("/proc/interrupts", '"$TASK_TMP/interrupts"')
             .replace("/proc/irq/", '"$TASK_TMP/irq/"')
             .replace("/sys/class/net/", '"$TASK_TMP/net/"')
+            .replace("/sys/module/nf_conntrack/parameters/hashsize", '"$TASK_TMP/nf_hashsize"')
+            .replace("/proc/sys/net/bridge/", '"$TASK_TMP/bridge/"')
         )
         harness = f"""
 {adapted}
@@ -25,8 +27,10 @@ USB3_PORT="$TASK_TMP/usb/port1"
 USB3_DEV="$TASK_TMP/usb/2-1"
 USB3_BUS="$TASK_TMP/usb/usb2"
 MTU_CACHE="$TASK_TMP/ap3000m-mtu"
-mkdir -p "$USB3_PORT" "$USB3_DEV/power" "$USB3_BUS/power" "$TASK_TMP/irq/73" "$TASK_TMP/irq/78"
+mkdir -p "$USB3_PORT" "$USB3_DEV/power" "$USB3_BUS/power" "$TASK_TMP/irq/73" "$TASK_TMP/irq/78" "$TASK_TMP/bridge"
 mkdir -p "$TASK_TMP/net/eth2/queues/rx-0" "$TASK_TMP/net/eth2/queues/tx-0" "$TASK_TMP/net/phy1-ap0/queues/rx-0"
+printf '4096\\n' > "$TASK_TMP/nf_hashsize"
+printf '1\\n' > "$TASK_TMP/bridge/bridge-nf-call-iptables"
 
 printf 'u1_u2\\n' > "$USB3_PORT/usb3_lpm_permit"
 printf 'auto\\n' > "$USB3_DEV/power/control"
@@ -90,6 +94,8 @@ apply_tuning eth2
 [ "$(cat "$TASK_TMP/net/phy1-ap0/queues/rx-0/rps_flow_cnt")" = "4096" ] || exit 95
 [ "$(cat "$TASK_TMP/net/eth2/gro_flush_timeout")" = "20000" ] || exit 96
 [ "$(cat "$TASK_TMP/net/eth2/napi_defer_hard_irqs")" = "2" ] || exit 97
+[ "$(cat "$TASK_TMP/nf_hashsize")" = "16384" ] || exit 103
+[ "$(cat "$TASK_TMP/bridge/bridge-nf-call-iptables")" = "0" ] || exit 104
 
 # Dual-stack MTU probe picks largest MTU passing BOTH IPv4 and IPv6 DF (1452 here)
 ping() {{

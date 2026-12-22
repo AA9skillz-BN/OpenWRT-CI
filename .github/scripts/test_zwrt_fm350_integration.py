@@ -27,6 +27,13 @@ class ZwrtFm350IntegrationTests(unittest.TestCase):
         self.assertNotIn("luci-app-fm350", profile["required_packages"])
         self.assertNotIn("fm350", profile.get("plugin_hooks") or {})
 
+        by_path = {item["path"]: item for item in profile["required_files"]}
+        self.assertTrue(by_path["/usr/sbin/zwrt-usbnic"].get("executable"))
+        self.assertTrue(by_path["/usr/sbin/zwrt-wan-failover"].get("executable"))
+        self.assertTrue(by_path["/etc/init.d/zwrt-multiwan"].get("executable"))
+        self.assertIn("/etc/hotplug.d/net/95-zwrt-usbnic", by_path)
+        self.assertFalse(by_path["/etc/hotplug.d/net/95-zwrt-usbnic"].get("executable", False))
+
         config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-fm350=y", config)
         self.assertNotIn("CONFIG_PACKAGE_luci-app-fm350=y", config)

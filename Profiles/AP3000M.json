@@ -79,6 +79,10 @@
     "kmod-usb-net-cdc-ncm",
     "kmod-usb-net-cdc-mbim",
     "kmod-usb-net-cdc-ether",
+    "kmod-usb-net-ipheth",
+    "kmod-usb-net-asix-ax88179",
+    "usbmuxd",
+    "zram-swap",
     "kmod-nft-offload",
     "kmod-tcp-bbr",
     "luci-app-zwrt-fm350",
@@ -207,6 +211,25 @@
     {
       "path": "/etc/init.d/fm350-usb-compat",
       "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/fm350-usb-compat",
+      "executable": true
+    },
+    {
+      "path": "/etc/init.d/zwrt-multiwan",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/zwrt-multiwan",
+      "executable": true
+    },
+    {
+      "path": "/etc/hotplug.d/net/95-zwrt-usbnic",
+      "build_source": "package/luci-app-zwrt-fm350/root/etc/hotplug.d/net/95-zwrt-usbnic"
+    },
+    {
+      "path": "/usr/sbin/zwrt-usbnic",
+      "build_source": "package/luci-app-zwrt-fm350/root/usr/sbin/zwrt-usbnic",
+      "executable": true
+    },
+    {
+      "path": "/usr/sbin/zwrt-wan-failover",
+      "build_source": "package/luci-app-zwrt-fm350/root/usr/sbin/zwrt-wan-failover",
       "executable": true
     },
     {
@@ -521,6 +544,16 @@
     {
       "path": "/etc/uci-defaults/95-zwrt-dash",
       "build_source": "package/luci-app-zwrt-dash/root/etc/uci-defaults/95-zwrt-dash",
+      "executable": true
+    },
+    {
+      "path": "/usr/bin/zwrt-ledsched",
+      "build_source": "package/luci-app-zwrt-dash/root/usr/bin/zwrt-ledsched",
+      "executable": true
+    },
+    {
+      "path": "/etc/init.d/zwrt-ledsched",
+      "build_source": "package/luci-app-zwrt-dash/root/etc/init.d/zwrt-ledsched",
       "executable": true
     },
     {

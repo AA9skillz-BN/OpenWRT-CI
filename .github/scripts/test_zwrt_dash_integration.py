@@ -41,6 +41,8 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
         self.assertEqual(menu_entry["luci_view_entry"], "admin/status/dashboard")
         self.assertEqual(menu_entry["luci_view_build_root"], "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view")
         self.assertTrue(by_path["/etc/uci-defaults/95-zwrt-dash"].get("executable"))
+        self.assertTrue(by_path["/usr/bin/zwrt-ledsched"].get("executable"))
+        self.assertTrue(by_path["/etc/init.d/zwrt-ledsched"].get("executable"))
 
         config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-dash=y", config)
@@ -67,6 +69,8 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
                 "root/etc/config/zwrt_dash",
                 "root/lib/upgrade/keep.d/luci-app-zwrt-dash",
                 "root/etc/uci-defaults/95-zwrt-dash",
+                "root/usr/bin/zwrt-ledsched",
+                "root/etc/init.d/zwrt-ledsched",
             )
             for rel in required:
                 p = pkg / rel
@@ -85,7 +89,7 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
             item for item in profile["required_files"]
             if item.get("build_source", "").startswith(prefix)
         ]
-        self.assertEqual(len(dash_items), 15)
+        self.assertEqual(len(dash_items), 17)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -138,7 +142,7 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-dash", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 15)
+            self.assertEqual(len(info_latest["files"]), 17)
             self.assertEqual(
                 (ov_latest / "www/luci-static/resources/view/zwrt-dash/overview.js").read_text(encoding="utf-8"),
                 "// v2\n",

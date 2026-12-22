@@ -104,7 +104,15 @@ class Ap3000mDefaultsTests(unittest.TestCase):
 
     def test_profile_and_config_include_all_ap3000m_gates_and_retire_old_hotplug(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
-        for pkg in ("sgdisk", "iputils-ping", "kmod-usb-net-cdc-mbim"):
+        for pkg in (
+            "sgdisk",
+            "iputils-ping",
+            "kmod-usb-net-cdc-mbim",
+            "kmod-usb-net-ipheth",
+            "kmod-usb-net-asix-ax88179",
+            "usbmuxd",
+            "zram-swap",
+        ):
             self.assertIn(pkg, profile["required_packages"])
         for retired in (
             "/etc/hotplug.d/net/20-ap3000m-net-tune",
@@ -147,6 +155,10 @@ class Ap3000mDefaultsTests(unittest.TestCase):
         tune_conf = (REPO / "Devices/AP3000M/files/net-tune/80-ap3000m-tune.conf").read_text(encoding="utf-8")
         self.assertIn("net.core.rps_sock_flow_entries=32768", tune_conf)
         self.assertIn("net.core.netdev_budget=600", tune_conf)
+        self.assertIn("net.core.bpf_jit_enable=1", tune_conf)
+        self.assertIn("net.netfilter.nf_conntrack_max=65536", tune_conf)
+        self.assertIn("net.netfilter.nf_conntrack_tcp_timeout_established=7440", tune_conf)
+        self.assertNotIn("net.bridge.bridge-nf-call-", tune_conf, "bridge-nf sysctls break when kmod-br-netfilter is absent")
 
     @unittest.skipUnless(BASH, "bash required")
     def test_gpt_fix_runs_only_for_ap3000m_with_unaligned_backup_header(self):
