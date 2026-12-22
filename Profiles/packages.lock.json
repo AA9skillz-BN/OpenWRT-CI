@@ -130,7 +130,7 @@
   },
   "zwrt-store": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-store.git",
-    "commit": "6301e9158e82c4fb64deabd5babccca7597ccaa8",
+    "commit": "eeb01e96b2fb4be4a8047d8bad80b90227690867",
     "directory": "luci-app-zwrt-store",
     "replaces": [
       "luci-app-zwrt-store",
@@ -142,7 +142,7 @@
   },
   "zwrt-fix": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fix.git",
-    "commit": "54af2dfb42b03d88e9f83db99c7135e202f86ea0",
+    "commit": "9a29baa23e02939786b993d3eff70fe62359398a",
     "directory": "luci-app-zwrt-fix",
     "replaces": [
       "luci-app-zwrt-fix"

@@ -482,7 +482,13 @@ submenu_ota() {
 		return 0
 	fi
 	case "$sub" in
-		1) [ -x "$OTA_BIN" ] && "$OTA_BIN" check || warn "未安装 zwrt-ota" ;;
+		1)
+			if [ -x "$OTA_BIN" ]; then
+				"$OTA_BIN" check || true
+			else
+				warn "未安装 zwrt-ota"
+			fi
+			;;
 		2)
 			if [ -x "$STORE_BIN" ]; then
 				"$STORE_BIN" hot-check || true
@@ -492,7 +498,13 @@ submenu_ota() {
 				warn "未安装 zwrt-store"
 			fi
 			;;
-		3) [ -x "$FIX_BIN" ] && "$FIX_BIN" status || warn "未安装 zwrt-fix" ;;
+		3)
+			if [ -x "$FIX_BIN" ]; then
+				"$FIX_BIN" status || true
+			else
+				warn "未安装 zwrt-fix"
+			fi
+			;;
 		0) return 0 ;;
 		*) say "无效选项：$sub" ;;
 	esac
