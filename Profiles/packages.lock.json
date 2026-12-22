@@ -14,7 +14,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "df484123ffa111fc10e9ed887e85a1fc58590860",
+    "commit": "7d218691ee49e6bd597427fd95db83a2a148ea98",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",
@@ -25,7 +25,7 @@
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
-    "commit": "73084dfef943fce4f3605e05986cd959d5b29a92",
+    "commit": "9e80163f7c30bd309cf2f6f092a144b38ce50a50",
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
@@ -55,7 +55,7 @@
   },
   "zwrt-fm350": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fm350.git",
-    "commit": "b894c83670a913ba28570b15329e67a05f046aba",
+    "commit": "d760e236967c0fe905402bea6fd48ee5fb476b63",
     "directory": "luci-app-zwrt-fm350",
     "replaces": [
       "luci-app-zwrt-fm350",
