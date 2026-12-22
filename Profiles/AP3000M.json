@@ -36,7 +36,9 @@
     "zwrt-behav",
     "zwrt-files",
     "zwrt-pbr",
-    "zwrt-ai"
+    "zwrt-ai",
+    "zwrt-store",
+    "zwrt-fix"
   ],
   "plugin_hooks": {},
   "sysupgrade_keep": [
@@ -68,6 +70,10 @@
     [
       "etc/rc.d/S94zwrt-pbr",
       "../init.d/zwrt-pbr"
+    ],
+    [
+      "etc/rc.d/S96zwrt-fix",
+      "../init.d/zwrt-fix"
     ],
     [
       "etc/rc.d/S99zwrt-ota-boot",
@@ -142,7 +148,9 @@
     "luci-app-zwrt-files",
     "ksmbd-server",
     "luci-app-zwrt-pbr",
-    "luci-app-zwrt-ai"
+    "luci-app-zwrt-ai",
+    "luci-app-zwrt-store",
+    "luci-app-zwrt-fix"
   ],
   "packages": [
     "zwrt",
@@ -156,9 +164,11 @@
     "zwrt-files",
     "zwrt-pbr",
     "zwrt-ai",
+    "zwrt-store",
+    "zwrt-fix",
     "openclash"
   ],
-  "release_note": "eMMC 机型 sysupgrade 固件；内置 ZWRT 主题/仪表盘/OTA/风扇温控/TurboACC/快速向导/终端管控/文件与 ksmbd/策略路由/AI 诊断及 FM350 首启配置与 RNDIS 自愈。",
+  "release_note": "eMMC 机型 sysupgrade 固件；内置 ZWRT 主题/仪表盘/商店/补丁与修复/OTA/风扇温控/TurboACC/快速向导/终端管控/文件与 ksmbd/策略路由/AI 诊断及 FM350 首启配置与 RNDIS 自愈。",
   "device_symbol": "CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_airpi_ap3000m",
   "config_fragments": [
     "Config/BASE.txt",
@@ -992,6 +1002,104 @@
     {
       "path": "/lib/upgrade/keep.d/luci-app-zwrt-ai",
       "build_source": "package/luci-app-zwrt-ai/root/lib/upgrade/keep.d/luci-app-zwrt-ai"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-store/overview.js",
+      "build_source": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view/zwrt-store/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-store/overview.css",
+      "build_source": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view/zwrt-store/overview.css"
+    },
+    {
+      "path": "/usr/sbin/zwrt-store",
+      "build_source": "package/luci-app-zwrt-store/root/usr/sbin/zwrt-store",
+      "executable": true
+    },
+    {
+      "path": "/www/cgi-bin/zwrt-store-upload",
+      "build_source": "package/luci-app-zwrt-store/root/www/cgi-bin/zwrt-store-upload",
+      "executable": true
+    },
+    {
+      "path": "/etc/uci-defaults/99-zwrt-store",
+      "build_source": "package/luci-app-zwrt-store/root/etc/uci-defaults/99-zwrt-store",
+      "executable": true
+    },
+    {
+      "path": "/usr/share/zwrt-store/catalog.json",
+      "build_source": "package/luci-app-zwrt-store/root/usr/share/zwrt-store/catalog.json"
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-store.json",
+      "build_source": "package/luci-app-zwrt-store/root/usr/share/luci/menu.d/luci-app-zwrt-store.json",
+      "luci_view_entry": "admin/zwrt-store",
+      "luci_view_build_root": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-store.json",
+      "build_source": "package/luci-app-zwrt-store/root/usr/share/rpcd/acl.d/luci-app-zwrt-store.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/zwrt-store.uc",
+      "build_source": "package/luci-app-zwrt-store/root/usr/share/rpcd/ucode/zwrt-store.uc"
+    },
+    {
+      "path": "/etc/config/zwrt_store",
+      "build_source": "package/luci-app-zwrt-store/root/etc/config/zwrt_store"
+    },
+    {
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-store",
+      "build_source": "package/luci-app-zwrt-store/root/lib/upgrade/keep.d/luci-app-zwrt-store"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fix/overview.js",
+      "build_source": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view/zwrt-fix/overview.js"
+    },
+    {
+      "path": "/www/luci-static/resources/view/zwrt-fix/overview.css",
+      "build_source": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view/zwrt-fix/overview.css"
+    },
+    {
+      "path": "/usr/sbin/zwrt-fix",
+      "build_source": "package/luci-app-zwrt-fix/root/usr/sbin/zwrt-fix",
+      "executable": true
+    },
+    {
+      "path": "/etc/init.d/zwrt-fix",
+      "build_source": "package/luci-app-zwrt-fix/root/etc/init.d/zwrt-fix",
+      "executable": true
+    },
+    {
+      "path": "/etc/rc.d/S96zwrt-fix",
+      "executable": true
+    },
+    {
+      "path": "/etc/uci-defaults/99-zwrt-fix",
+      "build_source": "package/luci-app-zwrt-fix/root/etc/uci-defaults/99-zwrt-fix",
+      "executable": true
+    },
+    {
+      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
+      "build_source": "package/luci-app-zwrt-fix/root/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
+      "luci_view_entry": "admin/system/zwrt-fix",
+      "luci_view_build_root": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view"
+    },
+    {
+      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fix.json",
+      "build_source": "package/luci-app-zwrt-fix/root/usr/share/rpcd/acl.d/luci-app-zwrt-fix.json"
+    },
+    {
+      "path": "/usr/share/rpcd/ucode/zwrt-fix.uc",
+      "build_source": "package/luci-app-zwrt-fix/root/usr/share/rpcd/ucode/zwrt-fix.uc"
+    },
+    {
+      "path": "/etc/config/zwrt_fix",
+      "build_source": "package/luci-app-zwrt-fix/root/etc/config/zwrt_fix"
+    },
+    {
+      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fix",
+      "build_source": "package/luci-app-zwrt-fix/root/lib/upgrade/keep.d/luci-app-zwrt-fix"
     }
   ],
   "forbidden_files": [
@@ -1007,6 +1115,8 @@
     "/www/luci-static/resources/view/ap3000m-dash/overview.js",
     "/usr/share/rpcd/ucode/ap3000m-dash.uc",
     "/usr/share/luci/menu.d/luci-app-fm350.json",
-    "/usr/share/rpcd/acl.d/luci-app-fm350.json"
+    "/usr/share/rpcd/acl.d/luci-app-fm350.json",
+    "/usr/share/luci/menu.d/luci-app-package-manager.json",
+    "/www/luci-static/resources/view/package-manager.js"
   ]
 }

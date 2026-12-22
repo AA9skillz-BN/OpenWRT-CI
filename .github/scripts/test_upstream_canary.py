@@ -22,6 +22,8 @@ class UpstreamCanaryFormatTests(unittest.TestCase):
             "zwrt-files",
             "zwrt-pbr",
             "zwrt-ai",
+            "zwrt-store",
+            "zwrt-fix",
             "openclash",
             "zwrt-fm350",
         ):

@@ -139,6 +139,11 @@ def packages_from_manifest(manifest_path, ib_defaults=None):
             if replaced not in seen and replaced not in excluded_seen:
                 excluded_seen.add(replaced)
                 exclusions.append(f"-{replaced}")
+    if "luci-app-zwrt-store" in seen:
+        for replaced in ("luci-app-package-manager", "luci-app-opkg"):
+            if replaced not in seen and replaced not in excluded_seen:
+                excluded_seen.add(replaced)
+                exclusions.append(f"-{replaced}")
     for pkg in ib_defaults or ():
         if pkg not in seen and pkg not in MANIFEST_SKIP and pkg not in excluded_seen:
             excluded_seen.add(pkg)

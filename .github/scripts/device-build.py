@@ -380,6 +380,39 @@ ZWRT_REQUIRED_FILES = {
             "root/lib/upgrade/keep.d/luci-app-zwrt-ai",
         ),
     ),
+    "zwrt-store": (
+        "package/luci-app-zwrt-store",
+        (
+            "Makefile",
+            "htdocs/luci-static/resources/view/zwrt-store/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-store/overview.css",
+            "root/usr/sbin/zwrt-store",
+            "root/www/cgi-bin/zwrt-store-upload",
+            "root/etc/uci-defaults/99-zwrt-store",
+            "root/usr/share/zwrt-store/catalog.json",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-store.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-store.json",
+            "root/usr/share/rpcd/ucode/zwrt-store.uc",
+            "root/etc/config/zwrt_store",
+            "root/lib/upgrade/keep.d/luci-app-zwrt-store",
+        ),
+    ),
+    "zwrt-fix": (
+        "package/luci-app-zwrt-fix",
+        (
+            "Makefile",
+            "htdocs/luci-static/resources/view/zwrt-fix/overview.js",
+            "htdocs/luci-static/resources/view/zwrt-fix/overview.css",
+            "root/usr/sbin/zwrt-fix",
+            "root/etc/init.d/zwrt-fix",
+            "root/etc/uci-defaults/99-zwrt-fix",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-fix.json",
+            "root/usr/share/rpcd/ucode/zwrt-fix.uc",
+            "root/etc/config/zwrt_fix",
+            "root/lib/upgrade/keep.d/luci-app-zwrt-fix",
+        ),
+    ),
 }
 
 BUILTIN_VALIDATED_PLUGINS = frozenset((*ZWRT_REQUIRED_FILES, "openclash"))

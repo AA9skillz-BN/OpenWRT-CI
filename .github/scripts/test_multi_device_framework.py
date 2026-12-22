@@ -179,7 +179,7 @@ class MultiDeviceFrameworkTests(unittest.TestCase):
             self.assertTrue((tree / "package/base-files/files/etc/zwrt-build.tag").is_file())
             self.assertIn("/etc/zwrt-ota-backups", (tree / "package/base-files/files/etc/sysupgrade.conf").read_text(encoding="utf-8"))
 
-    def test_ap3000m_profile_declares_all_ten_zwrt_standalone_plugins(self):
+    def test_ap3000m_profile_declares_all_twelve_zwrt_standalone_plugins(self):
         profile = profile_registry.load_profile(REPO, "AP3000M")
         locks = json.loads((REPO / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
         for key in (
@@ -193,6 +193,8 @@ class MultiDeviceFrameworkTests(unittest.TestCase):
             "zwrt-files",
             "zwrt-pbr",
             "zwrt-ai",
+            "zwrt-store",
+            "zwrt-fix",
         ):
             self.assertIn(key, profile["packages"])
             self.assertIn(key, profile["repack_plugins"])

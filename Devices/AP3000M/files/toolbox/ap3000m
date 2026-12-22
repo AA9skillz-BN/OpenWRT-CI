@@ -25,6 +25,8 @@ INIT_DIR="${AP3000M_INIT_DIR:-/etc/init.d}"
 NET_TUNE_BIN="${AP3000M_NET_TUNE_BIN:-/usr/sbin/ap3000m-net-tune}"
 OTA_BIN="${AP3000M_OTA_BIN:-/usr/sbin/zwrt-ota}"
 [ -x "$OTA_BIN" ] || OTA_BIN="/usr/sbin/ap3000m-ota"
+STORE_BIN="${AP3000M_STORE_BIN:-/usr/sbin/zwrt-store}"
+FIX_BIN="${AP3000M_FIX_BIN:-/usr/sbin/zwrt-fix}"
 
 say() { printf '%s\n' "$*"; }
 step() { printf '==> %s\n' "$*"; }
@@ -463,24 +465,34 @@ submenu_band_lock() {
 }
 
 submenu_ota() {
-	if [ ! -x "$OTA_BIN" ]; then
-		warn "未找到 $OTA_BIN"
+	if [ ! -x "$OTA_BIN" ] && [ ! -x "$STORE_BIN" ] && [ ! -x "$FIX_BIN" ]; then
+		warn "未找到 $OTA_BIN / $STORE_BIN / $FIX_BIN"
 		return 1
 	fi
 	say ""
 	say "------------------------------------------------"
-	say "  ZWRT 在线升级与组件热更新"
+	say "  ZWRT 在线升级、组件热更新与补丁状态"
 	say "------------------------------------------------"
 	say "  1) 检查固件在线 OTA 更新（zwrt-ota check）"
-	say "  2) 检查 ZWRT 插件热更新（zwrt-ota hot-check）"
+	say "  2) 检查 ZWRT 插件热更新（zwrt-store hot-check）"
+	say "  3) 查看系统热补丁与修复状态（zwrt-fix status）"
 	say "  0) 返回主菜单"
-	printf "请选择 [0-2]: "
+	printf "请选择 [0-3]: "
 	if ! read -r sub; then
 		return 0
 	fi
 	case "$sub" in
-		1) "$OTA_BIN" check || true ;;
-		2) "$OTA_BIN" hot-check || true ;;
+		1) [ -x "$OTA_BIN" ] && "$OTA_BIN" check || warn "未安装 zwrt-ota" ;;
+		2)
+			if [ -x "$STORE_BIN" ]; then
+				"$STORE_BIN" hot-check || true
+			elif [ -x "$OTA_BIN" ]; then
+				"$OTA_BIN" hot-check || true
+			else
+				warn "未安装 zwrt-store"
+			fi
+			;;
+		3) [ -x "$FIX_BIN" ] && "$FIX_BIN" status || warn "未安装 zwrt-fix" ;;
 		0) return 0 ;;
 		*) say "无效选项：$sub" ;;
 	esac

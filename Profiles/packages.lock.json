@@ -1,7 +1,7 @@
 {
   "zwrt": {
     "url": "https://github.com/AA9skillz-BN/luci-theme-zwrt.git",
-    "commit": "37f231cf4c8b8aa0bae24e5f8b7a9b8d51dd9e99",
+    "commit": "8cdf65ddbb99bd71b5fdd07f4896991e7c4fda14",
     "directory": "luci-theme-zwrt",
     "replaces": [
       "luci-theme-zwrt"
@@ -14,7 +14,7 @@
   },
   "zwrt-dash": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-dash.git",
-    "commit": "5f46e6c49689395ba7b6fa8314f33449bb94fcef",
+    "commit": "3e101b48c68d426d7e2e91ca45027a429a9e2c02",
     "directory": "luci-app-zwrt-dash",
     "replaces": [
       "luci-app-zwrt-dash",
@@ -25,7 +25,7 @@
   },
   "zwrt-ota": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ota.git",
-    "commit": "f40617dd248b90bb762290a761f9bdde4d908904",
+    "commit": "e67b07ee7a4c43288d82325e4e702e6ca43b5ee8",
     "directory": "luci-app-zwrt-ota",
     "replaces": [
       "luci-app-zwrt-ota"
@@ -127,5 +127,27 @@
     ],
     "label": "ZWRT AI 运维诊断",
     "repack_prefix": "package/luci-app-zwrt-ai/"
+  },
+  "zwrt-store": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-store.git",
+    "commit": "6301e9158e82c4fb64deabd5babccca7597ccaa8",
+    "directory": "luci-app-zwrt-store",
+    "replaces": [
+      "luci-app-zwrt-store",
+      "luci-app-package-manager",
+      "luci-app-opkg"
+    ],
+    "label": "ZWRT 商店",
+    "repack_prefix": "package/luci-app-zwrt-store/"
+  },
+  "zwrt-fix": {
+    "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-fix.git",
+    "commit": "54af2dfb42b03d88e9f83db99c7135e202f86ea0",
+    "directory": "luci-app-zwrt-fix",
+    "replaces": [
+      "luci-app-zwrt-fix"
+    ],
+    "label": "ZWRT 补丁与修复",
+    "repack_prefix": "package/luci-app-zwrt-fix/"
   }
 }
