@@ -44,7 +44,7 @@
   },
   "zwrt-turboacc": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-turboacc.git",
-    "commit": "8a769e05d76b926cc7ffa3f7f9ee1c214a65c5bf",
+    "commit": "3833049335801f9d856deacb9ae89250f88d94b7",
     "directory": "luci-app-zwrt-turboacc",
     "replaces": [
       "luci-app-zwrt-turboacc",
@@ -87,7 +87,7 @@
   },
   "zwrt-behav": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-behav.git",
-    "commit": "4c6a49a436b7b0c2badbf7a785cac7ea2176defb",
+    "commit": "d366eb266d6251fd25fe8555c205dea4b2a63911",
     "directory": "luci-app-zwrt-behav",
     "replaces": [
       "luci-app-zwrt-behav"
@@ -97,7 +97,7 @@
   },
   "zwrt-files": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-files.git",
-    "commit": "4c8fedcbabf1bdf4f34c4a6e1ce2284a578d4c61",
+    "commit": "04afc170e8116be05c250b4355630710de3260d7",
     "directory": "luci-app-zwrt-files",
     "replaces": [
       "luci-app-zwrt-files"
@@ -110,7 +110,7 @@
   },
   "zwrt-pbr": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-pbr.git",
-    "commit": "fc3fab0d0e03fab585b839026fbb4071ac189ec7",
+    "commit": "58bc12ba232885e9fd22200f547a1a5caf0d0095",
     "directory": "luci-app-zwrt-pbr",
     "replaces": [
       "luci-app-zwrt-pbr"
