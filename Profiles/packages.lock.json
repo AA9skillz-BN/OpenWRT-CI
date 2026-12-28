@@ -1,7 +1,7 @@
 {
   "zwrt": {
     "url": "https://github.com/AA9skillz-BN/luci-theme-zwrt.git",
-    "commit": "8a99dfa9cdbf0b066454d4c75aca6ecf198eef07",
+    "commit": "9b0a9b864401c2f598030230baca25c633fc1b4f",
     "directory": "luci-theme-zwrt",
     "replaces": [
       "luci-theme-zwrt"
@@ -120,7 +120,7 @@
   },
   "zwrt-ai": {
     "url": "https://github.com/AA9skillz-BN/luci-app-zwrt-ai.git",
-    "commit": "b59470e58009c3085c9c44db52833c59de4c69b4",
+    "commit": "a86a169ec24779ff735cdc65154b44cb868aa7ec",
     "directory": "luci-app-zwrt-ai",
     "replaces": [
       "luci-app-zwrt-ai"
