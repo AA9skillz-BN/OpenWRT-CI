@@ -7,7 +7,7 @@
 
 `.github/scripts/toolchain_cache.py` 用 OpenWrt Make 规则展开实际 host tools、toolchain 列表、stamp 路径、CPU/ABI、编译与链接参数及内核版本，并自动提取这些源码实际引用的 `CONFIG_*` 符号。
 
-* **精准源码输入**：计算 `tools/`、`toolchain/`、`config/`、根 `Makefile`/`rules.mk`/`Config.in`、`include/subdir.mk`、核心构建脚本（`timestamp.pl`/`download.pl`/`patch-kernel.sh`/`quilt-patch.sh`/`flist`/`rstrip.sh`/`config`）、当前活跃内核版本对应的 `target/linux/generic/*-<KERNEL_PATCHVER>` 目录，以及 Make 探针实际展开的 `MAKEFILE_LIST` 文件。
+* **精准源码输入**：计算 `tools/`、`toolchain/`、`config/`、根 `Makefile`/`rules.mk`/`Config.in`、`include/subdir.mk`、核心构建脚本（`timestamp.pl`/`download.pl`/`patch-kernel.sh`/`quilt-patch.sh`/`flist`/`rstrip.sh`/`config`/`rust-cc-wrapper.sh`/`rust-target-wrapper.sh`）、核心 Rust 可选规则（`include/rust-values.mk`/`include/rust-host-build.mk`）、当前活跃内核版本对应的 `target/linux/generic/*-<KERNEL_PATCHVER>` 目录，以及 Make 探针实际展开的 `MAKEFILE_LIST` 文件。
   * 不再哈希无关的 `include/image.mk`、`scripts/projectsmirrors.json` 或非当前内核分支（如 6.6/6.12），消除 `latest` 模式下的大量虚假失效。
 * **精准宿主输入**：包含 CPU 架构、规范化 OS 标识（`ID-VERSION_ID`）、GCC/glibc 版本、13 个关键宿主工具路径与 SHA-256、显式编译环境变量，以及 `TOOLCHAIN_HOST_SEEDS`（编译器与 host tools 构建依赖包）的 `dpkg-query` 传递闭包。
   * 不再计入 `curl`、`ca-certificates`、`git`、`jq`、`u-boot-tools`、`squashfs-tools`、`llvm`/`clang` 等网络/镜像打包工具，避免每周 Ubuntu 常规安全更新触发 30–40 分钟全量冷编译。
@@ -25,5 +25,5 @@
 * **Toolchain 缓存轮换**：按 ref / target 命名空间保留当前 key 及最新两代（不再无上限保留七天内全部条目），防止触发 GitHub 10 GB 缓存配额淘汰。
 * **下载缓存（`./wrt/dl`）**：精确命中不重复保存；`restore-keys` 补齐下载（`make download -j8`）后对比文件列表，仅当实际新增 tarball（`dl_changed == 'true'`）时才上传新缓存，避免每轮空传 2 GB。
 * **编译缓存（`.ccache`，上限 1.5 GiB）**：统一使用 `./staging_dir/host/bin/ccache`（回退宿主 `ccache`），仅在 `cache_miss > 0`（`ccache_changed == 'true'`）时才保存新代。
-* **Rust 工具链缓存**：按 `feeds/packages/lang/rust/Makefile` 的 `PKG_VERSION` 缓存 `~/.rustup/toolchains/<ver>-x86_64-unknown-linux-gnu`（含 `aarch64-unknown-linux-musl`），`prepare-rust.sh` 命中即跳过下载。
+* **Rust 工具链缓存**：优先按 `include/rust-values.mk` 的 `RUST_VERSION`（兼容旧版 `feeds/packages/lang/rust/Makefile` 的 `PKG_VERSION`）缓存 `~/.rustup/toolchains/<ver>-x86_64-unknown-linux-gnu`（含 `aarch64-unknown-linux-musl`），`prepare-rust.sh` 命中即跳过下载。
 * **Cargo crate 缓存**：按源码包内 `Cargo.lock` 摘要分代，保存在 `/mnt/build_wrt/.cargo`。

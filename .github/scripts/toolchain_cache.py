@@ -33,6 +33,12 @@ TOOLCHAIN_HOST_SEEDS = (
 TOOLCHAIN_SCRIPTS = (
     "scripts/timestamp.pl", "scripts/download.pl", "scripts/patch-kernel.sh",
     "scripts/quilt-patch.sh", "scripts/flist", "scripts/rstrip.sh", "scripts/config",
+    "scripts/rust-cc-wrapper.sh", "scripts/rust-target-wrapper.sh",
+)
+# Optional include files used by host tools that are not pulled into tools/Makefile's
+# top-level MAKEFILE_LIST probe (e.g. core Rust version/hashes and Cargo host rules).
+TOOLCHAIN_OPTIONAL_INCLUDES = (
+    "include/rust-values.mk", "include/rust-host-build.mk",
 )
 CONFIG_SYMBOL = re.compile(r"\bCONFIG_[A-Za-z0-9_][A-Za-z0-9_-]*")
 # LibreSSL 4.2.1's install-data-hook installs these aliases, although its
@@ -203,7 +209,7 @@ def input_paths(tree, values):
     # Avoid hashing unrelated include/*.mk (e.g. include/image.mk), scripts/projectsmirrors.json,
     # or inactive kernel branches under target/linux/generic/ (e.g. 6.6 / 6.12 on a 6.18 build).
     specs = ["tools", "toolchain", "config", "Makefile", "rules.mk", "Config.in", "include/subdir.mk"]
-    for rel in TOOLCHAIN_SCRIPTS:
+    for rel in (*TOOLCHAIN_SCRIPTS, *TOOLCHAIN_OPTIONAL_INCLUDES):
         if os.path.lexists(tree / rel):
             specs.append(rel)
 

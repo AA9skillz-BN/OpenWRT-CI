@@ -42,6 +42,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          has_issues=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.has_issues' 2>/dev/null || echo "false")
+          if [ "$has_issues" != "true" ]; then
+            echo "::notice::Repository Issues are disabled on $GITHUB_REPOSITORY; skipping drift issue sync (see Step Summary)."
+            exit 0
+          fi
           all_ok=$(jq -r '.all_ok' canary-report.json)
           title='[Upstream Canary] 上游源码或插件适配漂移提醒'
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title |

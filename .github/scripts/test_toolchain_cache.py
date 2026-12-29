@@ -347,6 +347,32 @@ class ToolchainCacheTests(unittest.TestCase):
         cache.restore(self.tree, self.reports, True)
         self.assertTrue(json.loads((self.reports / cache.STATE).read_text())["validated"])
 
+    @unittest.skipIf(os.name == "nt", "POSIX links")
+    def test_core_rust_wrapper_symlinks_and_rust_values_are_cached_inputs(self):
+        self.put("scripts/rust-cc-wrapper.sh", "#!/bin/sh\nexec $HOST_CC \"$@\"\n")
+        self.put("scripts/rust-target-wrapper.sh", "#!/bin/sh\nexec \"$@\"\n")
+        self.put("include/rust-values.mk", "RUST_VERSION:=1.99.1\n")
+        self.put("include/rust-host-build.mk", "CARGO_HOST_ARGS:=--offline\n")
+        first = self.key()
+        self.setup_installed()
+        (self.tree / "staging_dir/host/bin/rust-cc-wrapper").symlink_to("../../../scripts/rust-cc-wrapper.sh")
+        (self.tree / "staging_dir/host/bin/rust-cxx-wrapper").symlink_to("../../../scripts/rust-cc-wrapper.sh")
+        cache.seal(self.tree, self.reports)
+        cache.restore(self.tree, self.reports, True)
+        self.assertTrue(json.loads((self.reports / cache.STATE).read_text())["validated"])
+        # Updating core Rust version/hashes or wrapper scripts must invalidate the toolchain cache.
+        for rel, updated in (
+            ("include/rust-values.mk", "RUST_VERSION:=1.99.2\n"),
+            ("include/rust-host-build.mk", "CARGO_HOST_ARGS:=--offline --locked\n"),
+            ("scripts/rust-cc-wrapper.sh", "#!/bin/sh\nexec $TARGET_CC \"$@\"\n"),
+            ("scripts/rust-target-wrapper.sh", "#!/bin/sh\nexec env RUSTC_BOOTSTRAP=1 \"$@\"\n"),
+        ):
+            with self.subTest(rel=rel):
+                before = (self.tree / rel).read_text(encoding="utf-8")
+                self.put(rel, updated)
+                self.assertNotEqual(first, self.key())
+                self.put(rel, before)
+
     def test_host_package_closure_ignores_unrelated_runner_software(self):
         first = "gcc\t13\tlibc6 (>= 2.38), libgcc | alternate\t\nlibc6\t2.39\t\t\nlibgcc\t13\t\t\nazure-cli\t1\t\t"
         expected = {"gcc": "13", "libc6": "2.39", "libgcc": "13"}

@@ -11,6 +11,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 
 SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -104,10 +105,29 @@ def discover_adapted_plugins(repo=REPO):
     return [(key, tuple(names)) for key, names in by_plugin.items()]
 
 
-def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=None, *, profile=None, repo=REPO):
+def check_core_rust_anchors(raw_base):
+    """Validate core-tree Rust toolchain anchors when present; return True if core Rust exists."""
+    try:
+        rust_values = fetch_bytes(raw_base + "include/rust-values.mk").decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return False
+        raise
+    if not re.search(r"(?m)^RUST_VERSION:=[0-9]+\.[0-9]+\.[0-9]+$", rust_values):
+        raise ValueError("source include/rust-values.mk missing numeric RUST_VERSION anchor")
+    tools_rust_mk = fetch_bytes(raw_base + "tools/rust/Makefile").decode("utf-8")
+    if "$(eval $(call HostBuild))" not in tools_rust_mk:
+        raise ValueError("source tools/rust/Makefile missing $(eval $(call HostBuild)) anchor")
+    return True
+
+
+def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=None, *, profile=None, repo=REPO, meta=None):
     locked_sha = sources_lock[lock_key]["commit"]
     head_sha = head_sha or resolve_branch_head(slug, branch)
     raw_base = f"https://raw.githubusercontent.com/{slug}/{head_sha}/"
+    has_core_rust = check_core_rust_anchors(raw_base)
+    if meta is not None:
+        meta["core_rust"] = has_core_rust
     prof = profile or {}
     if prof.get("wifi_enabled", True):
         mac_uc = fetch_bytes(raw_base + "package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc").decode("utf-8")
@@ -143,7 +163,7 @@ def check_source_anchors(label, slug, branch, lock_key, sources_lock, head_sha=N
     return locked_sha, head_sha
 
 
-def check_packages_feed_anchors(sources_lock):
+def check_packages_feed_anchors(sources_lock, *, require_rust=False):
     first_key = next(iter(sources_lock))
     feed = sources_lock[first_key]["feeds"]["packages"]
     slug = feed["url"].removeprefix("https://github.com/").removesuffix(".git")
@@ -153,11 +173,12 @@ def check_packages_feed_anchors(sources_lock):
     py_mk = fetch_bytes(raw_base + "lang/python/python3/Makefile").decode("utf-8")
     if "--enable-optimizations" not in py_mk and "--disable-optimizations" not in py_mk:
         raise ValueError("feeds/packages python3/Makefile missing host PGO flag anchor")
-    rust_mk = fetch_bytes(raw_base + "lang/rust/Makefile").decode("utf-8")
-    if not re.search(r"(?m)^PKG_VERSION:=[0-9]+\.[0-9]+\.[0-9]+$", rust_mk):
-        raise ValueError("feeds/packages rust/Makefile missing numeric PKG_VERSION anchor")
-    if "$(eval $(call HostBuild))" not in rust_mk:
-        raise ValueError("feeds/packages rust/Makefile missing $(eval $(call HostBuild)) anchor")
+    if require_rust:
+        rust_mk = fetch_bytes(raw_base + "lang/rust/Makefile").decode("utf-8")
+        if not re.search(r"(?m)^PKG_VERSION:=[0-9]+\.[0-9]+\.[0-9]+$", rust_mk):
+            raise ValueError("feeds/packages rust/Makefile missing numeric PKG_VERSION anchor")
+        if "$(eval $(call HostBuild))" not in rust_mk:
+            raise ValueError("feeds/packages rust/Makefile missing $(eval $(call HostBuild)) anchor")
     return slug, locked_sha, head_sha
 
 
@@ -168,30 +189,45 @@ def run_canary(repo=REPO):
     profiles = profile_registry.discover_profiles(repo)
     results = []
 
+    core_rust_flags = []
     for label, slug, branch, lock_key, _profile_name, prof in discover_source_targets(repo, sources_lock):
         head_short = "HEAD"
+        source_meta = {}
         try:
             head_sha = resolve_branch_head(slug, branch)
             head_short = head_sha[:12]
             locked_sha, _ = check_source_anchors(
-                label, slug, branch, lock_key, sources_lock, head_sha=head_sha, profile=prof, repo=repo
+                label, slug, branch, lock_key, sources_lock, head_sha=head_sha,
+                profile=prof, repo=repo, meta=source_meta,
             )
+            detail = "锚点、核心 Rust 工具链与默认生成契约正常" if source_meta.get("core_rust") else "锚点与默认生成契约正常"
             results.append({"category": "source", "target": f"{label} ({slug}@{branch})",
-                            "locked": locked_sha[:12], "latest": head_short, "ok": True, "detail": "锚点与默认生成契约正常"})
+                            "locked": locked_sha[:12], "latest": head_short, "ok": True, "detail": detail})
         except Exception as exc:
             results.append({"category": "source", "target": f"{label} ({slug}@{branch})",
                             "locked": sources_lock[lock_key]["commit"][:12], "latest": head_short,
                             "ok": False, "detail": str(exc)})
+        if "core_rust" in source_meta:
+            core_rust_flags.append(source_meta["core_rust"])
 
     if sources_lock:
         first_key = next(iter(sources_lock))
+        require_feed_rust = not (core_rust_flags and all(core_rust_flags))
         try:
-            feed_slug, feed_locked, feed_head = check_packages_feed_anchors(sources_lock)
+            feed_slug, feed_locked, feed_head = check_packages_feed_anchors(
+                sources_lock, require_rust=require_feed_rust
+            )
+            detail = (
+                "python3/Makefile 与 rust/Makefile 宿主工具锚点正常"
+                if require_feed_rust
+                else "python3/Makefile 宿主工具锚点正常（Rust 工具链已由主源码接管）"
+            )
             results.append({"category": "feed", "target": f"packages feed ({feed_slug})",
                             "locked": feed_locked[:12], "latest": feed_head[:12],
-                            "ok": True, "detail": "python3/Makefile 与 rust/Makefile 宿主工具锚点正常"})
+                            "ok": True, "detail": detail})
         except Exception as exc:
-            results.append({"category": "feed", "target": "packages feed (python3/rust)",
+            target = "packages feed (python3/rust)" if require_feed_rust else "packages feed (python3)"
+            results.append({"category": "feed", "target": target,
                             "locked": sources_lock[first_key]["feeds"]["packages"]["commit"][:12],
                             "latest": "HEAD", "ok": False, "detail": str(exc)})
 
