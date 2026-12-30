@@ -1,7 +1,9 @@
 """Unit tests for multi-device fast ImageBuilder repack overlay, declarative plugins, patches, manifest, and verification."""
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -306,6 +308,30 @@ class DeviceRepackTests(unittest.TestCase):
         self.assertIn("release-evidence.py logic", repack_wf)
         self.assertIn("--plugins-meta /mnt/repack_ib/repack-plugins.json", repack_wf)
         self.assertNotIn("gh release create", repack_wf)
+
+    @unittest.skipUnless(os.name != "nt", "POSIX shell execution required")
+    def test_fast_repack_manifest_fallback_excludes_packages_manifest(self):
+        repack_wf = (REPO / ".github/workflows/FAST-REPACK.yml").read_text(encoding="utf-8")
+        self.assertIn('! -name "Packages.manifest"', repack_wf)
+        self.assertIn('! -path "*/packages/*"', repack_wf)
+        # Extract the exact manifest discovery lines and run them against a tree with Packages.manifest.
+        lines = repack_wf.splitlines()
+        start = next(i for i, line in enumerate(lines) if "repacked_manifest=$(find" in line)
+        snippet = "\n".join(line.strip() for line in lines[start:start + 4]) + '\nprintf "%s" "$repacked_manifest"\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            ib_dir = Path(tmp)
+            target_dir = ib_dir / "bin/targets/mediatek/filogic"
+            (target_dir / "packages").mkdir(parents=True)
+            (target_dir / "packages/Packages.manifest").write_text("Package: foo\n", encoding="utf-8")
+            real_manifest = target_dir / "zwrt-snapshot-r0-mediatek-filogic.manifest"
+            real_manifest.write_text("base-files - 1\n", encoding="utf-8")
+            proc = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", snippet],
+                env=dict(os.environ, IB_DIR=str(ib_dir), IMAGE_DEVICE="airpi_ap3000m"),
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(Path(proc.stdout).resolve(), real_manifest.resolve())
 
     def test_expand_plugin_root_files_maps_root_htdocs_ucode_skips_hidden_and_binds_menu(self):
         with tempfile.TemporaryDirectory() as tmp:

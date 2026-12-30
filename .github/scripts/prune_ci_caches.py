@@ -12,7 +12,7 @@ SIMPLE_PREFIXES = (
     "ci-integration-cargo-",
     "ci-ucode-",
 )
-RUSTUP_GROUP_RE = re.compile(r"^(ci-rustup-[^-]+-[^-]+)-")
+RUSTUP_GROUP_RE = re.compile(r"^(ci-rustup-.+)-\d+\.\d+\.\d+(?:[-+].+)?$")
 
 
 def _group_key(cache_key: str) -> str | None:

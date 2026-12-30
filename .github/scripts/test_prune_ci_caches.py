@@ -38,6 +38,16 @@ class PruneCiCachesTests(unittest.TestCase):
         victims = pruner.select_deletions(entries)
         self.assertEqual(sorted(item["id"] for item in victims), [10, 11, 20, 30, 40])
 
+    def test_select_deletions_isolates_hyphenated_rustup_profiles(self):
+        entries = [
+            {"id": 100, "key": "ci-rustup-ubuntu2404-GL-MT6000-1.96.1", "createdAt": "2026-12-01T00:00:00Z"},
+            {"id": 101, "key": "ci-rustup-ubuntu2404-GL-MT6000-1.99.1", "createdAt": "2026-12-29T00:00:00Z"},
+            {"id": 102, "key": "ci-rustup-ubuntu2404-GL-AX1800-1.96.1", "createdAt": "2026-12-02T00:00:00Z"},
+            {"id": 103, "key": "ci-rustup-ubuntu2404-TR3000-512-1.99.1", "createdAt": "2026-12-03T00:00:00Z"},
+        ]
+        victims = pruner.select_deletions(entries)
+        self.assertEqual([item["id"] for item in victims], [100])
+
     def test_main_dry_run_vs_apply_and_tolerates_404(self):
         entries = [
             {"id": 1, "key": "ci-test-cache-v1-old", "createdAt": "2026-12-01T00:00:00Z"},

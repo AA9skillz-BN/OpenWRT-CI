@@ -124,9 +124,9 @@ jobs:
             echo "Repacked $DEVICE sysupgrade image not found" >&2
             exit 1
           fi
-          repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*${IMAGE_DEVICE}*.manifest" | head -n 1)
+          repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*${IMAGE_DEVICE}*.manifest" ! -name "Packages.manifest" ! -path "*/packages/*" | head -n 1)
           if [ -z "$repacked_manifest" ]; then
-            repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*.manifest" | head -n 1)
+            repacked_manifest=$(find "$IB_DIR/bin/targets" -type f -name "*.manifest" ! -name "Packages.manifest" ! -path "*/packages/*" | head -n 1)
           fi
           if [ -z "$repacked_manifest" ]; then
             echo "Repacked manifest not found in ImageBuilder output" >&2

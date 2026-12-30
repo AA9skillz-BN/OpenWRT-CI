@@ -248,6 +248,63 @@ class RefreshLocksTests(unittest.TestCase):
             self.assertIn("should_run=false", out_file.read_text(encoding="utf-8"))
             self.assertIn("::notice::", proc.stdout)
 
+    @unittest.skipUnless(os.name != "nt", "POSIX shell execution required")
+    def test_refresh_workflow_updates_existing_pr_branch_from_shallow_checkout(self):
+        wf = yaml.safe_load((REPO / ".github/workflows/Refresh-Locks.yml").read_text(encoding="utf-8"))
+        pr_step = next(s for s in wf["jobs"]["refresh"]["steps"] if s.get("name") == "Open or update refresh-locks Pull Request")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote = root / "remote.git"
+            seed = root / "seed"
+            work = root / "work"
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            gh_stub = fake_bin / "gh"
+            gh_stub.write_text("#!/bin/sh\nif [ \"$1\" = \"pr\" ] && [ \"$2\" = \"list\" ]; then echo 42; fi\n", encoding="utf-8")
+            gh_stub.chmod(0o755)
+
+            subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(remote), str(seed)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "config", "user.name", "test"], check=True)
+            subprocess.run(["git", "-C", str(seed), "config", "user.email", "test@example.test"], check=True)
+            (seed / "Profiles").mkdir()
+            for fname in ("sources.lock.json", "packages.lock.json", "openclash-core.lock.json"):
+                (seed / "Profiles" / fname).write_text('{"v": 1}\n', encoding="utf-8")
+            subprocess.run(["git", "-C", str(seed), "add", "Profiles"], check=True)
+            subprocess.run(["git", "-C", str(seed), "commit", "-m", "init"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "push", "-u", "origin", "main"], check=True, capture_output=True)
+            # Case 1: brand-new remote PR branch from shallow single-branch main checkout.
+            work_new = root / "work-new"
+            subprocess.run(
+                ["git", "clone", "--depth=1", "--single-branch", "--branch", "main", f"file://{remote}", str(work_new)],
+                check=True, capture_output=True,
+            )
+            (work_new / "Profiles/sources.lock.json").write_text('{"v": 2}\n', encoding="utf-8")
+            env = dict(
+                os.environ,
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                GITHUB_REPOSITORY="owner/repo",
+                RUN_ID="52552093134",
+            )
+            proc1 = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", pr_step["run"]],
+                cwd=work_new, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(proc1.returncode, 0, proc1.stderr + proc1.stdout)
+
+            # Case 2: updating the already-existing remote PR branch from a fresh shallow checkout.
+            subprocess.run(
+                ["git", "clone", "--depth=1", "--single-branch", "--branch", "main", f"file://{remote}", str(work)],
+                check=True, capture_output=True,
+            )
+            (work / "Profiles/sources.lock.json").write_text('{"v": 3}\n', encoding="utf-8")
+            env["RUN_ID"] = "52552093135"
+            proc2 = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", pr_step["run"]],
+                cwd=work, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(proc2.returncode, 0, proc2.stderr + proc2.stdout)
+
     def test_download_verified_run_reports_enforces_winning_attempt_and_steps(self):
         good_run = {
             "id": 999,
