@@ -41,15 +41,14 @@ class ZwrtStoreFixIntegrationTests(unittest.TestCase):
         self.assertIn("/www/luci-static/resources/view/package-manager.js", forbid)
 
         req_by_path = {e["path"]: e for e in profile["required_files"]}
-        self.assertTrue(req_by_path["/usr/sbin/zwrt-store"].get("executable"))
-        self.assertTrue(req_by_path["/www/cgi-bin/zwrt-store-upload"].get("executable"))
-        self.assertTrue(req_by_path["/etc/uci-defaults/99-zwrt-store"].get("executable"))
-        self.assertEqual(req_by_path["/usr/share/luci/menu.d/luci-app-zwrt-store.json"].get("luci_view_entry"), "admin/zwrt-store")
-        self.assertTrue(req_by_path["/usr/sbin/zwrt-fix"].get("executable"))
-        self.assertTrue(req_by_path["/etc/init.d/zwrt-fix"].get("executable"))
         self.assertTrue(req_by_path["/etc/rc.d/S96zwrt-fix"].get("executable"))
-        self.assertTrue(req_by_path["/etc/uci-defaults/99-zwrt-fix"].get("executable"))
-        self.assertEqual(req_by_path["/usr/share/luci/menu.d/luci-app-zwrt-fix.json"].get("luci_view_entry"), "admin/system/zwrt-fix")
+        roots_by_key = {e["key"]: e for e in profile["required_plugin_roots"]}
+        self.assertEqual(roots_by_key["zwrt-store"]["build_root"], "package/luci-app-zwrt-store")
+        self.assertEqual(roots_by_key["zwrt-store"]["menu_path"], "/usr/share/luci/menu.d/luci-app-zwrt-store.json")
+        self.assertEqual(roots_by_key["zwrt-store"]["luci_view_entry"], "admin/zwrt-store")
+        self.assertEqual(roots_by_key["zwrt-fix"]["build_root"], "package/luci-app-zwrt-fix")
+        self.assertEqual(roots_by_key["zwrt-fix"]["menu_path"], "/usr/share/luci/menu.d/luci-app-zwrt-fix.json")
+        self.assertEqual(roots_by_key["zwrt-fix"]["luci_view_entry"], "admin/system/zwrt-fix")
 
     def test_settings_sh_conditionally_detaches_package_manager_only_when_zwrt_store_enabled(self):
         settings = (REPO / "Scripts/Settings.sh").read_text(encoding="utf-8")

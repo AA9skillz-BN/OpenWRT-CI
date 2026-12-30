@@ -76,11 +76,15 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
     def test_fast_repack_stages_external_zwrt_ota_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         prefix = "package/luci-app-zwrt-ota/"
-        ota_items = [
-            item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(prefix)
-        ]
-        self.assertEqual(len(ota_items), 12)
+        sample_rels = (
+            "root/usr/sbin/zwrt-ota",
+            "root/usr/share/zwrt-ota/runtime-abi",
+            "root/etc/config/zwrt_ota",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json",
+            "root/usr/share/rpcd/ucode/zwrt-ota.uc",
+            "htdocs/luci-static/resources/view/zwrt-ota/overview.js",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -95,8 +99,7 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
 
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-app-zwrt-ota\n", encoding="utf-8")
-            for item in ota_items:
-                rel = item["build_source"].removeprefix(prefix)
+            for rel in sample_rels:
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -133,7 +136,7 @@ class ZwrtOtaIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-ota", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 12)
+            self.assertEqual(len(info_latest["files"]), len(sample_rels))
             self.assertEqual((ov_latest / "usr/sbin/zwrt-ota").read_text(encoding="utf-8"), "#!/bin/sh\necho v2\n")
             compat = ov_latest / "usr/sbin/ap3000m-ota"
             self.assertTrue(compat.is_symlink() or compat.is_file())

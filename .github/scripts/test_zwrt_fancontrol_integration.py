@@ -73,11 +73,14 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
     def test_fast_repack_stages_external_zwrt_fancontrol_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         prefix = "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/"
-        fan_items = [
-            item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(prefix)
-        ]
-        self.assertEqual(len(fan_items), 13)
+        sample_rels = (
+            "luci-app-zwrt-fancontrol/root/usr/share/ucode/zwrt_fan/core.uc",
+            "luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fand",
+            "luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fanctl",
+            "luci-app-zwrt-fancontrol/root/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
+            "luci-app-zwrt-fancontrol/root/usr/share/rpcd/ucode/zwrt-fancontrol.uc",
+            "luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.js",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -100,8 +103,7 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
                 p = remote / extra
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("ok\n", encoding="utf-8")
-            for item in fan_items:
-                rel = item["build_source"].removeprefix("package/luci-app-zwrt-fancontrol/")
+            for rel in sample_rels:
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -138,7 +140,7 @@ class ZwrtFancontrolIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-fancontrol", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 13)
+            self.assertEqual(len(info_latest["files"]), len(sample_rels))
             self.assertEqual((ov_latest / "usr/bin/zwrt-fanctl").read_text(encoding="utf-8"), "#!/usr/bin/ucode\n// v2\n")
             if os.name != "nt":
                 self.assertTrue((ov_latest / "usr/bin/zwrt-fand").stat().st_mode & 0o111)

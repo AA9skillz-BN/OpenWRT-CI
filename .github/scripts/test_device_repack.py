@@ -304,7 +304,126 @@ class DeviceRepackTests(unittest.TestCase):
         self.assertIn("--fwtool", repack_wf)
         self.assertIn('--ib-dir "$IB_DIR"', repack_wf)
         self.assertIn("release-evidence.py logic", repack_wf)
+        self.assertIn("--plugins-meta /mnt/repack_ib/repack-plugins.json", repack_wf)
         self.assertNotIn("gh release create", repack_wf)
+
+    def test_expand_plugin_root_files_maps_root_htdocs_ucode_skips_hidden_and_binds_menu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            pkg = tree / "package/luci-app-demo"
+            files = {
+                "root/usr/sbin/demo-ctl": "#!/bin/sh\n",
+                "root/etc/config/demo": "config demo\n",
+                "root/usr/share/luci/menu.d/luci-app-demo.json": "{}\n",
+                "htdocs/luci-static/resources/view/demo/overview.js": "view\n",
+                "ucode/template/themes/demo/header.ut": "tpl\n",
+                "root/.DS_Store": "junk\n",
+                "htdocs/__pycache__/junk.pyc": "junk\n",
+            }
+            for rel, content in files.items():
+                p = pkg / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+            spec = {
+                "key": "demo",
+                "build_root": "package/luci-app-demo",
+                "menu_path": "/usr/share/luci/menu.d/luci-app-demo.json",
+                "luci_view_entry": "admin/system/demo",
+            }
+            expanded = mod.device_assets.expand_plugin_root_files(tree, spec)
+            by_path = {item["path"]: item for item in expanded}
+            self.assertEqual(
+                set(by_path),
+                {
+                    "/usr/sbin/demo-ctl",
+                    "/etc/config/demo",
+                    "/usr/share/luci/menu.d/luci-app-demo.json",
+                    "/www/luci-static/resources/view/demo/overview.js",
+                    "/usr/share/ucode/luci/template/themes/demo/header.ut",
+                },
+            )
+            self.assertTrue(by_path["/usr/sbin/demo-ctl"].get("executable"))
+            self.assertFalse(by_path["/etc/config/demo"].get("executable", False))
+            self.assertEqual(
+                by_path["/usr/share/luci/menu.d/luci-app-demo.json"]["luci_view_entry"],
+                "admin/system/demo",
+            )
+            self.assertEqual(
+                by_path["/usr/share/luci/menu.d/luci-app-demo.json"]["luci_view_build_root"],
+                "package/luci-app-demo/htdocs/luci-static/resources/view",
+            )
+
+    def test_verify_repacked_image_checks_synced_bytes_and_base_plugin_menus(self):
+        import device_image
+
+        profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(profile.get("required_plugin_roots", ())), 13)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tar_path = root / "repacked-sysupgrade.bin"
+            with tarfile.open(tar_path, "w") as tf:
+                for member_name, payload in (("sysupgrade-airpi_ap3000m/kernel", b"kern"),
+                                             ("sysupgrade-airpi_ap3000m/root", b"root")):
+                    info = tarfile.TarInfo(member_name)
+                    info.size = len(payload)
+                    tf.addfile(info, io.BytesIO(payload))
+            overlay = root / "overlay"
+            (overlay / "www/luci-static/resources/zwrt_dash").mkdir(parents=True)
+            (overlay / "www/luci-static/resources/zwrt_dash/motion.js").write_text("// motion\n", encoding="utf-8")
+            (overlay / "usr/share/luci/menu.d").mkdir(parents=True)
+            (overlay / "usr/share/luci/menu.d/luci-app-zwrt-dash.json").write_text("{}\n", encoding="utf-8")
+
+            plugins_meta = {
+                "zwrt-dash": {
+                    "commit": "a" * 40,
+                    "mode": "latest",
+                    "staged_entries": [
+                        {"path": "/www/luci-static/resources/zwrt_dash/motion.js"},
+                        {
+                            "path": "/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+                            "luci_view_entry": "admin/status/dashboard",
+                        },
+                    ],
+                },
+                "zwrt-ota": {"commit": None, "mode": "base", "staged_entries": []},
+            }
+            captured = {}
+
+            def fake_verify_payload(archive, kernel, root_m, data, repo, reports, tree=None):
+                captured["data"] = data
+                captured["tree"] = tree
+                (reports / "verified-payload.json").write_text(
+                    json.dumps({"dtb_compatible": ["airpi,ap3000m"], "verified_files": []}),
+                    encoding="utf-8",
+                )
+
+            with patch.object(device_image, "verify_payload", side_effect=fake_verify_payload):
+                mod.verify_repacked_image(
+                    REPO, tar_path, "AP3000M-repack-test",
+                    device="AP3000M", overlay_dir=overlay, plugins_meta=plugins_meta,
+                )
+
+            by_path = {item["path"]: item for item in captured["data"]["required_files"]}
+            # Synced plugin file is byte-verified against overlay
+            self.assertEqual(
+                by_path["/www/luci-static/resources/zwrt_dash/motion.js"].get("build_source"),
+                "www/luci-static/resources/zwrt_dash/motion.js",
+            )
+            self.assertEqual(
+                by_path["/usr/share/luci/menu.d/luci-app-zwrt-dash.json"].get("luci_view_build_root"),
+                "www/luci-static/resources/view",
+            )
+            # Unsynced base/fm350 plugins still enforce menu.d + LuCI view existence + fm350d ELF
+            self.assertEqual(
+                by_path["/usr/share/luci/menu.d/luci-app-zwrt-ota.json"].get("luci_view_entry"),
+                "admin/system/zwrt-ota",
+            )
+            self.assertNotIn("build_source", by_path["/usr/share/luci/menu.d/luci-app-zwrt-ota.json"])
+            self.assertEqual(
+                by_path["/usr/share/luci/menu.d/luci-app-zwrt-fm350.json"].get("luci_view_entry"),
+                "admin/modem/fm350/overview",
+            )
+            self.assertEqual(by_path["/usr/sbin/fm350d"].get("elf_machine"), 183)
 
 
 if __name__ == "__main__":

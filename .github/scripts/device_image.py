@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import tempfile
 
+import device_assets
+
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
@@ -58,11 +60,12 @@ def verify_payload(archive, kernel, root, data, repo, reports, tree=None):
             conflicts = sorted(set(forbidden) & present)
             if conflicts:
                 raise ValueError(f"rootfs contains retired conflicting files: {conflicts}")
-        paths = [item["path"].lstrip("/") for item in data["required_files"]]
+        required_files = device_assets.resolve_required_files(data, tree=tree)
+        paths = [item["path"].lstrip("/") for item in required_files]
         paths.append(data["build_tag_file"].lstrip("/"))
         extracted = temp / "root"
         subprocess.run(["unsquashfs", "-no-progress", "-d", str(extracted), str(root_file), *paths], check=True)
-        for idx, item in enumerate(data["required_files"]):
+        for idx, item in enumerate(required_files):
             file = extracted / item["path"].lstrip("/")
             if not file.is_file() or file.stat().st_size == 0:
                 raise ValueError(f"rootfs missing required file: {item['path']}")

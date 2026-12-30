@@ -157,6 +157,7 @@ jobs:
           if [ "$any_synced" = "true" ]; then
             verify_args+=(--overlay-dir /mnt/repack_overlay)
           fi
+          verify_args+=(--plugins-meta /mnt/repack_ib/repack-plugins.json)
           python3 .github/scripts/device-repack.py verify "${verify_args[@]}"
 
           cfg_src="$IB_DIR/.config"

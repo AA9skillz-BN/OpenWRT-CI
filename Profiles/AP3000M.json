@@ -188,6 +188,89 @@
     ]
   },
   "build_tag_file": "/etc/ap3000m-build.tag",
+  "required_plugin_roots": [
+    {
+      "key": "zwrt",
+      "build_root": "package/luci-theme-zwrt",
+      "menu_path": "/usr/share/luci/menu.d/luci-theme-zwrt.json",
+      "luci_view_entry": "admin/system/zwrt"
+    },
+    {
+      "key": "zwrt-dash",
+      "build_root": "package/luci-app-zwrt-dash",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+      "luci_view_entry": "admin/status/dashboard"
+    },
+    {
+      "key": "zwrt-ota",
+      "build_root": "package/luci-app-zwrt-ota",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
+      "luci_view_entry": "admin/system/zwrt-ota"
+    },
+    {
+      "key": "zwrt-fm350",
+      "build_root": "package/luci-app-zwrt-fm350",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
+      "luci_view_entry": "admin/modem/fm350/overview"
+    },
+    {
+      "key": "zwrt-fancontrol",
+      "build_root": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
+      "luci_view_entry": "admin/status/zwrt-fancontrol"
+    },
+    {
+      "key": "zwrt-turboacc",
+      "build_root": "package/luci-app-zwrt-turboacc",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
+      "luci_view_entry": "admin/network/zwrt-turboacc",
+      "executable_paths": [
+        "/usr/share/ucode/zwrt_turboacc/main.uc"
+      ]
+    },
+    {
+      "key": "zwrt-wizard",
+      "build_root": "package/luci-app-zwrt-wizard",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-wizard.json",
+      "luci_view_entry": "admin/system/zwrt-wizard"
+    },
+    {
+      "key": "zwrt-behav",
+      "build_root": "package/luci-app-zwrt-behav",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-behav.json",
+      "luci_view_entry": "admin/network/zwrt-behav"
+    },
+    {
+      "key": "zwrt-files",
+      "build_root": "package/luci-app-zwrt-files",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-files.json",
+      "luci_view_entry": "admin/system/zwrt-files"
+    },
+    {
+      "key": "zwrt-pbr",
+      "build_root": "package/luci-app-zwrt-pbr",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-pbr.json",
+      "luci_view_entry": "admin/network/zwrt-pbr"
+    },
+    {
+      "key": "zwrt-ai",
+      "build_root": "package/luci-app-zwrt-ai",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-ai.json",
+      "luci_view_entry": "admin/system/zwrt-ai"
+    },
+    {
+      "key": "zwrt-store",
+      "build_root": "package/luci-app-zwrt-store",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-store.json",
+      "luci_view_entry": "admin/zwrt-store"
+    },
+    {
+      "key": "zwrt-fix",
+      "build_root": "package/luci-app-zwrt-fix",
+      "menu_path": "/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
+      "luci_view_entry": "admin/system/zwrt-fix"
+    }
+  ],
   "required_files": [
     {
       "path": "/etc/openclash/core/clash_meta",
@@ -234,149 +317,6 @@
       "build_source": "package/luci-app-zwrt-fm350/rust/target/aarch64-unknown-linux-musl/release/fm350d",
       "elf_machine": 183,
       "executable": true
-    },
-    {
-      "path": "/etc/config/fm350",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/config/fm350"
-    },
-    {
-      "path": "/etc/init.d/fm350d",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/fm350d",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/fm350-usb-compat",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/fm350-usb-compat",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/zwrt-multiwan",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/init.d/zwrt-multiwan",
-      "executable": true
-    },
-    {
-      "path": "/etc/hotplug.d/net/95-zwrt-usbnic",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/hotplug.d/net/95-zwrt-usbnic"
-    },
-    {
-      "path": "/usr/sbin/zwrt-usbnic",
-      "build_source": "package/luci-app-zwrt-fm350/root/usr/sbin/zwrt-usbnic",
-      "executable": true
-    },
-    {
-      "path": "/usr/sbin/zwrt-wan-failover",
-      "build_source": "package/luci-app-zwrt-fm350/root/usr/sbin/zwrt-wan-failover",
-      "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/99-fm350-network",
-      "build_source": "package/luci-app-zwrt-fm350/root/etc/uci-defaults/99-fm350-network",
-      "executable": true
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fm350",
-      "build_source": "package/luci-app-zwrt-fm350/root/lib/upgrade/keep.d/luci-app-zwrt-fm350"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
-      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/luci/menu.d/luci-app-zwrt-fm350.json",
-      "luci_view_entry": "admin/modem/fm350/overview",
-      "luci_view_build_root": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fm350.json",
-      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/rpcd/acl.d/luci-app-zwrt-fm350.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/fm350.uc",
-      "build_source": "package/luci-app-zwrt-fm350/root/usr/share/rpcd/ucode/fm350.uc"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-fm350/fm350.css",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/fm350.css"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-fm350/api.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/api.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-fm350/oscilloscope.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/zwrt-fm350/oscilloscope.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fm350/overview.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fm350/dial.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/dial.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fm350/sms.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/sms.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fm350/diag.js",
-      "build_source": "package/luci-app-zwrt-fm350/htdocs/luci-static/resources/view/zwrt-fm350/diag.js"
-    },
-    {
-      "path": "/etc/config/zwrt_fancontrol",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/config/zwrt_fancontrol"
-    },
-    {
-      "path": "/etc/init.d/zwrt-fancontrol",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/init.d/zwrt-fancontrol",
-      "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/99-zwrt-fancontrol",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/etc/uci-defaults/99-zwrt-fancontrol",
-      "executable": true
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fancontrol",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/lib/upgrade/keep.d/luci-app-zwrt-fancontrol"
-    },
-    {
-      "path": "/usr/share/ucode/zwrt_fan/core.uc",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/ucode/zwrt_fan/core.uc"
-    },
-    {
-      "path": "/usr/bin/zwrt-fand",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fand",
-      "executable": true
-    },
-    {
-      "path": "/usr/bin/zwrt-fanctl",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/zwrt-fanctl",
-      "executable": true
-    },
-    {
-      "path": "/usr/bin/airpi-fanctl",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/bin/airpi-fanctl",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/luci/menu.d/luci-app-zwrt-fancontrol.json",
-      "luci_view_entry": "admin/status/zwrt-fancontrol",
-      "luci_view_build_root": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fancontrol.json",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/rpcd/acl.d/luci-app-zwrt-fancontrol.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-fancontrol.uc",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/root/usr/share/rpcd/ucode/zwrt-fancontrol.uc"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fancontrol/overview.js",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fancontrol/overview.css",
-      "build_source": "package/luci-app-zwrt-fancontrol/luci-app-zwrt-fancontrol/htdocs/luci-static/resources/view/zwrt-fancontrol/overview.css"
     },
     {
       "path": "/bin/config_generate",
@@ -463,415 +403,15 @@
       "executable": true
     },
     {
-      "path": "/usr/sbin/zwrt-ota",
-      "build_source": "package/luci-app-zwrt-ota/root/usr/sbin/zwrt-ota",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/zwrt-ota/runtime-abi",
-      "build_source": "package/luci-app-zwrt-ota/root/usr/share/zwrt-ota/runtime-abi"
-    },
-    {
-      "path": "/etc/config/zwrt_ota",
-      "build_source": "package/luci-app-zwrt-ota/root/etc/config/zwrt_ota"
-    },
-    {
-      "path": "/etc/init.d/zwrt-ota-boot",
-      "build_source": "package/luci-app-zwrt-ota/root/etc/init.d/zwrt-ota-boot",
-      "executable": true
-    },
-    {
       "path": "/etc/rc.d/S99zwrt-ota-boot",
       "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/99-zwrt-ota",
-      "build_source": "package/luci-app-zwrt-ota/root/etc/uci-defaults/99-zwrt-ota",
-      "executable": true
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-ota",
-      "build_source": "package/luci-app-zwrt-ota/root/lib/upgrade/keep.d/luci-app-zwrt-ota"
-    },
-    {
-      "path": "/lib/upgrade/zwrt-openclash-backup.sh",
-      "build_source": "package/luci-app-zwrt-ota/root/lib/upgrade/zwrt-openclash-backup.sh"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
-      "build_source": "package/luci-app-zwrt-ota/root/usr/share/luci/menu.d/luci-app-zwrt-ota.json",
-      "luci_view_entry": "admin/system/zwrt-ota",
-      "luci_view_build_root": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json",
-      "build_source": "package/luci-app-zwrt-ota/root/usr/share/rpcd/acl.d/luci-app-zwrt-ota.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-ota.uc",
-      "build_source": "package/luci-app-zwrt-ota/root/usr/share/rpcd/ucode/zwrt-ota.uc"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-ota/overview.js",
-      "build_source": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view/zwrt-ota/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-ota/overview.css",
-      "build_source": "package/luci-app-zwrt-ota/htdocs/luci-static/resources/view/zwrt-ota/overview.css"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-dash/overview.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-dash/overview.css",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/overview.css"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-dash/ap3000m-model.png",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view/zwrt-dash/ap3000m-model.png"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/fmt.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/fmt.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/model.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/model.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/charts.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/charts.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/topology.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/topology.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/clients.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/clients.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt_dash/drawer.js",
-      "build_source": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/zwrt_dash/drawer.js"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
-      "build_source": "package/luci-app-zwrt-dash/root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
-      "luci_view_entry": "admin/status/dashboard",
-      "luci_view_build_root": "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json",
-      "build_source": "package/luci-app-zwrt-dash/root/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-dash.uc",
-      "build_source": "package/luci-app-zwrt-dash/root/usr/share/rpcd/ucode/zwrt-dash.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_dash",
-      "build_source": "package/luci-app-zwrt-dash/root/etc/config/zwrt_dash"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-dash",
-      "build_source": "package/luci-app-zwrt-dash/root/lib/upgrade/keep.d/luci-app-zwrt-dash"
-    },
-    {
-      "path": "/etc/uci-defaults/95-zwrt-dash",
-      "build_source": "package/luci-app-zwrt-dash/root/etc/uci-defaults/95-zwrt-dash",
-      "executable": true
-    },
-    {
-      "path": "/usr/bin/zwrt-ledsched",
-      "build_source": "package/luci-app-zwrt-dash/root/usr/bin/zwrt-ledsched",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/zwrt-ledsched",
-      "build_source": "package/luci-app-zwrt-dash/root/etc/init.d/zwrt-ledsched",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/ucode/luci/template/themes/zwrt/header.ut",
-      "build_source": "package/luci-theme-zwrt/ucode/template/themes/zwrt/header.ut"
-    },
-    {
-      "path": "/usr/share/ucode/luci/template/themes/zwrt/footer.ut",
-      "build_source": "package/luci-theme-zwrt/ucode/template/themes/zwrt/footer.ut"
-    },
-    {
-      "path": "/usr/share/ucode/luci/template/themes/zwrt/sysauth.ut",
-      "build_source": "package/luci-theme-zwrt/ucode/template/themes/zwrt/sysauth.ut"
-    },
-    {
-      "path": "/usr/share/ucode/luci/zwrt/config.uc",
-      "build_source": "package/luci-theme-zwrt/root/usr/share/ucode/luci/zwrt/config.uc"
-    },
-    {
-      "path": "/www/luci-static/zwrt/cascade.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/cascade.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/zwrt.min.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/zwrt.min.css.gz",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css.gz"
-    },
-    {
-      "path": "/www/luci-static/zwrt/favicon.svg",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/favicon.svg"
-    },
-    {
-      "path": "/www/luci-static/zwrt/manifest.webmanifest",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/manifest.webmanifest"
-    },
-    {
-      "path": "/www/luci-static/zwrt/zw-ui.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js"
-    },
-    {
-      "path": "/www/luci-static/zwrt/zw-ui.js.gz",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js.gz"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/tokens.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/tokens.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/base.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/base.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/layout.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/layout.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/navigation.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/navigation.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/container.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/container.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/components.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/components.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/background.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/background.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/wallpaper.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/wallpaper.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/dark.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/dark.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/firewall.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/firewall.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/icons.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/icons.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/responsive.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/responsive.css"
-    },
-    {
-      "path": "/www/luci-static/zwrt/css/login.css",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/login.css"
-    },
-    {
-      "path": "/www/luci-static/resources/menu-zwrt.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js"
-    },
-    {
-      "path": "/www/luci-static/resources/menu-zwrt.js.gz",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js.gz"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt/settings.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/settings.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt/firewall.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/firewall.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-theme/fw-audit.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/fw-audit.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-theme/nft-model.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-model.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-theme/nft-flow.js",
-      "build_source": "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-flow.js"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-theme-zwrt.json",
-      "build_source": "package/luci-theme-zwrt/root/usr/share/luci/menu.d/luci-theme-zwrt.json",
-      "luci_view_entry": "admin/system/zwrt",
-      "luci_view_build_root": "package/luci-theme-zwrt/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-theme-zwrt.json",
-      "build_source": "package/luci-theme-zwrt/root/usr/share/rpcd/acl.d/luci-theme-zwrt.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-theme.uc",
-      "build_source": "package/luci-theme-zwrt/root/usr/share/rpcd/ucode/zwrt-theme.uc"
-    },
-    {
-      "path": "/etc/config/zwrt",
-      "build_source": "package/luci-theme-zwrt/root/etc/config/zwrt"
-    },
-    {
-      "path": "/etc/uci-defaults/30_luci-theme-zwrt",
-      "build_source": "package/luci-theme-zwrt/root/etc/uci-defaults/30_luci-theme-zwrt",
-      "executable": true
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-theme-zwrt",
-      "build_source": "package/luci-theme-zwrt/root/lib/upgrade/keep.d/luci-theme-zwrt"
     },
     {
       "path": "/lib/wifi/mac80211.uc",
       "build_source": "package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
     },
     {
-      "path": "/etc/config/turboacc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/etc/config/turboacc"
-    },
-    {
-      "path": "/etc/init.d/turboacc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/etc/init.d/turboacc",
-      "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/90-zwrt-turboacc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/etc/uci-defaults/90-zwrt-turboacc",
-      "executable": true
-    },
-    {
-      "path": "/etc/hotplug.d/iface/91-zwrt-turboacc-ft",
-      "build_source": "package/luci-app-zwrt-turboacc/root/etc/hotplug.d/iface/91-zwrt-turboacc-ft"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-turboacc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/lib/upgrade/keep.d/luci-app-zwrt-turboacc"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
-      "luci_view_entry": "admin/network/zwrt-turboacc",
-      "luci_view_build_root": "package/luci-app-zwrt-turboacc/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-turboacc.json",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/rpcd/acl.d/luci-app-zwrt-turboacc.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-turboacc.uc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/rpcd/ucode/zwrt-turboacc.uc"
-    },
-    {
-      "path": "/usr/share/ucitrack/luci-app-zwrt-turboacc.json",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/ucitrack/luci-app-zwrt-turboacc.json"
-    },
-    {
-      "path": "/usr/share/ucode/zwrt_turboacc/core.uc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/ucode/zwrt_turboacc/core.uc"
-    },
-    {
-      "path": "/usr/share/ucode/zwrt_turboacc/main.uc",
-      "build_source": "package/luci-app-zwrt-turboacc/root/usr/share/ucode/zwrt_turboacc/main.uc",
-      "executable": true
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-turboacc/overview.js",
-      "build_source": "package/luci-app-zwrt-turboacc/htdocs/luci-static/resources/view/zwrt-turboacc/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-turboacc/overview.css",
-      "build_source": "package/luci-app-zwrt-turboacc/htdocs/luci-static/resources/view/zwrt-turboacc/overview.css"
-    },
-    {
       "path": "/etc/rc.d/S90turboacc",
-      "executable": true
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-wizard/modal.js",
-      "build_source": "package/luci-app-zwrt-wizard/htdocs/luci-static/resources/zwrt-wizard/modal.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-wizard/wizard.css",
-      "build_source": "package/luci-app-zwrt-wizard/htdocs/luci-static/resources/zwrt-wizard/wizard.css"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-wizard/launcher.js",
-      "build_source": "package/luci-app-zwrt-wizard/htdocs/luci-static/resources/view/zwrt-wizard/launcher.js"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-wizard.json",
-      "build_source": "package/luci-app-zwrt-wizard/root/usr/share/luci/menu.d/luci-app-zwrt-wizard.json",
-      "luci_view_entry": "admin/system/zwrt-wizard",
-      "luci_view_build_root": "package/luci-app-zwrt-wizard/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-wizard.json",
-      "build_source": "package/luci-app-zwrt-wizard/root/usr/share/rpcd/acl.d/luci-app-zwrt-wizard.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-wizard.uc",
-      "build_source": "package/luci-app-zwrt-wizard/root/usr/share/rpcd/ucode/zwrt-wizard.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_wizard",
-      "build_source": "package/luci-app-zwrt-wizard/root/etc/config/zwrt_wizard"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-wizard",
-      "build_source": "package/luci-app-zwrt-wizard/root/lib/upgrade/keep.d/luci-app-zwrt-wizard"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-behav/overview.js",
-      "build_source": "package/luci-app-zwrt-behav/htdocs/luci-static/resources/view/zwrt-behav/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-behav/overview.css",
-      "build_source": "package/luci-app-zwrt-behav/htdocs/luci-static/resources/view/zwrt-behav/overview.css"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-behav.json",
-      "build_source": "package/luci-app-zwrt-behav/root/usr/share/luci/menu.d/luci-app-zwrt-behav.json",
-      "luci_view_entry": "admin/network/zwrt-behav",
-      "luci_view_build_root": "package/luci-app-zwrt-behav/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-behav.json",
-      "build_source": "package/luci-app-zwrt-behav/root/usr/share/rpcd/acl.d/luci-app-zwrt-behav.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-behav.uc",
-      "build_source": "package/luci-app-zwrt-behav/root/usr/share/rpcd/ucode/zwrt-behav.uc"
-    },
-    {
-      "path": "/usr/sbin/zwrt-behav",
-      "build_source": "package/luci-app-zwrt-behav/root/usr/sbin/zwrt-behav",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/zwrt-behav",
-      "build_source": "package/luci-app-zwrt-behav/root/etc/init.d/zwrt-behav",
       "executable": true
     },
     {
@@ -879,227 +419,12 @@
       "executable": true
     },
     {
-      "path": "/etc/config/zwrt_behav",
-      "build_source": "package/luci-app-zwrt-behav/root/etc/config/zwrt_behav"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-behav",
-      "build_source": "package/luci-app-zwrt-behav/root/lib/upgrade/keep.d/luci-app-zwrt-behav"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-files/overview.js",
-      "build_source": "package/luci-app-zwrt-files/htdocs/luci-static/resources/view/zwrt-files/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-files/overview.css",
-      "build_source": "package/luci-app-zwrt-files/htdocs/luci-static/resources/view/zwrt-files/overview.css"
-    },
-    {
-      "path": "/www/cgi-bin/zwrt-files-io",
-      "build_source": "package/luci-app-zwrt-files/root/www/cgi-bin/zwrt-files-io",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-files.json",
-      "build_source": "package/luci-app-zwrt-files/root/usr/share/luci/menu.d/luci-app-zwrt-files.json",
-      "luci_view_entry": "admin/system/zwrt-files",
-      "luci_view_build_root": "package/luci-app-zwrt-files/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-files.json",
-      "build_source": "package/luci-app-zwrt-files/root/usr/share/rpcd/acl.d/luci-app-zwrt-files.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-files.uc",
-      "build_source": "package/luci-app-zwrt-files/root/usr/share/rpcd/ucode/zwrt-files.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_files",
-      "build_source": "package/luci-app-zwrt-files/root/etc/config/zwrt_files"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-files",
-      "build_source": "package/luci-app-zwrt-files/root/lib/upgrade/keep.d/luci-app-zwrt-files"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-pbr/overview.js",
-      "build_source": "package/luci-app-zwrt-pbr/htdocs/luci-static/resources/view/zwrt-pbr/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-pbr/overview.css",
-      "build_source": "package/luci-app-zwrt-pbr/htdocs/luci-static/resources/view/zwrt-pbr/overview.css"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-pbr.json",
-      "build_source": "package/luci-app-zwrt-pbr/root/usr/share/luci/menu.d/luci-app-zwrt-pbr.json",
-      "luci_view_entry": "admin/network/zwrt-pbr",
-      "luci_view_build_root": "package/luci-app-zwrt-pbr/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-pbr.json",
-      "build_source": "package/luci-app-zwrt-pbr/root/usr/share/rpcd/acl.d/luci-app-zwrt-pbr.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-pbr.uc",
-      "build_source": "package/luci-app-zwrt-pbr/root/usr/share/rpcd/ucode/zwrt-pbr.uc"
-    },
-    {
-      "path": "/usr/sbin/zwrt-pbr",
-      "build_source": "package/luci-app-zwrt-pbr/root/usr/sbin/zwrt-pbr",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/zwrt-pbr",
-      "build_source": "package/luci-app-zwrt-pbr/root/etc/init.d/zwrt-pbr",
-      "executable": true
-    },
-    {
       "path": "/etc/rc.d/S94zwrt-pbr",
-      "executable": true
-    },
-    {
-      "path": "/etc/hotplug.d/iface/92-zwrt-pbr",
-      "build_source": "package/luci-app-zwrt-pbr/root/etc/hotplug.d/iface/92-zwrt-pbr"
-    },
-    {
-      "path": "/etc/config/zwrt_pbr",
-      "build_source": "package/luci-app-zwrt-pbr/root/etc/config/zwrt_pbr"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-pbr",
-      "build_source": "package/luci-app-zwrt-pbr/root/lib/upgrade/keep.d/luci-app-zwrt-pbr"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-ai/drawer.js",
-      "build_source": "package/luci-app-zwrt-ai/htdocs/luci-static/resources/zwrt-ai/drawer.js"
-    },
-    {
-      "path": "/www/luci-static/resources/zwrt-ai/ai.css",
-      "build_source": "package/luci-app-zwrt-ai/htdocs/luci-static/resources/zwrt-ai/ai.css"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-ai/overview.js",
-      "build_source": "package/luci-app-zwrt-ai/htdocs/luci-static/resources/view/zwrt-ai/overview.js"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-ai.json",
-      "build_source": "package/luci-app-zwrt-ai/root/usr/share/luci/menu.d/luci-app-zwrt-ai.json",
-      "luci_view_entry": "admin/system/zwrt-ai",
-      "luci_view_build_root": "package/luci-app-zwrt-ai/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-ai.json",
-      "build_source": "package/luci-app-zwrt-ai/root/usr/share/rpcd/acl.d/luci-app-zwrt-ai.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-ai.uc",
-      "build_source": "package/luci-app-zwrt-ai/root/usr/share/rpcd/ucode/zwrt-ai.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_ai",
-      "build_source": "package/luci-app-zwrt-ai/root/etc/config/zwrt_ai"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-ai",
-      "build_source": "package/luci-app-zwrt-ai/root/lib/upgrade/keep.d/luci-app-zwrt-ai"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-store/overview.js",
-      "build_source": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view/zwrt-store/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-store/overview.css",
-      "build_source": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view/zwrt-store/overview.css"
-    },
-    {
-      "path": "/usr/sbin/zwrt-store",
-      "build_source": "package/luci-app-zwrt-store/root/usr/sbin/zwrt-store",
-      "executable": true
-    },
-    {
-      "path": "/www/cgi-bin/zwrt-store-upload",
-      "build_source": "package/luci-app-zwrt-store/root/www/cgi-bin/zwrt-store-upload",
-      "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/99-zwrt-store",
-      "build_source": "package/luci-app-zwrt-store/root/etc/uci-defaults/99-zwrt-store",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/zwrt-store/catalog.json",
-      "build_source": "package/luci-app-zwrt-store/root/usr/share/zwrt-store/catalog.json"
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-store.json",
-      "build_source": "package/luci-app-zwrt-store/root/usr/share/luci/menu.d/luci-app-zwrt-store.json",
-      "luci_view_entry": "admin/zwrt-store",
-      "luci_view_build_root": "package/luci-app-zwrt-store/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-store.json",
-      "build_source": "package/luci-app-zwrt-store/root/usr/share/rpcd/acl.d/luci-app-zwrt-store.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-store.uc",
-      "build_source": "package/luci-app-zwrt-store/root/usr/share/rpcd/ucode/zwrt-store.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_store",
-      "build_source": "package/luci-app-zwrt-store/root/etc/config/zwrt_store"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-store",
-      "build_source": "package/luci-app-zwrt-store/root/lib/upgrade/keep.d/luci-app-zwrt-store"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fix/overview.js",
-      "build_source": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view/zwrt-fix/overview.js"
-    },
-    {
-      "path": "/www/luci-static/resources/view/zwrt-fix/overview.css",
-      "build_source": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view/zwrt-fix/overview.css"
-    },
-    {
-      "path": "/usr/sbin/zwrt-fix",
-      "build_source": "package/luci-app-zwrt-fix/root/usr/sbin/zwrt-fix",
-      "executable": true
-    },
-    {
-      "path": "/etc/init.d/zwrt-fix",
-      "build_source": "package/luci-app-zwrt-fix/root/etc/init.d/zwrt-fix",
       "executable": true
     },
     {
       "path": "/etc/rc.d/S96zwrt-fix",
       "executable": true
-    },
-    {
-      "path": "/etc/uci-defaults/99-zwrt-fix",
-      "build_source": "package/luci-app-zwrt-fix/root/etc/uci-defaults/99-zwrt-fix",
-      "executable": true
-    },
-    {
-      "path": "/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
-      "build_source": "package/luci-app-zwrt-fix/root/usr/share/luci/menu.d/luci-app-zwrt-fix.json",
-      "luci_view_entry": "admin/system/zwrt-fix",
-      "luci_view_build_root": "package/luci-app-zwrt-fix/htdocs/luci-static/resources/view"
-    },
-    {
-      "path": "/usr/share/rpcd/acl.d/luci-app-zwrt-fix.json",
-      "build_source": "package/luci-app-zwrt-fix/root/usr/share/rpcd/acl.d/luci-app-zwrt-fix.json"
-    },
-    {
-      "path": "/usr/share/rpcd/ucode/zwrt-fix.uc",
-      "build_source": "package/luci-app-zwrt-fix/root/usr/share/rpcd/ucode/zwrt-fix.uc"
-    },
-    {
-      "path": "/etc/config/zwrt_fix",
-      "build_source": "package/luci-app-zwrt-fix/root/etc/config/zwrt_fix"
-    },
-    {
-      "path": "/lib/upgrade/keep.d/luci-app-zwrt-fix",
-      "build_source": "package/luci-app-zwrt-fix/root/lib/upgrade/keep.d/luci-app-zwrt-fix"
     }
   ],
   "forbidden_files": [

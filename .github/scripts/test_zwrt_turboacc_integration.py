@@ -76,11 +76,14 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
     def test_fast_repack_stages_external_zwrt_turboacc_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         prefix = "package/luci-app-zwrt-turboacc/"
-        ta_items = [
-            item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(prefix)
-        ]
-        self.assertEqual(len(ta_items), 13)
+        sample_rels = (
+            "root/etc/init.d/turboacc",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-turboacc.json",
+            "root/usr/share/rpcd/ucode/zwrt-turboacc.uc",
+            "root/usr/share/ucode/zwrt_turboacc/core.uc",
+            "root/usr/share/ucode/zwrt_turboacc/main.uc",
+            "htdocs/luci-static/resources/view/zwrt-turboacc/overview.js",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -95,8 +98,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
 
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-app-zwrt-turboacc\n", encoding="utf-8")
-            for item in ta_items:
-                rel = item["build_source"].removeprefix(prefix)
+            for rel in sample_rels:
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -133,7 +135,7 @@ class ZwrtTurboaccIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-turboacc", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 13)
+            self.assertEqual(len(info_latest["files"]), len(sample_rels))
             self.assertEqual(
                 (ov_latest / "usr/share/ucode/zwrt_turboacc/core.uc").read_text(encoding="utf-8"),
                 "// v2\n",

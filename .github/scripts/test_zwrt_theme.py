@@ -54,39 +54,11 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
         self.assertIn("luci-theme-zwrt", profile["required_packages"])
         self.assertIn("luci-app-zwrt-dash", profile["required_packages"])
 
-        by_path = {item["path"]: item for item in profile["required_files"]}
-        for path, expected_build_src in (
-            ("/usr/share/ucode/luci/template/themes/zwrt/header.ut", "package/luci-theme-zwrt/ucode/template/themes/zwrt/header.ut"),
-            ("/usr/share/ucode/luci/template/themes/zwrt/footer.ut", "package/luci-theme-zwrt/ucode/template/themes/zwrt/footer.ut"),
-            ("/usr/share/ucode/luci/template/themes/zwrt/sysauth.ut", "package/luci-theme-zwrt/ucode/template/themes/zwrt/sysauth.ut"),
-            ("/usr/share/ucode/luci/zwrt/config.uc", "package/luci-theme-zwrt/root/usr/share/ucode/luci/zwrt/config.uc"),
-            ("/www/luci-static/resources/menu-zwrt.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js"),
-            ("/www/luci-static/resources/menu-zwrt.js.gz", "package/luci-theme-zwrt/htdocs/luci-static/resources/menu-zwrt.js.gz"),
-            ("/www/luci-static/zwrt/zwrt.min.css", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css"),
-            ("/www/luci-static/zwrt/zwrt.min.css.gz", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zwrt.min.css.gz"),
-            ("/www/luci-static/zwrt/zw-ui.js.gz", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/zw-ui.js.gz"),
-            ("/www/luci-static/resources/view/zwrt/settings.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/settings.js"),
-            ("/www/luci-static/resources/view/zwrt/firewall.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/view/zwrt/firewall.js"),
-            ("/www/luci-static/resources/zwrt-theme/fw-audit.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/fw-audit.js"),
-            ("/www/luci-static/resources/zwrt-theme/nft-model.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-model.js"),
-            ("/www/luci-static/resources/zwrt-theme/nft-flow.js", "package/luci-theme-zwrt/htdocs/luci-static/resources/zwrt-theme/nft-flow.js"),
-            ("/www/luci-static/zwrt/css/firewall.css", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/firewall.css"),
-            ("/www/luci-static/zwrt/css/icons.css", "package/luci-theme-zwrt/htdocs/luci-static/zwrt/css/icons.css"),
-            ("/usr/share/luci/menu.d/luci-theme-zwrt.json", "package/luci-theme-zwrt/root/usr/share/luci/menu.d/luci-theme-zwrt.json"),
-            ("/usr/share/rpcd/acl.d/luci-theme-zwrt.json", "package/luci-theme-zwrt/root/usr/share/rpcd/acl.d/luci-theme-zwrt.json"),
-            ("/usr/share/rpcd/ucode/zwrt-theme.uc", "package/luci-theme-zwrt/root/usr/share/rpcd/ucode/zwrt-theme.uc"),
-            ("/etc/config/zwrt", "package/luci-theme-zwrt/root/etc/config/zwrt"),
-            ("/etc/uci-defaults/30_luci-theme-zwrt", "package/luci-theme-zwrt/root/etc/uci-defaults/30_luci-theme-zwrt"),
-            ("/lib/upgrade/keep.d/luci-theme-zwrt", "package/luci-theme-zwrt/root/lib/upgrade/keep.d/luci-theme-zwrt"),
-        ):
-            self.assertIn(path, by_path)
-            self.assertEqual(by_path[path].get("build_source"), expected_build_src)
-            self.assertNotIn("source", by_path[path])
-
-        menu_entry = by_path["/usr/share/luci/menu.d/luci-theme-zwrt.json"]
-        self.assertEqual(menu_entry.get("luci_view_entry"), "admin/system/zwrt")
-        self.assertEqual(menu_entry.get("luci_view_build_root"), "package/luci-theme-zwrt/htdocs/luci-static/resources/view")
-        self.assertTrue(by_path["/etc/uci-defaults/30_luci-theme-zwrt"].get("executable"))
+        roots_by_key = {item["key"]: item for item in profile["required_plugin_roots"]}
+        self.assertIn("zwrt", roots_by_key)
+        self.assertEqual(roots_by_key["zwrt"]["build_root"], "package/luci-theme-zwrt")
+        self.assertEqual(roots_by_key["zwrt"]["menu_path"], "/usr/share/luci/menu.d/luci-theme-zwrt.json")
+        self.assertEqual(roots_by_key["zwrt"]["luci_view_entry"], "admin/system/zwrt")
 
         ap_cfg = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-theme-zwrt=y", ap_cfg)
@@ -143,11 +115,16 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
     def test_fast_repack_stages_external_zwrt_theme_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         prefix = "package/luci-theme-zwrt/"
-        zwrt_items = [
-            item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(prefix)
-        ]
-        self.assertEqual(len(zwrt_items), 37)
+        sample_rels = (
+            "ucode/template/themes/zwrt/header.ut",
+            "ucode/template/themes/zwrt/footer.ut",
+            "ucode/template/themes/zwrt/sysauth.ut",
+            "root/usr/share/ucode/luci/zwrt/config.uc",
+            "root/usr/share/luci/menu.d/luci-theme-zwrt.json",
+            "root/usr/share/rpcd/ucode/zwrt-theme.uc",
+            "root/etc/uci-defaults/30_luci-theme-zwrt",
+            "htdocs/luci-static/zwrt/css/tokens.css",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -162,8 +139,7 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
 
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-theme-zwrt\n", encoding="utf-8")
-            for item in zwrt_items:
-                rel = item["build_source"].removeprefix(prefix)
+            for rel in sample_rels:
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -171,8 +147,9 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             git("commit", "-qm", "v1")
             sha_v1 = git("rev-parse", "HEAD")
 
-            # Commit v2 updates tokens.css cleanly
+            # Commit v2 updates tokens.css cleanly and adds a brand-new CSS asset without editing AP3000M.json
             (remote / "htdocs/luci-static/zwrt/css/tokens.css").write_text("v2:tokens\n", encoding="utf-8")
+            (remote / "htdocs/luci-static/zwrt/css/motion.css").write_text("v2:motion\n", encoding="utf-8")
             git("add", ".")
             git("commit", "-qm", "v2")
             sha_v2 = git("rev-parse", "HEAD")
@@ -201,15 +178,19 @@ class ZwrtThemeIntegrationTests(unittest.TestCase):
             self.assertEqual(info_base["files"], [])
             self.assertIsNone(info_base["commit"])
 
-            # 2. latest mode overlays v2 and sets +x on 30_luci-theme-zwrt
+            # 2. latest mode overlays v2 (including newly added motion.css!) and sets +x on 30_luci-theme-zwrt
             ov_latest = root / "ov-latest"
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 37)
+            self.assertEqual(len(info_latest["files"]), len(sample_rels) + 1)
             self.assertEqual(
                 (ov_latest / "www/luci-static/zwrt/css/tokens.css").read_text(encoding="utf-8"),
                 "v2:tokens\n",
+            )
+            self.assertEqual(
+                (ov_latest / "www/luci-static/zwrt/css/motion.css").read_text(encoding="utf-8"),
+                "v2:motion\n",
             )
             self.assertTrue((ov_latest / "www/luci-static/zwrt/wallpapers").is_dir())
             if os.name != "nt":

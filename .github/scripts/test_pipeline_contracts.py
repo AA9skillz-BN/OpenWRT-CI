@@ -230,6 +230,70 @@ class PipelineTests(unittest.TestCase):
                      self.assertRaisesRegex(ValueError, err):
                     device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=tree)
 
+    def test_verify_payload_expands_required_plugin_roots_with_tree_and_checks_menus_without_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tree = root / "tree"
+            pkg = tree / "package/luci-app-demo"
+            menu_rel = "usr/share/luci/menu.d/luci-app-demo.json"
+            view_rel = "www/luci-static/resources/view/demo/overview.js"
+            menu_bytes = json.dumps({
+                "admin/system/demo": {"action": {"type": "view", "path": "demo/overview"}}
+            }).encode("utf-8")
+            view_bytes = b"'use strict';\n"
+            (pkg / "root" / menu_rel).parent.mkdir(parents=True)
+            (pkg / "root" / menu_rel).write_bytes(menu_bytes)
+            (pkg / "htdocs/luci-static/resources/view/demo").mkdir(parents=True)
+            (pkg / "htdocs/luci-static/resources/view/demo/overview.js").write_bytes(view_bytes)
+            image = root / "image.tar"
+            with tarfile.open(image, "w") as archive:
+                for name in ("kernel", "root"):
+                    item = tarfile.TarInfo("sysupgrade-device/" + name)
+                    item.size = 4
+                    archive.addfile(item, io.BytesIO(b"test"))
+            data = {
+                "required_files": [],
+                "required_plugin_roots": [{
+                    "key": "demo",
+                    "build_root": "package/luci-app-demo",
+                    "menu_path": "/" + menu_rel,
+                    "luci_view_entry": "admin/system/demo",
+                }],
+                "build_tag_file": "/etc/build.tag",
+            }
+
+            def fake_unsquash(cmd, check=True):
+                if cmd[0] == "unsquashfs":
+                    dest = Path(cmd[cmd.index("-d") + 1])
+                    for target in cmd[cmd.index("-d") + 3:]:
+                        out = dest / target
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        if target == menu_rel:
+                            out.write_bytes(menu_bytes)
+                        elif target == view_rel:
+                            out.write_bytes(view_bytes)
+                        elif target == "etc/build.tag":
+                            out.write_text("tag-1\n", encoding="utf-8")
+
+            env = {"WRT_RELEASE_TAG": "tag-1"}
+            with tarfile.open(image) as archive, patch.dict(os.environ, env), \
+                 patch.object(device_image, "output", side_effect=["config-1", "fdt-1", "kernel-1 fdt-1"]), \
+                 patch.object(device_image, "check_dtb", return_value=["airpi,ap3000m"]), \
+                 patch.object(device_image.subprocess, "run", side_effect=fake_unsquash):
+                device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=tree)
+            report_with_tree = json.loads((root / "verified-payload.json").read_text(encoding="utf-8"))
+            self.assertIn(menu_rel, report_with_tree["verified_files"])
+            self.assertIn(view_rel, report_with_tree["verified_files"])
+
+            with tarfile.open(image) as archive, patch.dict(os.environ, env), \
+                 patch.object(device_image, "output", side_effect=["config-1", "fdt-1", "kernel-1 fdt-1"]), \
+                 patch.object(device_image, "check_dtb", return_value=["airpi,ap3000m"]), \
+                 patch.object(device_image.subprocess, "run", side_effect=fake_unsquash):
+                device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=None)
+            report_no_tree = json.loads((root / "verified-payload.json").read_text(encoding="utf-8"))
+            self.assertIn(menu_rel, report_no_tree["verified_files"])
+            self.assertIn(view_rel, report_no_tree["verified_files"])
+
 
 if __name__ == "__main__":
     unittest.main()

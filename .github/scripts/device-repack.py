@@ -210,7 +210,7 @@ def stage_external_plugin(
     if mode not in VALID_PLUGIN_MODES:
         raise ValueError(f"unsupported {lock_key} mode: {mode}")
     if mode == "base":
-        return {"key": lock_key, "mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": []}
+        return {"key": lock_key, "mode": "base", "requested_mode": "base", "commit": None, "fallback": False, "files": [], "staged_entries": []}
 
     repo = Path(repo)
     overlay = Path(overlay)
@@ -244,10 +244,20 @@ def stage_external_plugin(
             validate(repo, device, lock_key, tree)
 
         staged = []
-        for item in profile["required_files"]:
+        staged_entries = []
+        plugin_root_spec = next(
+            (spec for spec in profile.get("required_plugin_roots") or () if spec.get("key") == lock_key),
+            None,
+        )
+        if plugin_root_spec is not None:
+            candidate_items = device_assets.expand_plugin_root_files(tree, plugin_root_spec)
+        else:
+            candidate_items = [
+                item for item in profile["required_files"]
+                if item.get("build_source", "").startswith(prefix)
+            ]
+        for item in candidate_items:
             bs = item.get("build_source", "")
-            if not bs.startswith(prefix):
-                continue
             src = tree / bs
             if not src.is_file():
                 raise FileNotFoundError(f"Missing {lock_key} build_source file: {bs}")
@@ -257,6 +267,12 @@ def stage_external_plugin(
             if os.name != "nt":
                 dst.chmod(0o755 if item.get("executable") else 0o644)
             staged.append(item["path"])
+            entry_meta = {"path": item["path"]}
+            if item.get("executable"):
+                entry_meta["executable"] = True
+            if item.get("luci_view_entry"):
+                entry_meta["luci_view_entry"] = item["luci_view_entry"]
+            staged_entries.append(entry_meta)
         for extra_dir in lock.get("repack_dirs", ()):
             (overlay / extra_dir.lstrip("/")).mkdir(parents=True, exist_ok=True)
         if lock_key == "zwrt-ota":
@@ -282,6 +298,7 @@ def stage_external_plugin(
         "locked_commit": lock["commit"],
         "fallback": fallback,
         "files": staged,
+        "staged_entries": staged_entries,
     }
 
 
@@ -462,7 +479,7 @@ def write_ota_metadata(
     return sha256
 
 
-def verify_repacked_image(repo, image_path, tag, *, device="AP3000M", manifest_path=None, fwtool_path=None, overlay_dir=None):
+def verify_repacked_image(repo, image_path, tag, *, device="AP3000M", manifest_path=None, fwtool_path=None, overlay_dir=None, plugins_meta=None):
     """Run required_packages, fwtool metadata, and device_image payload checks for any ZWRT profile."""
     import device_image
 
@@ -497,8 +514,9 @@ def verify_repacked_image(repo, image_path, tag, *, device="AP3000M", manifest_p
         if meta.get("version", {}).get("target") != target_rel:
             raise ValueError(f"repacked image metadata has wrong target: {meta.get('version')}")
 
-    repack_profile = dict(profile)
+    repack_profile = {k: v for k, v in profile.items() if k != "required_plugin_roots"}
     repack_items = []
+    seen_paths = set()
     for item in profile["required_files"]:
         cleaned = {k: v for k, v in item.items() if k not in ("build_source", "luci_view_build_root")}
         bs = item.get("build_source", "")
@@ -507,6 +525,35 @@ def verify_repacked_image(repo, image_path, tag, *, device="AP3000M", manifest_p
             if (overlay_root / rel).is_file():
                 cleaned["build_source"] = rel
         repack_items.append(cleaned)
+        seen_paths.add(cleaned["path"])
+    if isinstance(plugins_meta, dict):
+        for entry in plugins_meta.values():
+            if not isinstance(entry, dict) or not entry.get("commit"):
+                continue
+            for staged_item in entry.get("staged_entries") or ():
+                path = staged_item["path"]
+                if path in seen_paths:
+                    continue
+                rel = path.lstrip("/")
+                item = {"path": path}
+                if staged_item.get("executable"):
+                    item["executable"] = True
+                if overlay_root is not None and (overlay_root / rel).is_file():
+                    item["build_source"] = rel
+                if staged_item.get("luci_view_entry"):
+                    item["luci_view_entry"] = staged_item["luci_view_entry"]
+                    if overlay_root is not None:
+                        item["luci_view_build_root"] = "www/luci-static/resources/view"
+                repack_items.append(item)
+                seen_paths.add(path)
+    for spec in profile.get("required_plugin_roots") or ():
+        menu_path = spec.get("menu_path")
+        if menu_path and menu_path not in seen_paths:
+            menu_item = {"path": menu_path}
+            if spec.get("luci_view_entry"):
+                menu_item["luci_view_entry"] = spec["luci_view_entry"]
+            repack_items.append(menu_item)
+            seen_paths.add(menu_path)
     repack_profile["required_files"] = repack_items
 
     if profile.get("image_format", "sysupgrade-tar") != "sysupgrade-tar":
@@ -595,6 +642,7 @@ def main():
     p_verify.add_argument("--manifest", type=Path, default=None)
     p_verify.add_argument("--fwtool", type=Path, default=None)
     p_verify.add_argument("--overlay-dir", type=Path, default=None)
+    p_verify.add_argument("--plugins-meta", type=Path, default=None)
 
     p_ib = sub.add_parser("patch-ib")
     p_ib.add_argument("--device", default=os.environ.get("WRT_PROFILE", "AP3000M"))
@@ -693,6 +741,9 @@ def main():
         )
         print(f"Generated OTA metadata, provenance and sha256sums for {args.image.name} (sha256={digest[:16]}...)")
     elif args.cmd == "verify":
+        plugins_info = None
+        if args.plugins_meta is not None and args.plugins_meta.is_file():
+            plugins_info = json.loads(args.plugins_meta.read_text(encoding="utf-8"))
         evidence = verify_repacked_image(
             args.repo,
             args.image,
@@ -701,6 +752,7 @@ def main():
             manifest_path=args.manifest,
             fwtool_path=args.fwtool,
             overlay_dir=args.overlay_dir,
+            plugins_meta=plugins_info,
         )
         print(f"Verified repacked {args.device} image DTB {evidence['dtb_compatible']} and {len(evidence['verified_files'])} files.")
     elif args.cmd == "patch-ib":

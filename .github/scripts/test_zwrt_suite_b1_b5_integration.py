@@ -77,7 +77,7 @@ class ZwrtSuiteB1B5IntegrationTests(unittest.TestCase):
         locks = json.loads((REPO / "Profiles/packages.lock.json").read_text(encoding="utf-8"))
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
-        by_path = {item["path"]: item for item in profile["required_files"]}
+        roots_by_key = {item["key"]: item for item in profile["required_plugin_roots"]}
 
         for dep in ("tc-tiny", "kmod-sched-core", "ksmbd-server"):
             self.assertIn(dep, profile["required_packages"])
@@ -98,16 +98,10 @@ class ZwrtSuiteB1B5IntegrationTests(unittest.TestCase):
                 self.assertIn(meta["pkg"], profile["required_packages"])
                 self.assertIn(f"CONFIG_PACKAGE_{meta['pkg']}=y", config)
 
-                menu_entry = by_path[meta["menu"]]
-                self.assertEqual(menu_entry["luci_view_entry"], meta["entry"])
-                self.assertEqual(
-                    menu_entry["luci_view_build_root"],
-                    f"package/{meta['pkg']}/htdocs/luci-static/resources/view",
-                )
-                for rel in meta["exec_paths"]:
-                    self.assertTrue(by_path["/" + rel].get("executable"), rel)
-                for rel in meta.get("non_exec_paths", ()):
-                    self.assertFalse(by_path["/" + rel].get("executable", False), rel)
+                root_spec = roots_by_key[key]
+                self.assertEqual(root_spec["build_root"], f"package/{meta['pkg']}")
+                self.assertEqual(root_spec["menu_path"], meta["menu"])
+                self.assertEqual(root_spec["luci_view_entry"], meta["entry"])
 
     def test_plugin_validator_validates_all_five_and_rejects_missing_or_double_dollar(self):
         for key, meta in SUITE.items():
@@ -138,11 +132,13 @@ class ZwrtSuiteB1B5IntegrationTests(unittest.TestCase):
         for key, meta in SUITE.items():
             with self.subTest(plugin=key), tempfile.TemporaryDirectory() as tmp:
                 prefix = f"package/{meta['pkg']}/"
-                items = [
-                    item for item in profile["required_files"]
-                    if item.get("build_source", "").startswith(prefix)
-                ]
-                self.assertEqual(len(items), meta["expected_count"], key)
+                _, required_rels = build.ZWRT_REQUIRED_FILES[key]
+                sample_rels = sorted({
+                    *(r for r in required_rels if r != "Makefile"),
+                    meta["probe_edit"],
+                    *(("root/" + p) for p in meta["exec_paths"]),
+                    *(("root/" + p) for p in meta.get("non_exec_paths", ())),
+                })
 
                 root = Path(tmp).resolve()
                 remote = root / f"remote-{key}"
@@ -156,8 +152,7 @@ class ZwrtSuiteB1B5IntegrationTests(unittest.TestCase):
 
                 git("init", "-q", "--initial-branch=main")
                 (remote / "Makefile").write_text(f"PKG_NAME:={meta['pkg']}\n", encoding="utf-8")
-                for item in items:
-                    rel = item["build_source"].removeprefix(prefix)
+                for rel in sample_rels:
                     p = remote / rel
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -189,7 +184,7 @@ class ZwrtSuiteB1B5IntegrationTests(unittest.TestCase):
                 ov_latest.mkdir()
                 info = repack.stage_external_plugin(fake_repo, ov_latest, key, device="AP3000M", mode="latest")
                 self.assertEqual(info["commit"], sha_v2)
-                self.assertEqual(len(info["files"]), meta["expected_count"])
+                self.assertEqual(len(info["files"]), len(sample_rels))
                 self.assertEqual((ov_latest / meta["probe_installed"]).read_text(encoding="utf-8"), "v2-updated\n")
                 for rel in meta.get("repack_dirs", ()):
                     self.assertTrue((ov_latest / rel).is_dir(), rel)

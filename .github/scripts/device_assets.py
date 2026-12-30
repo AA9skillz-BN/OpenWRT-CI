@@ -265,6 +265,85 @@ def write_ota_update_assets(repo, upload_dir, tag, name="AP3000M", *, ota_source
     return ota_dst, meta_dst
 
 
+PLUGIN_EXEC_PREFIXES = (
+    "/etc/init.d/",
+    "/etc/uci-defaults/",
+    "/usr/bin/",
+    "/usr/sbin/",
+    "/www/cgi-bin/",
+)
+
+
+def expand_plugin_root_files(tree, spec):
+    """Expand a plugin source directory (root/, htdocs/, ucode/) into required_files entries."""
+    tree = Path(tree)
+    build_root = spec["build_root"].strip("/")
+    pkg_dir = tree / build_root
+    if not pkg_dir.is_dir():
+        raise FileNotFoundError(f"Missing plugin build_root directory: {pkg_dir}")
+
+    exclude = set(spec.get("exclude_paths") or ())
+    force_exec = set(spec.get("executable_paths") or ())
+    force_non_exec = set(spec.get("non_executable_paths") or ())
+    menu_path = spec.get("menu_path")
+    luci_view_entry = spec.get("luci_view_entry")
+    luci_view_root = spec.get("luci_view_build_root") or f"{build_root}/htdocs/luci-static/resources/view"
+
+    entries = []
+    for subdir, target_prefix in (
+        ("root", "/"),
+        ("htdocs", "/www/"),
+        ("ucode", "/usr/share/ucode/luci/"),
+    ):
+        base = pkg_dir / subdir
+        if not base.is_dir():
+            continue
+        for file in sorted(base.rglob("*")):
+            if not file.is_file() or file.is_symlink():
+                continue
+            rel_parts = file.relative_to(base).parts
+            if any(part.startswith(".") or part == "__pycache__" for part in rel_parts):
+                continue
+            rel_posix = Path(*rel_parts).as_posix()
+            target_path = target_prefix + rel_posix
+            if target_path in exclude:
+                continue
+            item = {
+                "path": target_path,
+                "build_source": f"{build_root}/{subdir}/{rel_posix}",
+            }
+            if target_path not in force_non_exec and (
+                target_path in force_exec
+                or target_path.startswith(PLUGIN_EXEC_PREFIXES)
+                or (os.name != "nt" and bool(file.stat().st_mode & 0o111))
+            ):
+                item["executable"] = True
+            if menu_path and target_path == menu_path and luci_view_entry:
+                item["luci_view_entry"] = luci_view_entry
+                item["luci_view_build_root"] = luci_view_root
+            entries.append(item)
+    return entries
+
+
+def resolve_required_files(profile, tree=None):
+    """Merge explicit required_files with auto-expanded required_plugin_roots (or menu gates when tree is None)."""
+    items = [dict(item) for item in profile.get("required_files", ())]
+    seen = {item["path"] for item in items}
+    for spec in profile.get("required_plugin_roots") or ():
+        if tree is not None:
+            for item in expand_plugin_root_files(tree, spec):
+                if item["path"] not in seen:
+                    items.append(item)
+                    seen.add(item["path"])
+        elif spec.get("menu_path") and spec["menu_path"] not in seen:
+            entry = {"path": spec["menu_path"]}
+            if spec.get("luci_view_entry"):
+                entry["luci_view_entry"] = spec["luci_view_entry"]
+            items.append(entry)
+            seen.add(entry["path"])
+    return items
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)

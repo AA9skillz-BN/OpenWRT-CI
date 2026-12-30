@@ -36,13 +36,11 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
         self.assertIn("/www/luci-static/resources/view/ap3000m-dash/overview.js", profile["forbidden_files"])
         self.assertIn("/usr/share/rpcd/ucode/ap3000m-dash.uc", profile["forbidden_files"])
 
-        by_path = {item["path"]: item for item in profile["required_files"]}
-        menu_entry = by_path["/usr/share/luci/menu.d/luci-app-zwrt-dash.json"]
-        self.assertEqual(menu_entry["luci_view_entry"], "admin/status/dashboard")
-        self.assertEqual(menu_entry["luci_view_build_root"], "package/luci-app-zwrt-dash/htdocs/luci-static/resources/view")
-        self.assertTrue(by_path["/etc/uci-defaults/95-zwrt-dash"].get("executable"))
-        self.assertTrue(by_path["/usr/bin/zwrt-ledsched"].get("executable"))
-        self.assertTrue(by_path["/etc/init.d/zwrt-ledsched"].get("executable"))
+        roots_by_key = {item["key"]: item for item in profile["required_plugin_roots"]}
+        dash_root = roots_by_key["zwrt-dash"]
+        self.assertEqual(dash_root["build_root"], "package/luci-app-zwrt-dash")
+        self.assertEqual(dash_root["menu_path"], "/usr/share/luci/menu.d/luci-app-zwrt-dash.json")
+        self.assertEqual(dash_root["luci_view_entry"], "admin/status/dashboard")
 
         config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-dash=y", config)
@@ -85,11 +83,16 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
     def test_fast_repack_stages_external_zwrt_dash_and_auto_falls_back(self):
         profile = json.loads((REPO / "Profiles/AP3000M.json").read_text(encoding="utf-8"))
         prefix = "package/luci-app-zwrt-dash/"
-        dash_items = [
-            item for item in profile["required_files"]
-            if item.get("build_source", "").startswith(prefix)
-        ]
-        self.assertEqual(len(dash_items), 17)
+        sample_rels = (
+            "htdocs/luci-static/resources/view/zwrt-dash/overview.js",
+            "htdocs/luci-static/resources/zwrt_dash/motion.js",
+            "root/usr/share/luci/menu.d/luci-app-zwrt-dash.json",
+            "root/usr/share/rpcd/acl.d/luci-app-zwrt-dash.json",
+            "root/usr/share/rpcd/ucode/zwrt-dash.uc",
+            "root/etc/uci-defaults/95-zwrt-dash",
+            "root/usr/bin/zwrt-ledsched",
+            "root/etc/init.d/zwrt-ledsched",
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -104,8 +107,7 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
 
             git("init", "-q", "--initial-branch=main")
             (remote / "Makefile").write_text("PKG_NAME:=luci-app-zwrt-dash\n", encoding="utf-8")
-            for item in dash_items:
-                rel = item["build_source"].removeprefix(prefix)
+            for rel in sample_rels:
                 p = remote / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"v1:{rel}\n", encoding="utf-8")
@@ -142,11 +144,12 @@ class ZwrtDashIntegrationTests(unittest.TestCase):
             ov_latest.mkdir()
             info_latest = repack.stage_external_plugin(fake_repo, ov_latest, "zwrt-dash", device="AP3000M", mode="latest")
             self.assertEqual(info_latest["commit"], sha_v2)
-            self.assertEqual(len(info_latest["files"]), 17)
+            self.assertEqual(len(info_latest["files"]), len(sample_rels))
             self.assertEqual(
                 (ov_latest / "www/luci-static/resources/view/zwrt-dash/overview.js").read_text(encoding="utf-8"),
                 "// v2\n",
             )
+            self.assertTrue((ov_latest / "www/luci-static/resources/zwrt_dash/motion.js").is_file())
             if os.name != "nt":
                 self.assertTrue((ov_latest / "etc/uci-defaults/95-zwrt-dash").stat().st_mode & 0o111)
 

@@ -28,11 +28,13 @@ class ZwrtFm350IntegrationTests(unittest.TestCase):
         self.assertNotIn("fm350", profile.get("plugin_hooks") or {})
 
         by_path = {item["path"]: item for item in profile["required_files"]}
-        self.assertTrue(by_path["/usr/sbin/zwrt-usbnic"].get("executable"))
-        self.assertTrue(by_path["/usr/sbin/zwrt-wan-failover"].get("executable"))
-        self.assertTrue(by_path["/etc/init.d/zwrt-multiwan"].get("executable"))
-        self.assertIn("/etc/hotplug.d/net/95-zwrt-usbnic", by_path)
-        self.assertFalse(by_path["/etc/hotplug.d/net/95-zwrt-usbnic"].get("executable", False))
+        self.assertEqual(by_path["/usr/sbin/fm350d"]["elf_machine"], 183)
+        self.assertTrue(by_path["/usr/sbin/fm350d"].get("executable"))
+        roots_by_key = {item["key"]: item for item in profile["required_plugin_roots"]}
+        fm_root = roots_by_key["zwrt-fm350"]
+        self.assertEqual(fm_root["build_root"], "package/luci-app-zwrt-fm350")
+        self.assertEqual(fm_root["menu_path"], "/usr/share/luci/menu.d/luci-app-zwrt-fm350.json")
+        self.assertEqual(fm_root["luci_view_entry"], "admin/modem/fm350/overview")
 
         config = (REPO / "Devices/AP3000M/config.txt").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PACKAGE_luci-app-zwrt-fm350=y", config)
