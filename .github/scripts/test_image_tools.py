@@ -28,6 +28,11 @@ class ImageToolTests(unittest.TestCase):
             helper.chmod(0o755)
             (root / "etc/rc.d").mkdir(parents=True)
             (root / "etc/rc.d/S99helper").symlink_to("../../usr/sbin/device-helper")
+            (root / "etc/init.d").mkdir(parents=True)
+            unlisted_init = root / "etc/init.d/unlisted-svc"
+            unlisted_init.write_text("#!/bin/sh\nexit 0\n")
+            unlisted_init.chmod(0o755)
+            (root / "etc/rc.d/S98unlisted").symlink_to("../init.d/unlisted-svc")
             (root / "etc/device-build.tag").write_text("fixture-tag\n")
             (temp / "device.dts").write_text('''/dts-v1/;
 / {
@@ -74,7 +79,8 @@ class ImageToolTests(unittest.TestCase):
             data = {"supported_device": "example,nand-board", "ubi_reg": [0x5c0000, 0x1da40000],
                     "build_tag_file": "/etc/device-build.tag", "required_files": [
                         {"path": "/usr/sbin/device-helper", "source": "helper.sh", "executable": True},
-                        {"path": "/etc/rc.d/S99helper", "executable": True}]}
+                        {"path": "/etc/rc.d/S99helper", "executable": True},
+                        {"path": "/etc/rc.d/S98unlisted", "executable": True}]}
             with tarfile.open(image) as archive, patch.dict(os.environ, {"WRT_RELEASE_TAG": "fixture-tag"}):
                 verify_payload(archive, *archive.getmembers(), data, temp, temp)
             self.assertTrue((temp / "verified-payload.json").is_file())

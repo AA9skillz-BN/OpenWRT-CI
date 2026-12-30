@@ -290,6 +290,61 @@ class PipelineTests(unittest.TestCase):
             self.assertIn(menu_rel, report_no_tree["verified_files"])
             self.assertIn(view_rel, report_no_tree["verified_files"])
 
+    def test_symlink_required_file_extracts_target_and_rejects_broken_or_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / "image.tar"
+            with tarfile.open(image, "w") as archive:
+                for name in ("kernel", "root"):
+                    item = tarfile.TarInfo("sysupgrade-device/" + name)
+                    item.size = 4
+                    archive.addfile(item, io.BytesIO(b"test"))
+
+            # Simulate squashfs containing etc/rc.d/S99svc -> ../init.d/svc, where ONLY the symlink is in required_files.
+            def make_unsquash(include_target=True, link_target="../init.d/svc"):
+                def fake_unsquash(cmd, check=True):
+                    if cmd[0] != "unsquashfs":
+                        return
+                    dest = Path(cmd[cmd.index("-d") + 1])
+                    for target in cmd[cmd.index("-d") + 3:]:
+                        out = dest / target
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        if target == "etc/rc.d/S99svc":
+                            if out.is_symlink() or out.exists():
+                                out.unlink()
+                            out.symlink_to(link_target)
+                        elif target == "etc/init.d/svc" and include_target:
+                            out.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                            out.chmod(0o755)
+                        elif target == "etc/build.tag":
+                            out.write_text("tag-1\n", encoding="utf-8")
+                return fake_unsquash
+
+            data = {
+                "required_files": [{"path": "/etc/rc.d/S99svc", "executable": True}],
+                "build_tag_file": "/etc/build.tag",
+            }
+            env = {"WRT_RELEASE_TAG": "tag-1"}
+            with tarfile.open(image) as archive, patch.dict(os.environ, env), \
+                 patch.object(device_image, "output", side_effect=["config-1", "fdt-1", "kernel-1 fdt-1"]), \
+                 patch.object(device_image, "check_dtb", return_value=["airpi,ap3000m"]), \
+                 patch.object(device_image.subprocess, "run", side_effect=make_unsquash(True)):
+                device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=None)
+
+            with tarfile.open(image) as archive, patch.dict(os.environ, env), \
+                 patch.object(device_image, "output", side_effect=["config-1", "fdt-1", "kernel-1 fdt-1"]), \
+                 patch.object(device_image, "check_dtb", return_value=["airpi,ap3000m"]), \
+                 patch.object(device_image.subprocess, "run", side_effect=make_unsquash(False)), \
+                 self.assertRaisesRegex(ValueError, "rootfs missing required file"):
+                device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=None)
+
+            with tarfile.open(image) as archive, patch.dict(os.environ, env), \
+                 patch.object(device_image, "output", side_effect=["config-1", "fdt-1", "kernel-1 fdt-1"]), \
+                 patch.object(device_image, "check_dtb", return_value=["airpi,ap3000m"]), \
+                 patch.object(device_image.subprocess, "run", side_effect=make_unsquash(True, "../../../../etc/passwd")), \
+                 self.assertRaisesRegex(ValueError, "resolves outside rootfs"):
+                device_image.verify_payload(archive, *archive.getmembers(), data, REPO, root, tree=None)
+
 
 if __name__ == "__main__":
     unittest.main()

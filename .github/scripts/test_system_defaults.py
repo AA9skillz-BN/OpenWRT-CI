@@ -141,15 +141,11 @@ class Ap3000mDefaultsTests(unittest.TestCase):
                 self.assertTrue(required[path].get("executable"))
         self.assertIn("luci-app-zwrt-ota", profile["required_packages"])
         self.assertIn("zwrt-ota", profile["packages"])
-        self.assertEqual(
-            required["/usr/sbin/zwrt-ota"]["build_source"],
-            "package/luci-app-zwrt-ota/root/usr/sbin/zwrt-ota",
-        )
-        self.assertTrue(required["/etc/uci-defaults/99-zwrt-ota"].get("executable"))
-        self.assertEqual(
-            required["/usr/share/luci/menu.d/luci-app-zwrt-ota.json"]["luci_view_entry"],
-            "admin/system/zwrt-ota",
-        )
+        roots_by_key = {entry["key"]: entry for entry in profile.get("required_plugin_roots", ())}
+        self.assertEqual(roots_by_key["zwrt-ota"]["build_root"], "package/luci-app-zwrt-ota")
+        self.assertEqual(roots_by_key["zwrt-ota"]["menu_path"], "/usr/share/luci/menu.d/luci-app-zwrt-ota.json")
+        self.assertEqual(roots_by_key["zwrt-ota"]["luci_view_entry"], "admin/system/zwrt-ota")
+        self.assertTrue(required["/etc/rc.d/S99zwrt-ota-boot"].get("executable"))
         self.assertEqual(required["/bin/config_generate"]["build_source"], "package/base-files/files/bin/config_generate")
         self.assertEqual(required["/etc/config/dhcp"]["build_source"], "package/network/services/dnsmasq/files/dhcp.conf")
         tune_conf = (REPO / "Devices/AP3000M/files/net-tune/80-ap3000m-tune.conf").read_text(encoding="utf-8")

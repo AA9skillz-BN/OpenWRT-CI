@@ -65,6 +65,26 @@ def verify_payload(archive, kernel, root, data, repo, reports, tree=None):
         paths.append(data["build_tag_file"].lstrip("/"))
         extracted = temp / "root"
         subprocess.run(["unsquashfs", "-no-progress", "-d", str(extracted), str(root_file), *paths], check=True)
+        extracted_root = extracted.resolve()
+        extracted_paths = set(paths)
+        for _ in range(4):
+            extra_targets = []
+            for rel in sorted(extracted_paths):
+                candidate = extracted / rel
+                if candidate.is_symlink() and not candidate.exists():
+                    raw = os.readlink(candidate)
+                    if raw.startswith("/"):
+                        raise ValueError("required file resolves outside rootfs")
+                    target = (candidate.parent / raw).resolve()
+                    if not target.is_relative_to(extracted_root):
+                        raise ValueError("required file resolves outside rootfs")
+                    target_rel = target.relative_to(extracted_root).as_posix()
+                    if target_rel not in extracted_paths:
+                        extra_targets.append(target_rel)
+            if not extra_targets:
+                break
+            subprocess.run(["unsquashfs", "-no-progress", "-f", "-d", str(extracted), str(root_file), *extra_targets], check=True)
+            extracted_paths.update(extra_targets)
         for idx, item in enumerate(required_files):
             file = extracted / item["path"].lstrip("/")
             if not file.is_file() or file.stat().st_size == 0:
