@@ -111,7 +111,7 @@ class DraftTests(unittest.TestCase):
 
     @unittest.skipUnless(BASH and JQ, "bash and jq required")
     def test_publication_failure_cleanup_executes_only_for_its_own_unpublished_draft(self):
-        for wf_name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
+        for wf_name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
             workflow = yaml.safe_load((REPO_PATH / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
             steps = workflow["jobs"]["publish"]["steps"]
             mark = next(step for step in steps if step["name"] == "Mark pipeline draft ownership")

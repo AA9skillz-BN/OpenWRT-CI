@@ -12,7 +12,7 @@
 | AP3000M 机型渠道默认值（仓库、标签前缀、`asset_match`、构建标签路径与机型标识） | [Devices/AP3000M/files/zwrt-ota.env](../Devices/AP3000M/files/zwrt-ota.env) |
 | 多机型单一真源投放、软链、`sysupgrade.conf` 与 Release `zwrt-ota` 附件打包 | [device_assets.py](../.github/scripts/device_assets.py) + [private.sh](../Devices/AP3000M/hooks/private.sh) |
 | 必需包、OTA 开关和最终镜像文件校验要求 | [AP3000M.json](../Profiles/AP3000M.json) |
-| 独立发布与统一快速重打包门禁（支持 `ZWRT_PLUGINS_MODE` / `PLUGIN_OVERRIDES` 同步） | [DEVICE-CORE.yml](../.github/workflows/DEVICE-CORE.yml)、[SDK-IB-CORE.yml](../.github/workflows/SDK-IB-CORE.yml)、[FAST-REPACK.yml](../.github/workflows/FAST-REPACK.yml) |
+| 独立发布与统一快速重打包门禁（支持 `ZWRT_PLUGINS_MODE` / `PLUGIN_OVERRIDES` 同步） | [DEVICE-CORE.yml](../.github/workflows/DEVICE-CORE.yml)、[FAST-REPACK.yml](../.github/workflows/FAST-REPACK.yml) |
 
 设备使用说明见 [AP3000M 文档](AP3000M.md)；构建阶段与验证要求见 [构建流程](BUILD-PIPELINE.md)。
 
@@ -36,4 +36,4 @@
 
 * OTA 主进程保留 `set -u`；集成测试（`test_ota_mirrors.py`）拉取锁定版本的 `zwrt-ota` 与锁定 OpenWrt 配置库，在真实 BusyBox ash 下覆盖镜像顺序、直连回退、调用方状态隔离及摘要拒绝。
 * 独立插件仓库 CI 覆盖多机型 `/etc/zwrt-ota.env`、渠道过滤、`asset_match`、损坏/缺失摘要、离线回滚、刷前预检、脚本沙箱模拟运行、旧版 `ap3000m_ota` 平滑迁移、`ucode` RPC 契约及自更新 ABI/依赖守卫。
-* L1 快速重打包、L2 SDK+ImageBuilder 与 L3 完整源码构建均核对 `zwrt-ota` 适配校验、必需包与载荷字节。
+* 快速重打包（`FAST-REPACK.yml`）与完整源码构建（`DEVICE-CORE.yml`）均核对 `zwrt-ota` 适配校验、必需包与载荷字节。

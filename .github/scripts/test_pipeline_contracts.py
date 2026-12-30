@@ -64,19 +64,15 @@ class PipelineTests(unittest.TestCase):
             wf_path = REPO / profile_registry.workflow_path(name, prof)
             data = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
             self.assertTrue(
-                all(job["uses"].endswith(("/DEVICE-CORE.yml", "/SDK-IB-CORE.yml")) for job in data["jobs"].values()),
+                all(job["uses"].endswith("/DEVICE-CORE.yml") for job in data["jobs"].values()),
                 name,
             )
 
-    def test_sdk_ib_core_and_publish_jobs_preserve_isolation_and_profile_checkout(self):
-        sdk_core = yaml.safe_load((REPO / ".github/workflows/SDK-IB-CORE.yml").read_text(encoding="utf-8"))
-        builder = sdk_core["jobs"]["core"]
-        self.assertEqual(builder["permissions"], {"contents": "read", "actions": "read"})
-        for step in builder["steps"]:
-            self.assertNotIn("secrets.GITHUB_TOKEN", json.dumps(step))
-            if "checkout@" in step.get("uses", ""):
-                self.assertFalse(step["with"]["persist-credentials"])
-        for wf_name in ("DEVICE-CORE.yml", "SDK-IB-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
+    def test_publish_jobs_preserve_isolation_and_sdk_ib_core_removed(self):
+        self.assertFalse((REPO / ".github/workflows/SDK-IB-CORE.yml").exists())
+        self.assertFalse((REPO / ".github/scripts/sdk-ib-build.py").exists())
+        self.assertFalse((REPO / ".github/scripts/test_sdk_ib_build.py").exists())
+        for wf_name in ("DEVICE-CORE.yml", "RELEASE-EXISTING.yml", "FAST-REPACK.yml"):
             wf = yaml.safe_load((REPO / ".github/workflows" / wf_name).read_text(encoding="utf-8"))
             pub = wf["jobs"]["publish"]
             self.assertEqual(pub["permissions"], {"contents": "write", "actions": "read"}, wf_name)

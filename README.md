@@ -20,24 +20,20 @@
 
 | 机型 | 构建入口 | 构建轨道 | 默认源码 / 分支 | 默认后台 | Wi-Fi / 密码 | 详细说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| AirPi AP3000M | [AP3000M](.github/workflows/AP3000M.yml) | L3 源码（`DEVICE-CORE.yml`） | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) / `master` | `192.168.10.1` | `AP3000M` / `12345678` | [AP3000M](docs/AP3000M.md) |
+| AirPi AP3000M | [AP3000M](.github/workflows/AP3000M.yml) | 完整源码（`DEVICE-CORE.yml`） | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) / `master` | `192.168.10.1` | `AP3000M` / `12345678` | [AP3000M](docs/AP3000M.md) |
 
 新建无线配置时，国家码默认为 `CN`，2.4 GHz 使用 `HE20` + WPA2-PSK / CCMP，5 GHz 使用 `HE80` + WPA2/WPA3 混合模式（`sae-mixed`、`uapsd=0`）；默认搭载完整 ZWRT 独立套件（`luci-theme-zwrt` + `luci-app-zwrt-dash` + `luci-app-zwrt-ota` + `luci-app-zwrt-fancontrol` + `luci-app-zwrt-turboacc`，并保留官方 `Aurora` 主题备用）。保留配置升级时，后台地址和 Wi-Fi 等以恢复的用户配置为准。
 
-## 三层构建轨道与使用方法
+## 双轨构建与使用方法
 
-### 1. L1 统一极速重打包（`FAST-REPACK.yml`，1–3 分钟）
+### 1. 统一极速重打包（`FAST-REPACK.yml`，1–3 分钟）
 
-仅修改 `Devices/<DEVICE>/files/` 运行时脚本、外置 ZWRT 纯数据插件（`zwrt` / `zwrt-dash` / `zwrt-ota` / `zwrt-fancontrol` / `zwrt-turboacc`）或包增删时，无需重跑源码编译：
-进入 **Actions → FAST-REPACK → Run workflow**，选择 `DEVICE`（如 `AP3000M`），填入最近一次 `main` 绿灯构建的 `BASE_RUN_ID`（14 天内含 `imagebuilder-<DEVICE>-*` Artifact），通过 `ZWRT_PLUGINS_MODE`（默认 `auto`，亦可用 `PLUGIN_OVERRIDES` 如 `zwrt=locked,zwrt-dash=base` 单独覆写）同步 5 个 ZWRT 独立插件，经 `required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时走完整 `release-evidence.py` 隔离门禁发布。
+仅修改 `Devices/<DEVICE>/files/` 运行时脚本、外置 ZWRT 纯数据插件（`zwrt` / `zwrt-dash` / `zwrt-ota` / `zwrt-fancontrol` / `zwrt-turboacc` 等）或包增删时，无需重跑源码编译：
+进入 **Actions → FAST-REPACK → Run workflow**，选择 `DEVICE`（如 `AP3000M`），填入最近一次 `main` 绿灯构建的 `BASE_RUN_ID`（14 天内含 `imagebuilder-<DEVICE>-*` Artifact），通过 `ZWRT_PLUGINS_MODE`（默认 `auto`，亦可用 `PLUGIN_OVERRIDES` 如 `zwrt=locked,zwrt-dash=base` 单独覆写）同步 ZWRT 独立插件，经 `required_packages`、`fwtool -i` 及 FIT/DTB/squashfs 校验后出包；勾选 `PUBLISH=true` 时走完整 `release-evidence.py` 隔离门禁发布。
 
 > 注：修改内核、C/Rust 二进制或源码补丁（`system-defaults.py`、`wifi-defaults.py`、`kmod-*`、`fm350d`）时需运行对应机型的完整构建工作流。
 
-### 2. L2 官方 SDK + ImageBuilder 轨道（`SDK-IB-CORE.yml`，5–8 分钟）
-
-适用于未来新增的**上游已收录稳定分支机型**（如 ImmortalWrt / OpenWrt 稳定版 x86_64 软路由或常见 ARM 路由，无需改内核）：工作流从上游官方镜像拉取并按 `sha256sums` 精确核验官方 SDK 与 ImageBuilder，仅用 SDK 编译外置/ZWRT 插件（`.ipk`/`.apk`），再用官方 ImageBuilder 合成固件并复用与 `DEVICE-CORE.yml` 完全一致的隔离发布门禁与 `RELEASE-EXISTING.yml` 晋升链。
-
-### 3. L3 完整源码编译（`DEVICE-CORE.yml`，如 `AP3000M.yml`）
+### 2. 完整源码编译（`DEVICE-CORE.yml`，如 `AP3000M.yml`）
 
 适用于主线跟踪、需要源码补丁或非上游机型（通过 `Devices/<DEVICE>/target-patches/*.patch` 自动有序打补丁）。进入 **Actions → AP3000M → Run workflow**：
 
@@ -71,7 +67,7 @@
 | `latest` / `locked` | `auto` | 按源码模式处理 | 逐插件预检，遇适配不兼容时回退到锁提交 |
 
 * `SOURCE_MODE=locked` 要求 `SOURCE` / `BRANCH` 与 [sources.lock.json](Profiles/sources.lock.json) 一致；未启用的 `video` / `pon_*` / `routing` / `telephony` feeds 默认排除。
-* 需要把一次绿灯完整编译的版本更新回锁文件时，运行 [Refresh-Locks.yml](.github/workflows/Refresh-Locks.yml) 自动提交 PR，合并到 `main` 后自动触发完整 `Build logic checks`。
+* `main` 上正式发布成功的 `AP3000M` 构建会自动触发 [Refresh-Locks.yml](.github/workflows/Refresh-Locks.yml) 提 PR 刷新版本锁（也可随时手动运行指定 `RUN_ID`），合并到 `main` 后自动触发完整 `Build logic checks`。
 
 ## 构建流程与校验
 
@@ -111,15 +107,15 @@ zwrt-ota self-update                  # 从兼容的正式 Release 更新 CLI（
 
 | 位置 | 用途 |
 | --- | --- |
-| `.github/workflows/DEVICE-CORE.yml`、`SDK-IB-CORE.yml` | L3 源码编译与 L2 官方 SDK+ImageBuilder 公共可复用核心（构建与发布权限严格隔离） |
-| `.github/workflows/FAST-REPACK.yml` | L1 统一多机型极速重打包工作流（`DEVICE` 下拉选择 + 声明式同步全部 ZWRT 外置插件） |
+| `.github/workflows/DEVICE-CORE.yml` | 完整源码编译公共可复用核心（构建与发布权限严格隔离） |
+| `.github/workflows/FAST-REPACK.yml` | 统一多机型极速重打包工作流（`DEVICE` 下拉选择 + 声明式同步全部 ZWRT 外置插件） |
 | `.github/workflows/AP3000M.yml` | AP3000M 薄入口工作流（新增机型仅需新增对应薄入口与 `Profiles/` + `Devices/` 目录） |
 | `.github/workflows/Refresh-Locks.yml`、`RELEASE-EXISTING.yml` | 自动提 PR 刷新版本锁 & 将 `BUILD_ONLY` Artifact 晋升为正式 Release（支持全部声明机型） |
 | `.github/workflows/BUILD-CHECKS.yml`、`UPSTREAM-CANARY.yml`、`Auto-Clean.yml` | 双层回归门禁、每日上游锚点/插件巡检、按机型/渠道保留最近 3 版并回收失败草稿 |
 | `Profiles/<DEVICE>.json`、`Profiles/*.lock.json` | 声明式机型清单（平台/目标/必需包/外置插件/重打包插件/保留路径/软链）与版本锁 |
 | `Devices/<DEVICE>/` | 自包含机型目录：`config.txt`、`files/`（运行时脚本与 `zwrt-ota.env`）、`hooks/`（构建钩子）、`target-patches/`（非上游机型补丁） |
 | `Config/BASE.txt`、`Config/Features/`、`Scripts/` | 跨机型共享基础配置片段与公共上游修复脚本（`Settings.sh`、`Handles.sh`） |
-| `.github/scripts/` | `profile_registry.py`、`device_assets.py`、`device-build.py`、`device-repack.py`、`sdk-ib-build.py`、`apply-target-patches.py`、`openclash-core.py` 及双层测试套件 |
+| `.github/scripts/` | `profile_registry.py`、`device_assets.py`、`device-build.py`、`device-repack.py`、`apply-target-patches.py`、`openclash-core.py`、`prune_ci_caches.py` 及双层测试套件 |
 
 ## 刷机前核对
 

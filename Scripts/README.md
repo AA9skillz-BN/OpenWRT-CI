@@ -11,19 +11,19 @@
 | 跨机型共享基础与功能 Kconfig 片段 | `Config/BASE.txt`、`Config/Features/*.txt` |
 | 跨机型公共配置与上游修复脚本 | `Scripts/Settings.sh`、`Scripts/Handles.sh`（fail-fast） |
 | 独立 ZWRT 生态插件（5 仓库） | `AA9skillz-BN/luci-theme-zwrt`、`luci-app-zwrt-dash`、`luci-app-zwrt-ota`、`luci-app-zwrt-fancontrol`、`luci-app-zwrt-turboacc` |
-| 构建入口与三层可复用核心 | `.github/workflows/<DEVICE>.yml`、`DEVICE-CORE.yml`、`SDK-IB-CORE.yml`、`FAST-REPACK.yml` |
-| 机型发现、单一真源投放、多架构 OpenClash、非上游补丁与重打包引擎 | `.github/scripts/profile_registry.py`、`device_assets.py`、`device-build.py`、`device-repack.py`、`sdk-ib-build.py`、`apply-target-patches.py`、`openclash-core.py` |
+| 构建入口与双轨可复用核心 | `.github/workflows/<DEVICE>.yml`、`DEVICE-CORE.yml`、`FAST-REPACK.yml` |
+| 机型发现、单一真源投放、多架构 OpenClash、非上游补丁与重打包引擎 | `.github/scripts/profile_registry.py`、`device_assets.py`、`device-build.py`、`device-repack.py`、`apply-target-patches.py`、`openclash-core.py` |
 | 源码、插件与 Mihomo 内核锁 | `Profiles/sources.lock.json`、`Profiles/packages.lock.json`、`Profiles/openclash-core.lock.json` |
 
 ## 如何接入新机型（3 步零侵入）
 
-1. **创建声明文件 `Profiles/<NEW_DEVICE>.json`**：声明 `title`、`model_id`、`workflow`、`build_mode`（`sdk-ib` 或 `source`）、`target`、`subtarget`、`arch`、`openclash_arch`、`image_device`、`supported_device`、`required_packages`、`packages`、`repack_plugins`、`sysupgrade_keep`、`rc_symlinks` 等；所有核心脚本（`actions_evidence.py`、`release-cleanup.py`、`refresh-locks.py`、`upstream-canary.py`）会自动发现该机型，无需改核心代码。
+1. **创建声明文件 `Profiles/<NEW_DEVICE>.json`**：声明 `title`、`model_id`、`workflow`、`target`、`subtarget`、`arch`、`openclash_arch`、`image_device`、`supported_device`、`required_packages`、`packages`、`repack_plugins`、`required_plugin_roots`、`sysupgrade_keep`、`rc_symlinks` 等；所有核心脚本（`actions_evidence.py`、`release-cleanup.py`、`refresh-locks.py`、`upstream-canary.py`）会自动发现该机型，无需改核心代码。
 2. **创建自包含目录 `Devices/<NEW_DEVICE>/`**：
-   * `config.txt`（L3 源码模式必填）
+   * `config.txt`（源码编译配置）
    * `files/zwrt-ota.env` 及机型运行时脚本
    * `hooks/private.sh`（可选；若无钩子，`DEVICE-CORE.yml` 会自动直接调用 `device_assets.py stage-base-files`）
    * `target-patches/0001-*.patch`（仅非上游机型需要；`apply-target-patches.py` 会自动按字典序检验并应用）
-3. **新增薄入口 `.github/workflows/<NEW_DEVICE>.yml`**（调用 `SDK-IB-CORE.yml` 或 `DEVICE-CORE.yml`），并在 `.github/workflows/FAST-REPACK.yml` 的 `DEVICE` 下拉列表中加入机型名即可。
+3. **新增薄入口 `.github/workflows/<NEW_DEVICE>.yml`**（调用 `DEVICE-CORE.yml`），并在 `.github/workflows/FAST-REPACK.yml` 的 `DEVICE` 下拉列表中加入机型名即可。
 
 ## 清理与自动触发
 

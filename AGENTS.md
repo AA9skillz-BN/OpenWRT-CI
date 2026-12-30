@@ -5,8 +5,8 @@
 本仓库采用声明式多机型架构（仓库名保持 `AA9skillz-BN/OpenWRT-CI` 以兼容已部署设备 OTA 渠道）：
 * 5 个 ZWRT 通用套件均已独立维护并由 `Profiles/packages.lock.json` 锁定与预检：
   `luci-theme-zwrt`、`luci-app-zwrt-dash`、`luci-app-zwrt-ota`、`luci-app-zwrt-fancontrol`、`luci-app-zwrt-turboacc`。
-* 每个机型由 `Profiles/<DEVICE>.json` + 自包含目录 `Devices/<DEVICE>/`（`config.txt`、`files/`、`hooks/`、`target-patches/`）+ 薄入口 `.github/workflows/<DEVICE>.yml` 定义；核心脚本（`profile_registry.py`、`device-build.py`、`device_assets.py`、`device-repack.py`、`sdk-ib-build.py`、`apply-target-patches.py`、`openclash-core.py`）禁止写死单机型常量。
-* 后续新增机型优先按需选择轨道：上游已收录且无需改内核选 L2 `SDK-IB-CORE.yml`（5–8 分钟）；需跟踪主线/源码补丁或非上游硬件选 L3 `DEVICE-CORE.yml`（非上游硬件将 DTS/Makefile 补丁放入 `Devices/<DEVICE>/target-patches/*.patch`）。
+* 每个机型由 `Profiles/<DEVICE>.json` + 自包含目录 `Devices/<DEVICE>/`（`config.txt`、`files/`、`hooks/`、`target-patches/`）+ 薄入口 `.github/workflows/<DEVICE>.yml` 定义；核心脚本（`profile_registry.py`、`device-build.py`、`device_assets.py`、`device-repack.py`、`apply-target-patches.py`、`openclash-core.py`）禁止写死单机型常量。
+* 后续新增机型统一接入 `DEVICE-CORE.yml`（上游已收录机型无需额外补丁；非上游硬件将 DTS/Makefile 补丁放入 `Devices/<DEVICE>/target-patches/*.patch`），日常纯数据插件与脚本迭代复用 `FAST-REPACK.yml`（1–3 分钟）。
 
 ## 在线升级
 
