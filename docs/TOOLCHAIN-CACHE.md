@@ -7,7 +7,7 @@
 
 `.github/scripts/toolchain_cache.py` 用 OpenWrt Make 规则展开实际 host tools、toolchain 列表、stamp 路径、CPU/ABI、编译与链接参数及内核版本，并自动提取这些源码实际引用的 `CONFIG_*` 符号。
 
-* **精准源码输入**：计算 `tools/`、`toolchain/`、`config/`、根 `Makefile`/`rules.mk`/`Config.in`、`include/subdir.mk`、核心构建脚本（`timestamp.pl`/`download.pl`/`patch-kernel.sh`/`quilt-patch.sh`/`flist`/`rstrip.sh`/`config`/`rust-cc-wrapper.sh`/`rust-target-wrapper.sh`）、核心 Rust 可选规则（`include/rust-values.mk`/`include/rust-host-build.mk`）、当前活跃内核版本对应的 `target/linux/generic/*-<KERNEL_PATCHVER>` 目录，以及 Make 探针实际展开的 `MAKEFILE_LIST` 文件。
+* **精准源码输入**：计算 `tools/`、`toolchain/`、`config/`、根 `Makefile`/`rules.mk`/`Config.in`、`include/subdir.mk`、核心构建脚本（`timestamp.pl`/`download.pl`/`patch-kernel.sh`/`quilt-patch.sh`/`flist`/`rstrip.sh`/`config`/`noop.sh`/`xxdi.pl`）、当前活跃内核版本对应的 `target/linux/generic/*-<KERNEL_PATCHVER>` 目录，以及 Make 探针实际展开的 `MAKEFILE_LIST` 文件。仅当 `tools-y` 实际包含 `rust` 时才纳入核心 Rust 规则与包装脚本（`include/rust-values.mk`/`include/rust-host-build.mk`/`scripts/rust-cc-wrapper.sh`/`scripts/rust-target-wrapper.sh`）；关闭宿主 Rust 工具链（`CONFIG_RUST_TOOLCHAIN_NONE=y`）时自动排除非活跃的 `tools/{rust,bindgen,cbindgen,corrosion,sccache}/` 目录，避免上游 Rust 更新触发全量工具链冷编译。
   * 不再哈希无关的 `include/image.mk`、`scripts/projectsmirrors.json` 或非当前内核分支（如 6.6/6.12），消除 `latest` 模式下的大量虚假失效。
 * **精准宿主输入**：包含 CPU 架构、规范化 OS 标识（`ID-VERSION_ID`）、GCC/glibc 版本、13 个关键宿主工具路径与 SHA-256、显式编译环境变量，以及 `TOOLCHAIN_HOST_SEEDS`（编译器与 host tools 构建依赖包）的 `dpkg-query` 传递闭包。
   * 不再计入 `curl`、`ca-certificates`、`git`、`jq`、`u-boot-tools`、`squashfs-tools`、`llvm`/`clang` 等网络/镜像打包工具，避免每周 Ubuntu 常规安全更新触发 30–40 分钟全量冷编译。

@@ -464,7 +464,11 @@ jobs:
       id: seal-toolchain
       if: ${{ !cancelled() && steps.device-package.outcome == 'success' && steps.validate-toolchain.outputs.effective_hit != 'true' && steps.validate-toolchain.outputs.bad_key == '' }}
       working-directory: ./wrt
-      run: python3 "$GITHUB_WORKSPACE/.github/scripts/toolchain_cache.py" seal
+      run: |
+        python3 "$GITHUB_WORKSPACE/.github/scripts/toolchain_cache.py" seal || {
+          echo "::warning::Toolchain cache seal failed; see build-reports/toolchain-links-rejected.json"
+          exit 1
+        }
     - name: Save Exact Toolchain Cache
       continue-on-error: true
       if: ${{ !cancelled() && steps.seal-toolchain.outcome == 'success' }}

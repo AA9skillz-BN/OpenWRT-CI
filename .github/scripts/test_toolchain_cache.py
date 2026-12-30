@@ -349,6 +349,7 @@ class ToolchainCacheTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX links")
     def test_core_rust_wrapper_symlinks_and_rust_values_are_cached_inputs(self):
+        self.values["tools-y"] = "cmake rust"
         self.put("scripts/rust-cc-wrapper.sh", "#!/bin/sh\nexec $HOST_CC \"$@\"\n")
         self.put("scripts/rust-target-wrapper.sh", "#!/bin/sh\nexec \"$@\"\n")
         self.put("include/rust-values.mk", "RUST_VERSION:=1.99.1\n")
@@ -372,6 +373,63 @@ class ToolchainCacheTests(unittest.TestCase):
                 self.put(rel, updated)
                 self.assertNotEqual(first, self.key())
                 self.put(rel, before)
+
+    @unittest.skipIf(os.name == "nt", "POSIX links")
+    def test_noop_and_xxdi_host_symlinks_seal_and_restore(self):
+        self.put("scripts/noop.sh", "#!/bin/sh\nexit 0\n")
+        self.put("scripts/xxdi.pl", "#!/usr/bin/perl\nexit 0\n")
+        self.setup_installed()
+        (self.tree / "staging_dir/host/bin/ldconfig").symlink_to("../../../scripts/noop.sh")
+        (self.tree / "staging_dir/host/bin/xxd").symlink_to("../../../scripts/xxdi.pl")
+        cache.seal(self.tree, self.reports)
+        cache.restore(self.tree, self.reports, True)
+        self.assertTrue(json.loads((self.reports / cache.STATE).read_text())["validated"])
+
+    def test_inactive_rust_tools_do_not_invalidate_when_rust_disabled_but_enabling_does(self):
+        self.values["tools-y"] = "cmake bison"
+        self.put("tools/Makefile", "$(CONFIG_PACKAGE_kmod-b43) $(CONFIG_USE_RUST_TOOLCHAIN)")
+        self.put("tools/rust/Makefile", "PKG_VERSION:=1.99.1\n")
+        self.put("tools/bindgen/Makefile", "PKG_VERSION:=0.73.2\n")
+        self.put("tools/cbindgen/Makefile", "PKG_VERSION:=0.28.0\n")
+        self.put("tools/corrosion/Makefile", "PKG_VERSION:=0.5.1\n")
+        self.put("tools/sccache/Makefile", "PKG_VERSION:=0.9.0\n")
+        self.put("include/rust-values.mk", "RUST_VERSION:=1.99.1\n")
+        self.put("include/rust-host-build.mk", "CARGO_HOST_ARGS:=--offline\n")
+        self.put("scripts/rust-cc-wrapper.sh", "#!/bin/sh\nexit 0\n")
+        self.put("scripts/rust-target-wrapper.sh", "#!/bin/sh\nexit 0\n")
+        first = self.key()
+        for rel, updated in (
+            ("tools/rust/Makefile", "PKG_VERSION:=1.99.2\n"),
+            ("tools/bindgen/Makefile", "PKG_VERSION:=0.74.0\n"),
+            ("tools/cbindgen/Makefile", "PKG_VERSION:=0.29.0\n"),
+            ("tools/corrosion/Makefile", "PKG_VERSION:=0.6.0\n"),
+            ("tools/sccache/Makefile", "PKG_VERSION:=0.10.0\n"),
+            ("include/rust-values.mk", "RUST_VERSION:=1.99.2\n"),
+            ("include/rust-host-build.mk", "CARGO_HOST_ARGS:=--offline --locked\n"),
+            ("scripts/rust-cc-wrapper.sh", "#!/bin/sh\necho changed\n"),
+            ("scripts/rust-target-wrapper.sh", "#!/bin/sh\necho changed\n"),
+        ):
+            with self.subTest(rel=rel):
+                self.put(rel, updated)
+                self.assertEqual(first, self.key())
+        # Enabling host Rust immediately invalidates the cache key.
+        self.values["tools-y"] = "cmake bison rust"
+        self.assertNotEqual(first, self.key())
+        self.values["tools-y"] = "cmake bison"
+        with (self.tree / ".config").open("a") as stream:
+            stream.write("CONFIG_USE_RUST_TOOLCHAIN=y\n")
+        self.assertNotEqual(first, self.key())
+
+    def test_base_config_disables_host_rust_and_seal_warns_on_failure(self):
+        from _test_helpers import REPO
+        import yaml
+        base_cfg = (REPO / "Config/BASE.txt").read_text(encoding="utf-8")
+        self.assertIn("CONFIG_RUST_TOOLCHAINOPTS=y", base_cfg)
+        self.assertIn("CONFIG_RUST_TOOLCHAIN_NONE=y", base_cfg)
+        wf = yaml.safe_load((REPO / ".github/workflows/DEVICE-CORE.yml").read_text(encoding="utf-8"))
+        seal_step = next(s for s in wf["jobs"]["core"]["steps"] if s.get("name") == "Seal Installed Toolchain Cache")
+        self.assertTrue(seal_step.get("continue-on-error"))
+        self.assertIn("::warning::", seal_step["run"])
 
     def test_host_package_closure_ignores_unrelated_runner_software(self):
         first = "gcc\t13\tlibc6 (>= 2.38), libgcc | alternate\t\nlibc6\t2.39\t\t\nlibgcc\t13\t\t\nazure-cli\t1\t\t"

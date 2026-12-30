@@ -33,12 +33,17 @@ TOOLCHAIN_HOST_SEEDS = (
 TOOLCHAIN_SCRIPTS = (
     "scripts/timestamp.pl", "scripts/download.pl", "scripts/patch-kernel.sh",
     "scripts/quilt-patch.sh", "scripts/flist", "scripts/rstrip.sh", "scripts/config",
-    "scripts/rust-cc-wrapper.sh", "scripts/rust-target-wrapper.sh",
+    "scripts/noop.sh", "scripts/xxdi.pl",
 )
-# Optional include files used by host tools that are not pulled into tools/Makefile's
-# top-level MAKEFILE_LIST probe (e.g. core Rust version/hashes and Cargo host rules).
-TOOLCHAIN_OPTIONAL_INCLUDES = (
+# Core Rust host-tool inputs: only hashed when "rust" is actually in tools-y,
+# so builds with CONFIG_RUST_TOOLCHAIN_NONE=y stay immune to upstream Rust churn.
+TOOLCHAIN_RUST_INPUTS = (
+    "scripts/rust-cc-wrapper.sh", "scripts/rust-target-wrapper.sh",
     "include/rust-values.mk", "include/rust-host-build.mk",
+)
+INACTIVE_RUST_TOOL_DIRS = (
+    "tools/rust/", "tools/bindgen/", "tools/cbindgen/",
+    "tools/corrosion/", "tools/sccache/",
 )
 CONFIG_SYMBOL = re.compile(r"\bCONFIG_[A-Za-z0-9_][A-Za-z0-9_-]*")
 # LibreSSL 4.2.1's install-data-hook installs these aliases, although its
@@ -209,7 +214,9 @@ def input_paths(tree, values):
     # Avoid hashing unrelated include/*.mk (e.g. include/image.mk), scripts/projectsmirrors.json,
     # or inactive kernel branches under target/linux/generic/ (e.g. 6.6 / 6.12 on a 6.18 build).
     specs = ["tools", "toolchain", "config", "Makefile", "rules.mk", "Config.in", "include/subdir.mk"]
-    for rel in (*TOOLCHAIN_SCRIPTS, *TOOLCHAIN_OPTIONAL_INCLUDES):
+    rust_enabled = "rust" in (values.get("tools-y") or "").split()
+    extra_inputs = (*TOOLCHAIN_SCRIPTS, *TOOLCHAIN_RUST_INPUTS) if rust_enabled else TOOLCHAIN_SCRIPTS
+    for rel in extra_inputs:
         if os.path.lexists(tree / rel):
             specs.append(rel)
 
@@ -242,6 +249,8 @@ def input_paths(tree, values):
     paths = capture("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
                     "--", *specs, cwd=tree).split("\0")
     paths = {p for p in paths if p and os.path.lexists(tree / p)}
+    if not rust_enabled:
+        paths = {p for p in paths if not p.startswith(INACTIVE_RUST_TOOL_DIRS)}
     # Target Makefiles and every extra include discovered by the actual probe.
     for filename in shlex.split(values["MAKEFILE_LIST"]):
         path = Path(filename)

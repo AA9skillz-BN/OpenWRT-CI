@@ -10,6 +10,10 @@ CONFIG_VERSION_BUG_URL="https://github.com/AA9skillz-BN/OpenWRT-CI/issues"
 CONFIG_VERSION_SUPPORT_URL="https://github.com/AA9skillz-BN/OpenWRT-CI"
 CONFIG_CCACHE=y
 CONFIG_DEVEL=y
+# 关闭上游非必需 Rust 宿主工具链（tools/rust、bindgen、cbindgen、corrosion）；
+# fm350d 使用 CI runner rustup 直接交叉编译，避免白编重型宿主工具并减少工具链缓存失效
+CONFIG_RUST_TOOLCHAINOPTS=y
+CONFIG_RUST_TOOLCHAIN_NONE=y
 CONFIG_FEED_video=n
 CONFIG_FEED_pon_drivers=n
 CONFIG_FEED_pon_userspace=n
