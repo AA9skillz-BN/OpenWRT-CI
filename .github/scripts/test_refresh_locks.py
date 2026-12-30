@@ -1,9 +1,13 @@
 """Unit tests for refreshing Profiles/*.lock.json from verified green build evidence."""
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import yaml
 
 from _test_helpers import REPO, load_module
 
@@ -168,11 +172,81 @@ class RefreshLocksTests(unittest.TestCase):
                 mod.refresh(root, reports)
 
     def test_refresh_workflow_opens_pr_and_uses_verified_run_selection(self):
-        wf = (REPO / ".github/workflows/Refresh-Locks.yml").read_text(encoding="utf-8")
-        self.assertIn("--from-run", wf)
-        self.assertIn("pull-requests: write", wf)
-        self.assertIn("gh pr create", wf)
-        self.assertNotIn("git push origin HEAD:main", wf)
+        wf_text = (REPO / ".github/workflows/Refresh-Locks.yml").read_text(encoding="utf-8")
+        self.assertIn("--from-run", wf_text)
+        self.assertIn("pull-requests: write", wf_text)
+        self.assertIn("gh pr create", wf_text)
+        self.assertNotIn("git push origin HEAD:main", wf_text)
+        wf = yaml.safe_load(wf_text)
+        # Note: PyYAML parses unquoted YAML key `on:` as boolean True.
+        triggers = wf.get("on", wf.get(True))
+        self.assertIn("workflow_run", triggers)
+        self.assertEqual(triggers["workflow_run"]["workflows"], ["AP3000M"])
+        self.assertEqual(triggers["workflow_run"]["types"], ["completed"])
+        self.assertEqual(triggers["workflow_run"]["branches"], ["main"])
+        self.assertIn("conclusion == 'success'", wf["jobs"]["refresh"]["if"])
+
+    def test_skip_mismatched_source_flag_skips_cleanly_while_default_still_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profiles, reports = self._fixture(root)
+            (reports / "source-lock.json").write_text(json.dumps({
+                "AP3000M": {
+                    "url": "https://github.com/openwrt/openwrt.git",
+                    "branch": "main",
+                    "commit": NEW_SHA,
+                    "feeds": {},
+                }
+            }), encoding="utf-8")
+            strict = subprocess.run(
+                [sys.executable, str(REPO / ".github/scripts/refresh-locks.py"),
+                 "--repo", str(root), "--reports", str(reports)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(strict.returncode, 0)
+            skipped = subprocess.run(
+                [sys.executable, str(REPO / ".github/scripts/refresh-locks.py"),
+                 "--repo", str(root), "--reports", str(reports), "--skip-mismatched-source"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(skipped.returncode, 0, skipped.stderr + skipped.stdout)
+            self.assertIn("::notice::", skipped.stdout)
+            sources = json.loads((profiles / "sources.lock.json").read_text(encoding="utf-8"))
+            self.assertEqual(sources["AP3000M"]["commit"], OLD_SHA)
+
+    @unittest.skipUnless(os.name != "nt", "POSIX shell execution required")
+    def test_refresh_workflow_publish_gate_skips_build_only_and_test_runs(self):
+        wf = yaml.safe_load((REPO / ".github/workflows/Refresh-Locks.yml").read_text(encoding="utf-8"))
+        gate = next(s for s in wf["jobs"]["refresh"]["steps"] if s.get("id") == "resolve-run")
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            fake_bin = ws / "bin"
+            fake_bin.mkdir()
+            gh_stub = fake_bin / "gh"
+            gh_stub.write_text(
+                '#!/bin/sh\n'
+                'echo \'{"jobs":[{"name":"AP3000M / Publish verified device artifact","conclusion":"skipped"}]}\'\n',
+                encoding="utf-8",
+            )
+            gh_stub.chmod(0o755)
+            out_file = ws / "gh_output.txt"
+            out_file.write_text("", encoding="utf-8")
+            env = dict(
+                os.environ,
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                GITHUB_OUTPUT=str(out_file),
+                GITHUB_REPOSITORY="owner/repo",
+                EVENT_NAME="workflow_run",
+                WORKFLOW_RUN_ID="52552093134",
+                INPUT_RUN_ID="",
+            )
+            proc = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", gate["run"]],
+                cwd=ws, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertIn("should_run=false", out_file.read_text(encoding="utf-8"))
+            self.assertIn("::notice::", proc.stdout)
 
     def test_download_verified_run_reports_enforces_winning_attempt_and_steps(self):
         good_run = {

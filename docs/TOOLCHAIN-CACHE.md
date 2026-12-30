@@ -26,5 +26,5 @@
 * **下载缓存（`./wrt/dl`，`dl-v2` 命名空间）**：精确命中不重复保存；`restore-keys` 补齐下载（`make download -j8`）后对比文件列表，仅当实际新增 tarball 或触发超限自愈清空（默认超过 `2048 MB` 自动清空重拉当前配置所需源码包）时才上传新缓存，避免缓存滚雪球膨胀。
 * **编译缓存（`.ccache`，上限 2.5 GiB）**：统一使用 `./staging_dir/host/bin/ccache`（回退宿主 `ccache`），仅在 `cache_miss > 0`（`ccache_changed == 'true'`）时才保存新代。
 * **辅助 CI 缓存清理（`prune_ci_caches.py`）**：在 `device-cache-rollover` 与每日 `Auto-Clean.yml` 中滚动清理过期 `ci-test-cache-v1-*`、`ci-integration-cargo-*`、`ci-ucode-*` 与按机型分组的 `ci-rustup-*`（每组仅保留最新 1 条），避免挤占 10 GB 配额。
-* **Rust 工具链缓存**：优先按 `include/rust-values.mk` 的 `RUST_VERSION`（兼容旧版 `feeds/packages/lang/rust/Makefile` 的 `PKG_VERSION`）缓存 `~/.rustup/toolchains/<ver>-x86_64-unknown-linux-gnu`（含 `aarch64-unknown-linux-musl`），`prepare-rust.sh` 命中即跳过下载。
+* **Rust 工具链缓存**：按 `include/rust-values.mk` 的 `RUST_VERSION` 缓存 `~/.rustup/toolchains/<ver>-x86_64-unknown-linux-gnu`（含 `aarch64-unknown-linux-musl`），`prepare-rust.sh` 命中即跳过下载。
 * **Cargo crate 缓存**：按源码包内 `Cargo.lock` 摘要分代，保存在 `/mnt/build_wrt/.cargo`。

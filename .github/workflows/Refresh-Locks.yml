@@ -4,6 +4,10 @@
 name: Refresh-Locks
 
 on:
+  workflow_run:
+    workflows: ["AP3000M"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       RUN_ID:
@@ -27,12 +31,42 @@ concurrency:
 
 jobs:
   refresh:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Resolve target run and gate non-published automatic triggers
+        id: resolve-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.RUN_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            run_id="$WORKFLOW_RUN_ID"
+            pub_conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
+              jq -r '[.jobs[] | select(.name | endswith("Publish verified device artifact")) | .conclusion] | .[0] // ""')
+            if [ "$pub_conclusion" != "success" ]; then
+              echo "::notice::Skipping automatic lock refresh for run $run_id (publish job conclusion: '${pub_conclusion:-none}')."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+            echo "skip_mismatched=true" >> "$GITHUB_OUTPUT"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_id=$INPUT_RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "skip_mismatched=false" >> "$GITHUB_OUTPUT"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: ${{ steps.resolve-run.outputs.should_run == 'true' }}
 
       - name: Install lock-verification dependencies
+        if: ${{ steps.resolve-run.outputs.should_run == 'true' }}
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -41,18 +75,26 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-yaml
 
       - name: Verify green run and refresh lock files
+        if: ${{ steps.resolve-run.outputs.should_run == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ inputs.RUN_ID }}
+          RUN_ID: ${{ steps.resolve-run.outputs.run_id }}
+          SKIP_MISMATCHED: ${{ steps.resolve-run.outputs.skip_mismatched }}
         run: |
           set -euo pipefail
+          extra_args=()
+          if [ "$SKIP_MISMATCHED" = "true" ]; then
+            extra_args+=(--skip-mismatched-source)
+          fi
           python3 .github/scripts/refresh-locks.py \
             --repo . \
             --from-run "$RUN_ID" \
-            --branch main
+            --branch main \
+            "${extra_args[@]}"
           git diff -- Profiles/
 
       - name: Verify refreshed lock contracts and source anchors
+        if: ${{ steps.resolve-run.outputs.should_run == 'true' }}
         run: |
           set -euo pipefail
           PYTHONPATH=.github/scripts python3 -m unittest \
@@ -61,10 +103,10 @@ jobs:
             test_zwrt_fancontrol_integration test_zwrt_fm350_integration test_fm350_modes test_fm350_prepare test_system_defaults
 
       - name: Open or update refresh-locks Pull Request
-        if: ${{ !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}
+        if: ${{ steps.resolve-run.outputs.should_run == 'true' && !inputs.DRY_RUN && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ inputs.RUN_ID }}
+          RUN_ID: ${{ steps.resolve-run.outputs.run_id }}
         run: |
           set -euo pipefail
           if git diff --quiet -- Profiles/sources.lock.json Profiles/packages.lock.json Profiles/openclash-core.lock.json; then

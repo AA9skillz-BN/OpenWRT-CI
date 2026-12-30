@@ -91,7 +91,7 @@ class DeviceCoreRustVersionStepTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("version=1.99.1\n", output)
 
-    def test_resolves_legacy_feed_rust_version(self):
+    def test_rejects_legacy_feed_only_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
             rust_mk = ws / "wrt/feeds/packages/lang/rust/Makefile"
@@ -100,9 +100,11 @@ class DeviceCoreRustVersionStepTests(unittest.TestCase):
                 "PKG_NAME:=rust\nPKG_VERSION:=1.92.0\nPKG_RELEASE:=1\n",
                 encoding="utf-8",
             )
-            proc, output = self._run_step(ws)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("version=1.92.0\n", output)
+            proc, _ = self._run_step(ws)
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_legacy_rust_prebuilt_mk_is_removed(self):
+        self.assertFalse((REPO / ".github/scripts/rust-prebuilt.mk").exists())
 
     def test_fails_when_neither_core_nor_feed_rust_exists(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,7 +165,7 @@ class PrepareRustScriptTests(unittest.TestCase):
             self.assertIn("Rust toolchain: 1.99.1", report)
             self.assertIn("Rust target: aarch64-unknown-linux-musl", report)
 
-    def test_legacy_feed_rust_tree_still_injects_ci_prebuilt_mk(self):
+    def test_legacy_feed_only_tree_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp).resolve()
             tree = ws / "wrt"
@@ -182,15 +184,8 @@ class PrepareRustScriptTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            proc, gh_env, sysroot = self._run_prepare(tree, ws, "1.92.0", "aarch64-unknown-linux-musl")
-            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
-            self.assertIn("RUSTUP_TOOLCHAIN=1.92.0\n", gh_env)
-            self.assertIn(f"CI_RUST_ROOT={sysroot}\n", gh_env)
-            prebuilt = (rust_feed / "ci-prebuilt.mk").read_text(encoding="utf-8")
-            self.assertIn(f"CI_RUST_ROOT:={sysroot}", prebuilt)
-            mk_lines = (rust_feed / "Makefile").read_text(encoding="utf-8").splitlines()
-            self.assertIn("include ./ci-prebuilt.mk", mk_lines)
-            self.assertLess(mk_lines.index("include ./ci-prebuilt.mk"), mk_lines.index("$(eval $(call HostBuild))"))
+            proc, _, _ = self._run_prepare(tree, ws, "1.92.0", "aarch64-unknown-linux-musl")
+            self.assertNotEqual(proc.returncode, 0)
 
 
 if __name__ == "__main__":

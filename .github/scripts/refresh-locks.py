@@ -28,6 +28,10 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
+class SourceMismatchError(ValueError):
+    """Raised when a build run used an alternate upstream repository or branch."""
+
+
 def _excluded_feeds():
     spec = importlib.util.spec_from_file_location("device_sources", Path(__file__).with_name("device-sources.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -103,9 +107,9 @@ def refresh_sources_lock(current, report, excluded_feeds=None, channel_map=None)
             continue
         dst = updated[lock_key]
         if snap.get("url") != dst.get("url"):
-            raise ValueError(f"Source URL mismatch for {lock_key}: {snap.get('url')} != {dst.get('url')}")
+            raise SourceMismatchError(f"Source URL mismatch for {lock_key}: {snap.get('url')} != {dst.get('url')}")
         if snap.get("branch") and dst.get("branch") and snap["branch"] != dst["branch"]:
-            raise ValueError(f"Source branch mismatch for {lock_key}: {snap.get('branch')} != {dst.get('branch')}")
+            raise SourceMismatchError(f"Source branch mismatch for {lock_key}: {snap.get('branch')} != {dst.get('branch')}")
         new_commit = _require_sha(snap.get("commit"), f"source.{lock_key}")
         if dst.get("commit") != new_commit:
             changes.append(f"source:{lock_key} {dst.get('commit', '')[:8]} -> {new_commit[:8]}")
@@ -235,21 +239,32 @@ def main():
     group.add_argument("--from-run", dest="from_run")
     parser.add_argument("--github-repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     parser.add_argument("--branch", default="main")
+    parser.add_argument(
+        "--skip-mismatched-source",
+        action="store_true",
+        help="Exit 0 with a notice if source URL/branch differs from Profiles/sources.lock.json (for automatic workflow_run triggers)",
+    )
     args = parser.parse_args()
 
-    if args.from_run:
-        with tempfile.TemporaryDirectory(prefix="refresh-locks-") as tmp:
-            reports_dir, attempt = download_verified_run_reports(
-                args.github_repo,
-                args.from_run,
-                Path(tmp),
-                branch=args.branch,
-                workflows=profile_registry.device_workflows(args.repo),
-            )
-            print(f"Verified device run {args.from_run} attempt {attempt} on {args.branch}.")
-            changes = refresh(args.repo, reports_dir)
-    else:
-        changes = refresh(args.repo, args.reports)
+    try:
+        if args.from_run:
+            with tempfile.TemporaryDirectory(prefix="refresh-locks-") as tmp:
+                reports_dir, attempt = download_verified_run_reports(
+                    args.github_repo,
+                    args.from_run,
+                    Path(tmp),
+                    branch=args.branch,
+                    workflows=profile_registry.device_workflows(args.repo),
+                )
+                print(f"Verified device run {args.from_run} attempt {attempt} on {args.branch}.")
+                changes = refresh(args.repo, reports_dir)
+        else:
+            changes = refresh(args.repo, args.reports)
+    except SourceMismatchError as exc:
+        if args.skip_mismatched_source:
+            print(f"::notice::Skipping automatic lock refresh for alternate upstream build: {exc}")
+            return
+        raise
 
     if changes:
         print("Updated lock entries:")

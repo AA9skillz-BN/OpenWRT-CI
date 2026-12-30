@@ -309,14 +309,11 @@ jobs:
       id: rust-ver
       if: ${{ !inputs.WRT_TEST }}
       run: |
-        if [ -f ./wrt/include/rust-values.mk ]; then
-          ver=$(sed -n 's/^RUST_VERSION:=//p' ./wrt/include/rust-values.mk | head -n 1 | tr -d '[:space:]')
-        elif [ -f ./wrt/feeds/packages/lang/rust/Makefile ]; then
-          ver=$(sed -n 's/^PKG_VERSION:=//p' ./wrt/feeds/packages/lang/rust/Makefile | head -n 1 | tr -d '[:space:]')
-        else
-          echo "Neither ./wrt/include/rust-values.mk nor ./wrt/feeds/packages/lang/rust/Makefile exists" >&2
+        if [ ! -f ./wrt/include/rust-values.mk ]; then
+          echo "Missing ./wrt/include/rust-values.mk in source tree" >&2
           exit 1
         fi
+        ver=$(sed -n 's/^RUST_VERSION:=//p' ./wrt/include/rust-values.mk | head -n 1 | tr -d '[:space:]')
         [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid Rust version: ${ver}" >&2; exit 1; }
         echo "version=${ver}" >> "$GITHUB_OUTPUT"
     - name: Restore Cached Rust Toolchain

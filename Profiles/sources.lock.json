@@ -2,15 +2,15 @@
   "AP3000M": {
     "url": "https://github.com/immortalwrt/immortalwrt.git",
     "branch": "master",
-    "commit": "73bc086a62f951d96e5d7404f04c4d73e141cad2",
+    "commit": "b84931d5b1951dbbf320bb0f5d0c0e8dfbba4948",
     "feeds": {
       "packages": {
         "url": "https://github.com/immortalwrt/packages.git",
-        "commit": "7a34fbb3596b47fd6d6438263f2d3d578c8f5c7c"
+        "commit": "2ae29a3b91592a597af54299b48e99dd47d888fd"
       },
       "luci": {
         "url": "https://github.com/immortalwrt/luci.git",
-        "commit": "6839c87b4da0e8274ab6c0948e688c26447c1547"
+        "commit": "d350e7c51abb1a82488bc9c90ba65e4c5604e8b9"
       }
     }
   }

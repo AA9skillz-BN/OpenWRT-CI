@@ -106,29 +106,26 @@ class UpstreamCanaryFormatTests(unittest.TestCase):
 
         with patch.object(canary, "resolve_branch_head", return_value="d" * 40), \
              patch.object(canary, "fetch_bytes", side_effect=packages_without_rust):
-            slug, locked_sha, head_sha = canary.check_packages_feed_anchors(locks, require_rust=False)
+            slug, locked_sha, head_sha = canary.check_packages_feed_anchors(locks)
             self.assertEqual(slug, "immortalwrt/packages")
             self.assertEqual(locked_sha, "c" * 40)
             self.assertEqual(head_sha, "d" * 40)
-            with self.assertRaises(urllib.error.HTTPError):
-                canary.check_packages_feed_anchors(locks, require_rust=True)
 
-        def legacy_source_fetch(url, timeout=60):
+        def missing_core_rust_fetch(url, timeout=60):
             if url.endswith("/include/rust-values.mk"):
                 raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
             return b"fixture"
 
-        meta = {}
         with patch.object(canary.wifi_mod, "patch_generator"), \
              patch.object(canary, "load_module", return_value=fake_sys), \
              patch.object(canary.repack_mod, "patch_single_device_imagebuilder"), \
-             patch.object(canary, "fetch_bytes", side_effect=legacy_source_fetch):
-            canary.check_source_anchors(
-                "AP3000M", "immortalwrt/immortalwrt", "master",
-                "AP3000M", {"AP3000M": {"commit": "a" * 40}}, head_sha="b" * 40,
-                profile=profile, repo=REPO, meta=meta,
-            )
-            self.assertIs(meta["core_rust"], False)
+             patch.object(canary, "fetch_bytes", side_effect=missing_core_rust_fetch):
+            with self.assertRaises(urllib.error.HTTPError):
+                canary.check_source_anchors(
+                    "AP3000M", "immortalwrt/immortalwrt", "master",
+                    "AP3000M", {"AP3000M": {"commit": "a" * 40}}, head_sha="b" * 40,
+                    profile=profile, repo=REPO,
+                )
 
     @unittest.skipUnless(os.name != "nt", "POSIX shell execution required")
     def test_canary_workflow_skips_issue_sync_when_repo_issues_disabled(self):
