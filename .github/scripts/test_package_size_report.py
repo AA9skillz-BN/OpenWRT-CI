@@ -73,6 +73,42 @@ class PackageSizeReportTests(unittest.TestCase):
             self.assertEqual(report["installed_count"], 0)
             self.assertEqual(report["top_packages"], [])
 
+    def test_ignores_packages_index_manifest_in_favor_of_image_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target_dir = root / "bin/targets/mediatek/filogic"
+            index_dir = target_dir / "packages"
+            pkg_dir = root / "bin/packages/aarch64_cortex-a53/base"
+            index_dir.mkdir(parents=True)
+            pkg_dir.mkdir(parents=True)
+
+            # Packages.manifest sorts alphabetically before zwrt-*.manifest and must be ignored.
+            (index_dir / "Packages.manifest").write_text(
+                "Package: fake\nDescription: foo - bar\nDescription: baz - qux\n",
+                encoding="utf-8",
+            )
+            only_index = size_mod.build_report(root, top_n=20)
+            self.assertIsNone(only_index["manifest"])
+            self.assertEqual(only_index["installed_count"], 0)
+
+            (target_dir / "zwrt-snapshot-r0-b84931d-mediatek-filogic.manifest").write_text(
+                "apk-openssl - 3.0.10-r1\n"
+                "luci-app-zwrt-dash - 2.9.0-r1\n",
+                encoding="utf-8",
+            )
+            (target_dir / "zwrt-snapshot-r0-b84931d-mediatek-filogic-airpi_ap3000m-squashfs-sysupgrade.bin").write_bytes(b"I" * 4096)
+            (pkg_dir / "apk-openssl-3.0.10-r1.apk").write_bytes(b"A" * 80000)
+            (pkg_dir / "luci-app-zwrt-dash-2.9.0-r1.apk").write_bytes(b"B" * 30000)
+
+            report = size_mod.build_report(root, top_n=20)
+            self.assertEqual(
+                report["manifest"],
+                "bin/targets/mediatek/filogic/zwrt-snapshot-r0-b84931d-mediatek-filogic.manifest",
+            )
+            self.assertEqual(report["installed_count"], 2)
+            self.assertEqual(report["matched_archive_count"], 2)
+            self.assertEqual(report["total_archive_bytes"], 110000)
+
 
 if __name__ == "__main__":
     unittest.main()

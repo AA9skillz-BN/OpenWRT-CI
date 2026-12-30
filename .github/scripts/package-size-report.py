@@ -64,13 +64,31 @@ def index_package_archives(bin_dir: Path, manifest_pkgs: dict[str, str]) -> dict
     return found
 
 
+def find_image_manifest(targets_dir: Path) -> Path | None:
+    """Locate the compiled firmware .manifest, skipping repository index files like Packages.manifest."""
+    if not targets_dir.is_dir():
+        return None
+    candidates = [
+        p for p in sorted(targets_dir.rglob("*.manifest"))
+        if p.is_file()
+        and p.name != "Packages.manifest"
+        and "packages" not in p.relative_to(targets_dir).parts
+    ]
+    if not candidates:
+        return None
+    for cand in candidates:
+        if any(cand.parent.glob("*sysupgrade*")):
+            return cand
+    return candidates[0]
+
+
 def build_report(tree: Path, top_n: int = 20) -> dict:
     bin_dir = tree / "bin"
-    manifests = sorted((bin_dir / "targets").rglob("*.manifest")) if (bin_dir / "targets").is_dir() else []
+    targets_dir = bin_dir / "targets"
+    manifest_path = find_image_manifest(targets_dir)
     manifest_pkgs: dict[str, str] = {}
     manifest_rel = None
-    if manifests:
-        manifest_path = manifests[0]
+    if manifest_path is not None:
         manifest_rel = manifest_path.relative_to(tree).as_posix()
         manifest_pkgs = parse_manifest(manifest_path)
 
