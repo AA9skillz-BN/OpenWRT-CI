@@ -745,7 +745,7 @@ def download_key(tree, prefix, source, feeds, packages, config):
                 recipes[file.relative_to(tree).as_posix()] = hashlib.sha256(file.read_bytes()).hexdigest()
     inputs = {"schema": 1, "source": source, "feeds": feeds, "packages": packages,
               "config": config, "recipes": recipes}
-    return prefix + "-dl-" + toolchain_cache.json_digest(inputs)
+    return prefix + "-dl-v2-" + toolchain_cache.json_digest(inputs)
 
 
 def cargo_lock_digests(tree):

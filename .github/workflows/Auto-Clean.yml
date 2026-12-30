@@ -15,7 +15,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 concurrency:
   group: release-cleanup-per-model
@@ -38,4 +38,12 @@ jobs:
             python3 .github/scripts/release-cleanup.py --apply
           else
             python3 .github/scripts/release-cleanup.py
+          fi
+      - name: Prune stale auxiliary CI caches
+        shell: bash
+        run: |
+          if [ "$APPLY" = true ]; then
+            python3 .github/scripts/prune_ci_caches.py --apply
+          else
+            python3 .github/scripts/prune_ci_caches.py
           fi

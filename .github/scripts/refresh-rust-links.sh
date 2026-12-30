@@ -22,5 +22,5 @@ export CCACHE_DIR="$PWD/.ccache"
 mkdir -p "$CCACHE_DIR"
 CCACHE_BIN=./staging_dir/host/bin/ccache
 [ -x "$CCACHE_BIN" ] || CCACHE_BIN=ccache
-"$CCACHE_BIN" --max-size="${CCACHE_MAXSIZE:-1.5G}"
+"$CCACHE_BIN" --max-size="${CCACHE_MAXSIZE:-2.5G}"
 "$CCACHE_BIN" --zero-stats

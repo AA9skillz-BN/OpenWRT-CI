@@ -178,7 +178,7 @@ jobs:
     timeout-minutes: ${{ inputs.WRT_TEST && 30 || 360 }}
     env:
       CCACHE_COMPRESS: '1'
-      CCACHE_MAXSIZE: '1.5G'
+      CCACHE_MAXSIZE: '2.5G'
       CARGO_HOME: /mnt/build_wrt/.cargo
     outputs:
       device_cache_prefix: ${{steps.device-cache.outputs.prefix}}
@@ -342,7 +342,7 @@ jobs:
       uses: actions/cache/restore@v6
       with:
         key: ${{steps.device-cache.outputs.dl}}
-        restore-keys: ${{steps.device-cache.outputs.prefix}}-dl-
+        restore-keys: ${{steps.device-cache.outputs.prefix}}-dl-v2-
         path: ./wrt/dl
     - name: Restore Compiler Cache
       continue-on-error: true
@@ -397,10 +397,17 @@ jobs:
       run: |
         cd ./wrt/
         mkdir -p ./dl
-        find ./dl -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/dl-before.txt"
+        dl_compacted=false
+        dl_mb=$(du -sm ./dl | awk '{print $1}')
+        if [ "${dl_mb:-0}" -gt "${DL_CACHE_MAX_MB:-2048}" ]; then
+          echo "::notice::Compacting oversized ./wrt/dl cache (${dl_mb} MB > ${DL_CACHE_MAX_MB:-2048} MB) before download"
+          find ./dl -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          dl_compacted=true
+        fi
+        find ./dl -maxdepth 1 -type f | sort > "$RUNNER_TEMP/dl-before.txt"
         make CARGO_HOME="$CARGO_HOME" download -j8
-        find ./dl -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/dl-after.txt"
-        if ! cmp -s "$RUNNER_TEMP/dl-before.txt" "$RUNNER_TEMP/dl-after.txt" || [ ! -s "$RUNNER_TEMP/dl-before.txt" ]; then
+        find ./dl -maxdepth 1 -type f | sort > "$RUNNER_TEMP/dl-after.txt"
+        if [ "$dl_compacted" = true ] || ! cmp -s "$RUNNER_TEMP/dl-before.txt" "$RUNNER_TEMP/dl-after.txt" || [ ! -s "$RUNNER_TEMP/dl-before.txt" ]; then
           echo "dl_changed=true" >> "$GITHUB_OUTPUT"
         else
           echo "dl_changed=false" >> "$GITHUB_OUTPUT"
@@ -568,6 +575,11 @@ jobs:
         BAD_TOOLCHAIN_KEY: ${{needs.core.outputs.bad_toolchain_key}}
         BAD_TOOLCHAIN_DETECTED_AT: ${{needs.core.outputs.bad_toolchain_detected_at}}
         TOOLCHAIN_CACHE_PREFIX: ${{needs.core.outputs.toolchain_cache_prefix}}
+    - name: Prune stale auxiliary CI caches
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+      run: python3 .github/scripts/prune_ci_caches.py --apply
     permissions:
       contents: read
       actions: write

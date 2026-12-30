@@ -272,6 +272,7 @@ class DeviceContractTests(unittest.TestCase):
             return build.download_key(self.tree, prefix, source, feeds or {"packages": "b"},
                                       packages or {"plugin": "c"}, config)
         first = key()
+        self.assertTrue(first.startswith(prefix + "-dl-v2-"))
         build.write(self.tree / "files/etc/build.tag", "new date")
         self.assertEqual(first, key())
         self.assertNotEqual(first, key(source="new latest commit"))
